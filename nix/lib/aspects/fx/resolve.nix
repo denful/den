@@ -250,7 +250,12 @@ let
       sid = spec.sourceScopeId or null;
       idHash = spec.id_hash or null;
     in
-    if sid != null && idHash != null then scopeByEntity."${sid}\n${idHash}" or null else null;
+    if spec ? walkedScopeId then
+      spec.walkedScopeId
+    else if sid != null && idHash != null then
+      scopeByEntity."${sid}\n${idHash}" or null
+    else
+      null;
 
   # The per-host subtree extraction that produced the complete module set for a
   # host (host-scope + user-scope + route-delivered modules, key-deduped) now
@@ -1201,7 +1206,45 @@ let
           subtree = d.pm.proj.subtreeScopeIds;
         }
       ) deliveriesByKey;
-      # null where the instantiation fell back to the host-rooted resolve.
+      # Hosts walked under the parent kind but not placed: mainModule's only, not the landing index's.
+      hostParentKind = den.schema.host.parent or null;
+      resolveOnlyByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
+        lib.concatMap
+          (
+            sid:
+            let
+              parent = scopeParent.${sid} or null;
+              h = (scopeContexts.${sid} or { }).host or null;
+              spec = {
+                walkedScopeId = sid;
+                sourceScopeId = parent;
+                inherit (h) id_hash name system;
+                class = h.class or "nixos";
+              };
+            in
+            lib.optional
+              (
+                (scopeEntityKind.${sid} or null) == "host"
+                && parent != null
+                && (scopeEntityKind.${parent} or null) == hostParentKind
+                && builtins.isAttrs h
+                && h ? id_hash
+              )
+              {
+                inherit spec;
+                pm = perHostMaterialized instantiateBundle spec;
+              }
+          )
+          (
+            # Every walked host scope; scopeByEntity keeps only the last per (parent, id_hash).
+            lib.optionals (hostParentKind != null) (
+              lib.concatMap builtins.attrNames (
+                builtins.attrValues (((result.state.boundEntityIndex or (_: { })) null).host or { })
+              )
+            )
+          )
+      );
+      # An instantiated entry wins its key; modules null where it fell back to the host-rooted resolve.
       fleetDelivery = builtins.mapAttrs (
         _: ds:
         let
@@ -1210,7 +1253,7 @@ let
         {
           modules = deliveredModulesOf d.spec d.pm;
         }
-      ) deliveriesByKey;
+      ) (resolveOnlyByKey // deliveriesByKey);
 
       # TODO(#694): remove with the `isolated` alias. Every entity scope now
       # bounds its ancestors' merge, so the flag only matters for a scope of an

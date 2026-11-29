@@ -58,6 +58,117 @@ let
       den.hosts.x86_64-linux.igloo.users.tux = { };
     };
 
+  # Every host resolves under the environment, only placed ones instantiate; `cold` never resolves.
+  externalShelf =
+    { den, ... }:
+    let
+      inherit (den.lib.policy) resolve instantiate;
+    in
+    {
+      den.policies.test-env-to-host-no-instantiate =
+        { environment, ... }:
+        lib.concatMap (
+          host:
+          [ (resolve.to "host" { inherit host; }) ]
+          ++ lib.optionals (host.intoAttr != [ ]) [ (instantiate host) ]
+        ) (builtins.filter (h: h.name != "cold") (builtins.attrValues (den.hosts.x86_64-linux or { })));
+      den.schema.environment.excludes = [ den.policies.test-env-to-host ];
+      den.schema.environment.includes = [ den.policies.test-env-to-host-no-instantiate ];
+      den.hosts.x86_64-linux.shelf.intoAttr = [ ];
+      den.hosts.x86_64-linux.cold.intoAttr = [ ];
+    };
+
+  twoEnvs =
+    { den, ... }:
+    let
+      inherit (den.lib.policy) resolve instantiate;
+    in
+    {
+      den.schema.environment.isEntity = true;
+      den.schema.host.parent = "environment";
+      den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+      den.policies.test-env-walk =
+        { system, ... }:
+        map (n: resolve.to "environment" { environment.name = n; }) [
+          "a"
+          "b"
+        ];
+      den.policies.test-env-to-hosts =
+        { environment, ... }:
+        [
+          (resolve.to "host" { host = den.hosts.x86_64-linux.shelf; })
+          (resolve.to "host" { host = den.hosts.x86_64-linux.mix; })
+        ]
+        ++ lib.optional (environment.name == "b") (instantiate den.hosts.x86_64-linux.mix);
+      den.schema.flake-system.includes = [ den.policies.test-env-walk ];
+      den.schema.environment.includes = [ den.policies.test-env-to-hosts ];
+      den.hosts.x86_64-linux.igloo.intoAttr = lib.mkForce [ ];
+      den.hosts.x86_64-linux.shelf.intoAttr = [ ];
+      den.hosts.x86_64-linux.mix = { };
+      den.schema.host.includes = [
+        (
+          { environment, host, ... }:
+          {
+            nixos.environment.etc."mark-${host.name}".text = environment.name;
+          }
+        )
+      ];
+    };
+
+  # Shelf resolved once per tier under the environment, each a distinct walked scope.
+  tiers =
+    ts:
+    { den, ... }:
+    {
+      den.policies.test-env-to-shelf-tiers =
+        { environment, ... }:
+        map (
+          tier:
+          den.lib.policy.resolve.to "host" {
+            host = den.hosts.x86_64-linux.shelf;
+            inherit tier;
+          }
+        ) ts;
+      den.schema.environment.includes = [ den.policies.test-env-to-shelf-tiers ];
+      den.hosts.x86_64-linux.shelf.intoAttr = [ ];
+      den.aspects.shelf.nixos =
+        { tier, ... }:
+        {
+          environment.etc."mark-tier".text = tier;
+        };
+    };
+
+  # One environment per system, walking `hostsOf system`; shelf is unplaced on two systems.
+  perSystemEnv =
+    hostsOf:
+    { den, ... }:
+    let
+      inherit (den.lib.policy) resolve instantiate;
+    in
+    {
+      den.schema.environment.isEntity = true;
+      den.schema.host.parent = "environment";
+      den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+      den.policies.test-env-walk =
+        { system, ... }: [ (resolve.to "environment" { environment.name = "prod-${system}"; }) ];
+      den.policies.test-env-to-hosts =
+        { environment, system, ... }:
+        lib.concatMap (
+          host:
+          [ (resolve.to "host" { inherit host; }) ]
+          ++ lib.optionals (host.intoAttr != [ ]) [ (instantiate host) ]
+        ) (hostsOf system);
+      den.schema.flake-system.includes = [ den.policies.test-env-walk ];
+      den.schema.environment.includes = [ den.policies.test-env-to-hosts ];
+      den.hosts.x86_64-linux.shelf.intoAttr = [ ];
+      den.hosts.aarch64-linux.shelf.intoAttr = [ ];
+      den.aspects.shelf.nixos =
+        { environment, ... }:
+        {
+          environment.etc."mark-shelf".text = environment.name;
+        };
+    };
+
   fromMain =
     h:
     (h.instantiate {
@@ -373,6 +484,255 @@ in
           [ "rooted" ]
           [ "rooted" ]
         ];
+      }
+    );
+
+    # A host the walk resolves but den doesn't place: its mainModule, evaluated
+    # outside den, carries the environment's context; den builds no output for it.
+    test-resolved-unplaced-host = denTest (
+      { den, config, ... }:
+      {
+        imports = [
+          common
+          envTopology
+          externalShelf
+        ];
+        den.aspects.shelf.nixos =
+          { environment, host, ... }:
+          {
+            environment.etc."mark-${host.name}".text = environment.name;
+          };
+        expr = {
+          text = (fromMain den.hosts.x86_64-linux.shelf).environment.etc."mark-shelf".text or null;
+          placed = config.flake.nixosConfigurations ? shelf;
+        };
+        expected = {
+          text = "prod";
+          placed = false;
+        };
+      }
+    );
+
+    # Resolved twice from the same environment: one walked scope, one delivery.
+    test-resolved-unplaced-same-scope-twice = denTest (
+      { den, ... }:
+      {
+        imports = [
+          common
+          envTopology
+          externalShelf
+        ];
+        den.policies.test-env-to-shelf-again =
+          { environment, ... }:
+          [ (den.lib.policy.resolve.to "host" { host = den.hosts.x86_64-linux.shelf; }) ];
+        den.schema.environment.includes = [ den.policies.test-env-to-shelf-again ];
+        den.aspects.shelf.nixos =
+          { environment, ... }:
+          {
+            environment.etc."mark-shelf".text = environment.name;
+          };
+        expr = (fromMain den.hosts.x86_64-linux.shelf).environment.etc."mark-shelf".text;
+        expected = "prod";
+      }
+    );
+
+    # Two walked scopes of one host under one environment, differing in a
+    # non-entity binding, are distinct occurrences; one such scope is not.
+    test-resolved-unplaced-two-tiers-refused = denTest (
+      { den, ... }:
+      {
+        imports = [
+          common
+          envTopology
+          (tiers [
+            "a"
+            "b"
+          ])
+        ];
+        expr = (fromMain den.hosts.x86_64-linux.shelf).environment.etc."mark-tier".text;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: two scopes deliver shelf";
+        };
+      }
+    );
+    test-resolved-unplaced-one-tier = denTest (
+      { den, ... }:
+      {
+        imports = [
+          common
+          envTopology
+          (tiers [ "a" ])
+        ];
+        expr = (fromMain den.hosts.x86_64-linux.shelf).environment.etc."mark-tier".text;
+        expected = "a";
+      }
+    );
+
+    # Walked under an intermediate kind (environment -> rack -> host), not
+    # directly under the parent kind: the host-rooted resolve, without the environment.
+    test-resolved-under-intermediate-kind = denTest (
+      { den, ... }:
+      let
+        inherit (den.lib.policy) resolve;
+      in
+      {
+        imports = [ common ];
+        den.schema.environment.isEntity = true;
+        den.schema.rack.isEntity = true;
+        den.schema.host.parent = "environment";
+        den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+        den.policies.test-env-walk =
+          { system, ... }: [ (resolve.to "environment" { environment.name = "prod"; }) ];
+        den.policies.test-env-to-rack = { environment, ... }: [ (resolve.to "rack" { rack.name = "r1"; }) ];
+        den.policies.test-rack-to-host =
+          { rack, ... }: [ (resolve.to "host" { host = den.hosts.x86_64-linux.shelf; }) ];
+        den.schema.flake-system.includes = [ den.policies.test-env-walk ];
+        den.schema.environment.includes = [ den.policies.test-env-to-rack ];
+        den.schema.rack.includes = [ den.policies.test-rack-to-host ];
+        den.hosts.x86_64-linux.shelf.intoAttr = [ ];
+        den.aspects.shelf.nixos =
+          { environment, ... }:
+          {
+            environment.etc."mark-shelf".text = environment.name;
+          };
+        expr = (fromMain den.hosts.x86_64-linux.shelf).environment.etc ? "mark-shelf";
+        expected = false;
+      }
+    );
+
+    # An environment resolved once per system: same-named unplaced hosts on two
+    # systems, each walked only in its own system's copy, don't collide.
+    test-resolved-unplaced-per-system = denTest (
+      { den, ... }:
+      {
+        imports = [
+          common
+          (perSystemEnv (system: builtins.attrValues (den.hosts.${system} or { })))
+        ];
+        expr = map (h: (fromMain h).environment.etc."mark-shelf".text) [
+          den.hosts.x86_64-linux.shelf
+          den.hosts.aarch64-linux.shelf
+        ];
+        expected = [
+          "prod-x86_64-linux"
+          "prod-aarch64-linux"
+        ];
+      }
+    );
+    # One unplaced host walked in both copies is ambiguous, and refused by name.
+    test-resolved-unplaced-repeated-walk-refused = denTest (
+      { den, ... }:
+      {
+        imports = [
+          common
+          (perSystemEnv (_: [ den.hosts.x86_64-linux.shelf ]))
+        ];
+        expr = (fromMain den.hosts.x86_64-linux.shelf).environment.etc."mark-shelf".text;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: two scopes deliver shelf";
+        };
+      }
+    );
+
+    # An unplaced darwin host's delivery is keyed by its own class.
+    test-resolved-unplaced-darwin-key = denTest (
+      { den, ... }:
+      let
+        inherit (den.lib.policy) resolve;
+        mac = den.hosts.aarch64-darwin.mac;
+      in
+      {
+        imports = [ common ];
+        den.schema.environment.isEntity = true;
+        den.schema.host.parent = "environment";
+        den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+        den.policies.test-env-walk =
+          { system, ... }: [ (resolve.to "environment" { environment.name = "prod"; }) ];
+        den.policies.test-env-to-mac =
+          { environment, system, ... }:
+          lib.optional (system == "aarch64-darwin") (resolve.to "host" { host = mac; });
+        den.schema.flake-system.includes = [ den.policies.test-env-walk ];
+        den.schema.environment.includes = [ den.policies.test-env-to-mac ];
+        den.hosts.aarch64-darwin.mac.intoAttr = [ ];
+        den.aspects.mac.darwin =
+          { environment, ... }:
+          {
+            system.defaults.dock.autohide = true;
+          };
+        expr = {
+          inherit (mac) class;
+          delivered = den.__fleet.fleet.delivery ? ${den.lib.aspects.__landingKey mac};
+        };
+        expected = {
+          class = "darwin";
+          delivered = true;
+        };
+      }
+    );
+
+    # Controls: a placed sibling under the same policy, and a host the walk never resolves.
+    test-resolved-unplaced-sibling-control = denTest (
+      { den, igloo, ... }:
+      {
+        imports = [
+          common
+          envTopology
+          externalShelf
+        ];
+        den.aspects.igloo.nixos =
+          { environment, ... }:
+          {
+            environment.etc."mark-igloo".text = environment.name;
+          };
+        expr = (fromMain den.hosts.x86_64-linux.igloo).environment.etc."mark-igloo".text;
+        expected = igloo.environment.etc."mark-igloo".text;
+      }
+    );
+    test-unwalked-host-control = denTest (
+      { den, ... }:
+      {
+        imports = [
+          common
+          envTopology
+          externalShelf
+        ];
+        den.aspects.cold.nixos.environment.etc."mark-cold".text = "c";
+        expr = marks (fromMain den.hosts.x86_64-linux.cold).environment.etc;
+        expected = [
+          "mark-base"
+          "mark-cold"
+        ];
+      }
+    );
+
+    # Two environments resolve the same hosts. `mix` is instantiated under `b`
+    # only, so its instantiated delivery wins; `shelf`, resolved but unplaced in
+    # both, is ambiguous and refused by name when its mainModule is read.
+    test-resolved-unplaced-mixed-instantiated-wins = denTest (
+      { den, config, ... }:
+      {
+        imports = [
+          common
+          twoEnvs
+        ];
+        expr = (fromMain den.hosts.x86_64-linux.mix).environment.etc."mark-mix".text;
+        expected = config.flake.nixosConfigurations.mix.config.environment.etc."mark-mix".text;
+      }
+    );
+    test-resolved-unplaced-duplicate-refused = denTest (
+      { den, ... }:
+      {
+        imports = [
+          common
+          twoEnvs
+        ];
+        expr = (fromMain den.hosts.x86_64-linux.shelf).environment.etc."mark-shelf".text;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: two scopes deliver shelf";
+        };
       }
     );
   };
