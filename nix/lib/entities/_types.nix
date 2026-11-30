@@ -187,6 +187,20 @@ let
       };
     };
 
+  # The registry path, not the overridable `system`: tells same-named declarations apart.
+  declKeyModule =
+    system:
+    { name, ... }:
+    {
+      options.__declKey = lib.mkOption {
+        type = lib.types.str;
+        internal = true;
+        visible = false;
+        readOnly = true;
+      };
+      config.__declKey = "${system}/${name}";
+    };
+
   # mainModule now derives imports from the shared result (no second run).
   mainModuleOption =
     _den: config:
@@ -336,6 +350,7 @@ in
     resolveResultOption
     pathSetByScopeOption
     resolvedCtxModule
+    declKeyModule
     reservedSystems
     preprocessHosts
     ;

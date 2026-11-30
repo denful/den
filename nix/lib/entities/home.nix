@@ -8,6 +8,7 @@
 let
   inherit (import ./_types.nix { inherit lib den; })
     strOpt
+    declKeyModule
     lookupAspect
     lookupAspectBy
     deepMergeAttrs
@@ -55,6 +56,7 @@ let
     schemaLib.mkInstanceType {
       strict = den.schema.home.isStrict;
       extraModules = [
+        (declKeyModule system)
         (
           { name, config, ... }:
           let
