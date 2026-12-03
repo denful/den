@@ -17,11 +17,6 @@ let
         {
           config._module.args.environment = config;
           options = {
-            name = lib.mkOption {
-              type = lib.types.str;
-              default = name;
-              description = "Environment name";
-            };
             domain-name = lib.mkOption {
               type = lib.types.str;
               default = "local";

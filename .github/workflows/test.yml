@@ -126,7 +126,7 @@ jobs:
     # max-parallel: 2
     strategy:
       matrix:
-        template: [bogus, minimal, microvm, nvf-standalone, flake-parts-modules]
+        template: [bogus, minimal, microvm, nvf-standalone, flake-parts-modules, fleet-demo]
         os: [ubuntu-latest]
     name: Check template ${{matrix.template}} ${{matrix.os}}
     runs-on: ${{matrix.os}}
