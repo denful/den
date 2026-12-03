@@ -162,7 +162,7 @@ g = diagram.context {
 rendered = diagram.toMermaid g;
 ```
 
-Templates using den-diagram: `diagram-demo`, `fleet-demo`. Den's core flake and CI have no den-diagram dependency.
+Templates using den-diagram: `diagram-demo`, `fleet-demo`. Den's own flake has no den-diagram dependency; CI's fleet-demo template check fetches it through that template's lock.
 
 ## Debugging and tracing
 
