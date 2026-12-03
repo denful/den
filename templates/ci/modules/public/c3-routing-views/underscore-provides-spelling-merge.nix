@@ -10,13 +10,38 @@
 # would actually split `provides.x` and `_.x` across modules — a single
 # literal setting both keys never exercised the cross-file path.
 #
-# test-q4-root-nested-conflict-diverges pins a fact, not a preference: root
-# and nested deliberately still disagree on a genuine scalar conflict (root
-# errors, nested last-wins) — closing that gap is the strong reading of O8
-# and out of scope for this task. It must read green; if it goes red, either
-# position's conflict behaviour changed and that's a bigger change than this
-# file's own scope.
+# The test-q4-root-nested-conflict-agrees cells pin that root and nested
+# treat a genuine scalar conflict the same way: both raise the module
+# system's conflict error (#806).
 { denTest, ... }:
+let
+  conflictCell =
+    read:
+    denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+
+        imports = [
+          { den.aspects.conflictRoot.provides.hn.nixos.networking.hostName = "hA"; }
+          { den.aspects.conflictRoot._.hn.nixos.networking.hostName = "hB"; }
+          { den.aspects.conflictNested.sub.provides.tz.nixos.time.timeZone = "hA"; }
+          { den.aspects.conflictNested.sub._.tz.nixos.time.timeZone = "hB"; }
+        ];
+
+        den.aspects.igloo.includes = [
+          den.aspects.conflictRoot.hn
+          den.aspects.conflictNested.sub.tz
+        ];
+
+        expr = read igloo;
+        expectedError = {
+          type = "ThrownError";
+          msg = "conflicting definition values";
+        };
+      }
+    );
+in
 {
   flake.tests.c3.underscore-provides-spelling-merge = {
 
@@ -115,42 +140,8 @@
     # See file header. Root and nested target different options so one
     # side's raw conflicting defs can't also poison the other's already-
     # collapsed value in the same host evaluation.
-    test-q4-root-nested-conflict-diverges = denTest (
-      { den, igloo, ... }:
-      {
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-
-        imports = [
-          { den.aspects.conflictRoot.provides.hn.nixos.networking.hostName = "hA"; }
-          { den.aspects.conflictRoot._.hn.nixos.networking.hostName = "hB"; }
-          { den.aspects.conflictNested.sub.provides.tz.nixos.time.timeZone = "hA"; }
-          { den.aspects.conflictNested.sub._.tz.nixos.time.timeZone = "hB"; }
-        ];
-
-        den.aspects.igloo.includes = [
-          den.aspects.conflictRoot.hn
-          den.aspects.conflictNested.sub.tz
-        ];
-
-        expr =
-          let
-            tryOr =
-              v:
-              let
-                a = builtins.tryEval v;
-              in
-              if a.success then a.value else "ERROR";
-          in
-          {
-            root = tryOr igloo.networking.hostName;
-            nested = tryOr igloo.time.timeZone;
-          };
-        expected = {
-          root = "ERROR";
-          nested = "hB";
-        };
-      }
-    );
+    test-q4-root-nested-conflict-agrees-root = conflictCell (igloo: igloo.networking.hostName);
+    test-q4-root-nested-conflict-agrees-nested = conflictCell (igloo: igloo.time.timeZone);
 
     # mergeFunctions' battery branch (import-tree/forward-style attrsets
     # carrying __functor) used to read only fn.provides and ignore fn._
