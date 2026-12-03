@@ -283,6 +283,16 @@ flowchart TD
 Now hosts are siblings under the fleet scope rather than under
 `flake-system`, and `pipe.collect` sees them as peers.
 
+A scope is named after the hosts in it, so a scope that resolves every
+system's hosts can't hold two hosts of the same name, such as
+`den.hosts.x86_64-linux.shelf` and `den.hosts.aarch64-linux.shelf`. Den
+refuses that with an error naming both declarations. Give them distinct
+names, which keeps every host a peer in the fleet. Otherwise resolve each
+system's hosts from a scope of its own (a fleet resolved from `flake-system`,
+whose policy takes `{ fleet, system, ... }` and walks only
+`den.hosts.${system}`), at the cost of peering across systems. The same holds
+for homes.
+
 <Aside>
 The `fleet` entity kind is pre-registered in `den.schema` — you don't
 need to declare it yourself. The built-in schema includes

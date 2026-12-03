@@ -109,6 +109,11 @@ To choose the name yourself, set `intoAttr`:
 den.homes.aarch64-darwin.tux.intoAttr = [ "homeConfigurations" "tux@mac" ];
 ```
 
+Same-named homes on two systems stay apart as long as each is resolved from
+its own system's scope, as den's default walk does. A policy that resolves
+both into one scope is refused, with an error naming both declarations; see
+[Fleet entity grouping](/explanation/fleet/#fleet-entity-grouping).
+
 ## Building and switching
 
 `home-manager` picks a configuration by name:

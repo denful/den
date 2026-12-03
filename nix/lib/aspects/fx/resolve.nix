@@ -237,9 +237,9 @@ let
   # Since the resolve.to and the instantiate effect share the same parent scope
   # and carry the same entity record (hence id_hash), the spec looks its scope up
   # DIRECTLY — no name-infix reconstruction. The (parent, id_hash) key handles
-  # multi-system same-name entities: id_hash is context-free (kind+name), so two
-  # `ben` homes on different systems share an id_hash but have distinct parent
-  # (system=…) scopes, keeping their links distinct.
+  # multi-system same-name entities: a host's id_hash is context-free (kind+name),
+  # so two `ben` hosts on different systems share an id_hash but have distinct
+  # parent (system=…) scopes, keeping their links distinct.
   #
   # T rule (single-child fallback, spec §3d): a spec WITHOUT a recorded entity
   # scope (no id_hash, or no link — e.g. a non-entity collect-perSystem spec)

@@ -83,6 +83,19 @@ let
       builtins.seq (mixedIdHash kind b [ a ]) false
     else
       sameByValue kind a b;
+  # A scope's label is name-based, so two declarations reaching it would silently merge.
+  declKeyClash =
+    kind: scope: a: b:
+    if a == null || b == null || a == b then
+      null
+    else
+      let
+        ks = builtins.sort builtins.lessThan [
+          a
+          b
+        ];
+      in
+      throw "den: two `${kind}` declarations, ${builtins.elemAt ks 0} and ${builtins.elemAt ks 1}, resolve to the same scope '${scope}'; resolve each system's ${kind}s from a scope of their own, or give them distinct names";
   # A registrant's key in a provenance token: its id_hash, or `<kind>:<name>`
   # without one.
   entityKey = kind: r: r.id_hash or "${kind}:${r.name or "<unnamed>"}";
@@ -95,5 +108,6 @@ in
     sameByValue
     sameEntity
     entityKey
+    declKeyClash
     ;
 }
