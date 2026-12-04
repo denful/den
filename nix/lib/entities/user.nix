@@ -150,5 +150,10 @@ let
     };
 in
 {
-  inherit usersOption registryModule hostModule;
+  inherit
+    usersOption
+    registryModule
+    hostModule
+    registryFile
+    ;
 }
