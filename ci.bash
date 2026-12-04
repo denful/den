@@ -8,6 +8,9 @@
 # only tryEval's success/failure crosses that boundary, not the caught
 # exception's details. Use `nix-unit` directly (`just ci-deep`/`just test`)
 # for full type/msg verification.
+# A suite whose name ends in `-nix-unit` holds cells tryEval can't judge (an
+# EvalError such as a missing argument escapes it). They are listed, not run
+# or counted, here; `just ci-deep` runs them.
 #
 # Redirect stdout to null IF you only want to see failures
 set -aeuo pipefail
@@ -84,8 +87,16 @@ nix-eval-jobs \
   --force-recurse \
   --select 'tests: let
     system="'"${system}"'";
+    nixUnitOnly = prefix:
+      builtins.match ".*-nix-unit" (if "'"${suite}"'" != "" then "'"${suite}"'" else builtins.head (builtins.match "([^.]*).*" prefix)) != null;
     go = prefix: v:
-      if v ? expr then
+      if v ? expr && nixUnitOnly prefix then
+        derivation {
+          name = "NIXUNIT-" + builtins.replaceStrings ["." "'\''"] ["-" "_"] prefix;
+          system = "${system}"; builder = "/bin/sh";
+          args = ["-c" "echo > $out"];
+        }
+      else if v ? expr then
         let
           hasExpected = v ? expected && !(v.expected ? undefined);
           hasExpectedError = v ? expectedError && !(v.expectedError ? undefined);
@@ -131,9 +142,10 @@ if [ "$evalStatus" -ne 0 ]; then
   exit "$evalStatus"
 fi
 
+jq -r 'select(.name != null and (.name | startswith("NIXUNIT-"))) | "⏭ '"${postSuite}"'" + .attr + " (nix-unit only: just ci-deep)"' "$results" >&2
 pass=$(jq -r 'select(.name != null and (.name | startswith("PASS-"))) | "."' "$results" | wc -l)
 fail=$(jq -r 'select(.error != null or (.name != null and (.name | startswith("FAIL-")))) | "."' "$results" | wc -l)
-total=$(expr "$pass" + "$fail")
+total=$(( pass + fail ))
 
 if [ "$fail" -eq "0" ]; then
   echo "🎉 ${pass}/${total} successful" >&2

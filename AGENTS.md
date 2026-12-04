@@ -89,6 +89,8 @@ Tests live in `templates/ci/modules/`: `public/c1-*` to `public/c5-*` (public-su
 
 Test files export `flake.tests.<suite>.<test-name>` using the `denTest` helper. `<suite>` is the file's subject, never its directory — `flake.tests.projected-hasaspect`, not `flake.tests.deadbugs.projected-hasaspect`, because `just ci` splits its argument on the first dot and a nested suite makes a passing cell report `❌ … 😢 0/1`.
 
+`just ci` judges an `expectedError` cell with `tryEval`, which cannot catch an `EvalError` such as a missing function argument. Put such a cell in a suite named `<suite>-nix-unit`: `just ci` lists it without running it, and `just ci-deep` runs it.
+
 ```nix
 { denTest, ... }:
 {

@@ -1216,28 +1216,6 @@ in
           };
         }
       );
-      # A field that needs `host` exists only on a host.
-      test-read-function-form-host-arg = denTest (
-        { den, ... }:
-        {
-          imports = [
-            groupsOpt
-            onIgloo
-          ];
-          den.users.tux =
-            { name, host, ... }:
-            {
-              shell = lib.mkDefault "zsh";
-              tag = name;
-              groups = [ host.name ];
-            };
-          expr = (reg den).groups;
-          expectedError = {
-            type = "EvalError";
-            msg = "host";
-          };
-        }
-      );
       # A weaker whole-entry definition is dropped; its fields are absent.
       test-read-entry-priority = denTest (
         { den, ... }:
@@ -1449,4 +1427,32 @@ in
       );
     }
   );
+
+  # A missing function argument is an EvalError, which tryEval can't catch, so
+  # `just ci` can't judge this cell; the `-nix-unit` suffix keeps it out of
+  # ci.bash and in `just ci-deep`.
+  flake.tests.user-registry-delivery-nix-unit = {
+    # A field that needs `host` exists only on a host.
+    test-read-function-form-host-arg = denTest (
+      { den, ... }:
+      {
+        imports = [
+          groupsOpt
+          { den.hosts.x86_64-linux.igloo.users.tux = { }; }
+        ];
+        den.users.tux =
+          { name, host, ... }:
+          {
+            shell = lib.mkDefault "zsh";
+            tag = name;
+            groups = [ host.name ];
+          };
+        expr = den.users.tux.groups;
+        expectedError = {
+          type = "EvalError";
+          msg = "host";
+        };
+      }
+    );
+  };
 }
