@@ -187,6 +187,25 @@ also allowed in `pkgs.unstable`. With `useGlobalPkgs = true`, homes see
 `pkgs.unstable` as well. Without it, add the same overlay in the
 `homeManager` class, or contribute it through the quirk.
 
+<Aside type="caution" title="A newer host into an older set">
+Passing `config` works from an older nixpkgs into a newer one, as above. The
+other way round, an unstable host importing a stable set, can fail with:
+
+```
+error: A definition for option `rewriteURL' is not of type `function that evaluates to a(n) (null or string)'.
+```
+
+The newer nixpkgs fills in `config` keys that the older one types differently.
+In that direction, pass only the keys the second set needs:
+
+```nix
+stable = import inputs.nixpkgs-stable {
+  inherit (final.stdenv.hostPlatform) system;
+  config.allowUnfreePredicate = final.config.allowUnfreePredicate or (_: false);
+};
+```
+</Aside>
+
 <Aside type="tip">
 The same pattern gives you `pkgs.master` from a `nixpkgs-master` input,
 `pkgs.nur` from NUR, or `pkgs.local` for your flake's own packages.
