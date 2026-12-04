@@ -485,9 +485,7 @@ let
                 # The submodule's `_` alias would take it as a second `provides`
                 # definition and double every provides leaf.
                 (if (d.value._ or { }) ? __functor then builtins.removeAttrs d.value [ "_" ] else d.value)
-                # Only narrow what exists: a navigated child carries __aspectChain
-                # with no __contentValues, and inventing an empty one here makes
-                # the wrapper re-flatten to nothing instead of failing loudly.
+                # Only narrow what exists: an invented empty __contentValues re-flattens the wrapper to nothing instead of failing loudly.
                 // lib.optionalAttrs (d.value ? __contentValues) { __contentValues = parts.wrong; }
                 // lib.optionalAttrs (parts.right != [ ]) {
                   includes = (d.value.includes or [ ]) ++ map (cv: cv.value) parts.right;
@@ -730,10 +728,7 @@ let
           # only at this wrapper. Without the recursion, navigation through a
           # nested key also yields raw children that get anon-renamed per
           # inclusion path and double-emit class content.
-          # Name-based guards come first — forcing a registered class value
-          # mid-merge can re-enter the flake fixpoint (#580; see isNestedKey);
-          # only unregistered namespace keys (forced by navigation anyway) get
-          # WHNF'd.
+          # Structural test only, as at depth 1: den.classes reads every root aspect, so an alias to a nested aspect would recurse.
           annotateChildren =
             provPath: attrs:
             lib.mapAttrs (
@@ -742,11 +737,18 @@ let
                 childPath = provPath ++ [ k ];
                 sub = annotateChildren childPath v;
               in
-              if isChildKey k && builtins.isAttrs v && !(v ? __aspectChain) && !(v ? __contentValues) then
+              if !(isStructuralKey k) && builtins.isAttrs v && !(v ? __aspectChain) && !(v ? __contentValues) then
                 sub
                 // {
                   __aspectChain = childPath;
                   _ = underscoreAt childPath sub;
+                  # Emission and classifyKeys read the raw definition, so class content never carries `_`.
+                  __contentValues = [
+                    {
+                      file = lib.showOption childPath;
+                      value = v;
+                    }
+                  ];
                 }
               else
                 v

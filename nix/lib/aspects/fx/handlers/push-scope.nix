@@ -12,6 +12,7 @@
 let
   inherit (den.lib.aspects.fx.handlers) constantHandler;
   inherit (den.lib.aspects.fx.pipeline) mkScopeId;
+  inherit (import ../policy/entity-identity.nix { inherit lib; }) declKeyClash;
 
   pushScopeHandler = {
     "push-scope" =
@@ -34,11 +35,27 @@ let
         pushedHash = if entityKind == null then null else (scopedCtx.${entityKind} or { }).id_hash or null;
         parentCtx = (state.scopeContexts null).${parentScope} or { };
         isReentry = pushedHash != null && (parentCtx.${entityKind} or { }).id_hash or null == pushedHash;
-        checkedScopeId =
-          if isSameScope && isEntityKind && !isReentry then
+        # id_hash is name-based, so a same-named declaration of another system re-enters too.
+        reentryClash = declKeyClash entityKind parentScope ((parentCtx.${entityKind} or { }).__declKey
+          or null
+        ) ((scopedCtx.${entityKind} or { }).__declKey or null);
+        # A push from another parent can land on an existing scope's label too.
+        existingCtx = (state.scopeContexts null).${newScopeId} or null;
+        crossClash =
+          if existingCtx == null || isSameScope || entityKind == null then
+            null
+          else
+            declKeyClash entityKind newScopeId ((existingCtx.${entityKind} or { }).__declKey or null) (
+              (scopedCtx.${entityKind} or { }).__declKey or null
+            );
+        checkedScopeId = builtins.seq crossClash (
+          if isSameScope && isReentry then
+            builtins.seq reentryClash newScopeId
+          else if isSameScope && isEntityKind && !isReentry then
             throw "den: entity kind '${entityKind}' was resolved at scope '${parentScope}' with no binding that names it, so it has no scope of its own. Bind its record under `${entityKind}` in the resolve (e.g. `resolve.to \"${entityKind}\" { ${entityKind} = <record>; }`)."
           else
-            newScopeId;
+            newScopeId
+        );
         scopeHandlers = constantHandler (
           scopedCtx // lib.optionalAttrs (entityClass != null) { class = entityClass; }
         );

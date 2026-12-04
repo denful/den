@@ -118,7 +118,6 @@ let
         {
           config._module.args.environment = config;
           options = {
-            name = mkOption { type = types.str; default = name; };
             domain = mkOption { type = types.str; };
             timezone = mkOption { type = types.str; default = "UTC"; };
             system-access-groups = groupNames;
@@ -146,7 +145,6 @@ let
         {
           config._module.args.user = config;
           options = {
-            name = mkOption { type = types.str; default = name; };
             userName = mkOption { type = types.str; default = name; };
             classes = mkOption {
               type = types.listOf types.str;
@@ -189,6 +187,12 @@ entry type from the kind itself, so any `den.schema.environment.imports` /
 passing `strict = den.schema.<kind>.isStrict` closes the entries whenever
 the kind is [strict](/explanation/entities/#strict-mode). A plain
 `types.submodule` that imports the kind stays open.
+
+An `mkInstanceType` entry already declares `name`, defaulting to its
+attribute key, so read it as `config.name` (or the `name` module argument)
+and don't declare it again: a second declaration with a `default` is
+refused, as in nixpkgs. An ordinary `types.submodule`, like `groupType`
+above, has no `name` option of its own; declare one there if you need it.
 
 ### 2. Resolution
 

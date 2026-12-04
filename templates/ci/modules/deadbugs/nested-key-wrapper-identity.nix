@@ -82,12 +82,10 @@
       }
     );
 
-    # An annotated child three levels down carries __aspectChain and no
-    # __contentValues of its own. Nothing may invent an empty one when it passes
-    # through providerType: rawHasCV pins that the child starts without one, so
-    # the test cannot pass by accident on a shallower shape whose middle name IS
-    # the nested key and therefore has one already.
-    test-annotated-child-gains-no-content-values = denTest (
+    # An annotated child three levels down carries its raw definition as its
+    # only __contentValues entry, as a depth-1 key does, and a providerType hop
+    # keeps that definition: it neither drops it nor invents an empty one.
+    test-annotated-child-carries-its-raw-definition = denTest (
       { den, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
@@ -96,12 +94,12 @@
         den.aspects.mid._.net = den.aspects.libraries.services.network;
 
         expr = {
-          rawHasCV = den.aspects.libraries.services.network ? __contentValues;
-          hopHasCV = den.aspects.mid._.net ? __contentValues;
+          raw = map (d: d.value) den.aspects.libraries.services.network.__contentValues;
+          hop = map (d: d.value) den.aspects.mid._.net.__contentValues;
         };
         expected = {
-          rawHasCV = false;
-          hopHasCV = false;
+          raw = [ { cilium.nixos.boot.kernelParams = [ "s-cil" ]; } ];
+          hop = [ { cilium.nixos.boot.kernelParams = [ "s-cil" ]; } ];
         };
       }
     );

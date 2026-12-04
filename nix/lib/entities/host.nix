@@ -8,10 +8,12 @@
 let
   inherit (import ./_types.nix { inherit lib den; })
     strOpt
+    declKeyModule
     lookupAspect
     lookupAspectBy
     deepMergeAttrs
-    mainModuleOption
+    hostMainModuleOption
+    rootedModuleOption
     resolveResultOption
     pathSetByScopeOption
     preprocessHosts
@@ -55,6 +57,7 @@ let
     schemaLib.mkInstanceType {
       strict = den.schema.host.isStrict;
       extraModules = [
+        (declKeyModule system)
         (
           { config, ... }:
           {
@@ -132,7 +135,8 @@ let
                   }
                   .${config.class};
               };
-              mainModule = mainModuleOption den config;
+              mainModule = hostMainModuleOption den config;
+              __rootedModule = rootedModuleOption den config;
               __resolveResult = resolveResultOption den config;
               __pathSetByScope = pathSetByScopeOption den "host" config;
             };

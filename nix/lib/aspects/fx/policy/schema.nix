@@ -292,6 +292,9 @@ let
       (fx.send "ctx-seen" {
         key = ctxKey;
         aspects = policyAspectPaths;
+        kind = targetKind;
+        scope = ctxNames;
+        declKey = (scopedCtx.${targetKind} or { }).__declKey or null;
       })
       (
         { isFirst, newAspectIds }:

@@ -237,9 +237,9 @@ let
   # Since the resolve.to and the instantiate effect share the same parent scope
   # and carry the same entity record (hence id_hash), the spec looks its scope up
   # DIRECTLY — no name-infix reconstruction. The (parent, id_hash) key handles
-  # multi-system same-name entities: id_hash is context-free (kind+name), so two
-  # `ben` homes on different systems share an id_hash but have distinct parent
-  # (system=…) scopes, keeping their links distinct.
+  # multi-system same-name entities: a host's id_hash is context-free (kind+name),
+  # so two `ben` hosts on different systems share an id_hash but have distinct
+  # parent (system=…) scopes, keeping their links distinct.
   #
   # T rule (single-child fallback, spec §3d): a spec WITHOUT a recorded entity
   # scope (no id_hash, or no link — e.g. a non-entity collect-perSystem spec)
@@ -250,7 +250,12 @@ let
       sid = spec.sourceScopeId or null;
       idHash = spec.id_hash or null;
     in
-    if sid != null && idHash != null then scopeByEntity."${sid}\n${idHash}" or null else null;
+    if spec ? walkedScopeId then
+      spec.walkedScopeId
+    else if sid != null && idHash != null then
+      scopeByEntity."${sid}\n${idHash}" or null
+    else
+      null;
 
   # The per-host subtree extraction that produced the complete module set for a
   # host (host-scope + user-scope + route-delivered modules, key-deduped) now
@@ -427,6 +432,25 @@ let
         } { doFinalMerge = true; };
       };
 
+  # Shared by the instantiation and the fleet delivery index so the two can't drift.
+  deliveredModulesOf =
+    spec: pm:
+    if pm == null then
+      null
+    else
+      let
+        inherit (pm) proj materialized;
+        inherit (proj) hostScopeId hostClass;
+        hostModules =
+          if proj.unbounded then
+            materialized.${hostClass} or [ ]
+          else
+            checkLost (spec.name or hostScopeId) hostClass (materialized.__lostAt hostClass) (
+              materialized.${hostClass} or [ ]
+            );
+      in
+      if hostModules == [ ] then null else hostModules;
+
   # Build instantiateArgs for a spec without calling spec.instantiate.
   # Factored out so both applyInstantiates and hostConfigs can reuse it.
   mkInstantiateArgs =
@@ -437,25 +461,13 @@ let
     spec:
     let
       pm = if materializedFor != null then materializedFor spec else perHostMaterialized argBundle spec;
-      preWalkedModules =
-        if pm != null then
-          let
-            inherit (pm) proj materialized;
-            inherit (proj) hostScopeId hostClass;
-            hostModules =
-              if proj.unbounded then
-                materialized.${hostClass} or [ ]
-              else
-                checkLost (spec.name or hostScopeId) hostClass (materialized.__lostAt hostClass) (
-                  materialized.${hostClass} or [ ]
-                );
-          in
-          if hostModules == [ ] then null else hostModules
-        else
-          null;
+      preWalkedModules = deliveredModulesOf spec pm;
+      # Not the public mainModule: under an ancestor kind it reads this delivery.
       modules =
         if preWalkedModules != null then
           preWalkedModules
+        else if spec ? __rootedModule then
+          [ spec.__rootedModule ]
         else
           lib.optional (spec ? mainModule) spec.mainModule;
     in
@@ -1067,6 +1079,18 @@ let
           sid = entityScopeFor scopeByEntity spec;
         in
         if sid == null then null else "${sid}\n${spec.class or "nixos"}";
+      specByKey = builtins.listToAttrs (
+        lib.concatMap (
+          spec:
+          let
+            k = hostKeyOf spec;
+          in
+          lib.optional (k != null) {
+            name = k;
+            value = spec;
+          }
+        ) allInstantiateSpecs
+      );
       perHostByKey = builtins.listToAttrs (
         lib.concatMap (
           spec:
@@ -1148,30 +1172,88 @@ let
           ) { } subtree;
         };
 
-      # What lands in each instantiated entity, from the delivery that builds its
-      # configuration: keyed by the entity's id_hash, per class, with what lands
-      # in each entity below it (its users) keyed by their id_hash. Built from
-      # the collected locations and routes, never from a module body.
-      fleetLanding = lib.foldl' (
-        acc: k:
+      # Each instantiated root entity's deliveries, grouped by den.lib.aspects.__landingKey of its spec.
+      deliveriesByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
+        lib.concatMap (
+          k:
+          let
+            pm = perHostByKey.${k};
+            spec = specByKey.${k};
+          in
+          lib.optional (pm != null && spec ? id_hash) { inherit pm spec; }
+        ) (builtins.attrNames perHostByKey)
+      );
+      # A key two scopes deliver throws, naming both, only when it is read.
+      onlyDelivery =
+        ds:
         let
-          pm = perHostByKey.${k};
-          sid = pm.proj.hostScopeId;
-          kind = scopeEntityKind.${sid} or null;
-          entity = if kind == null then null else (scopeContexts.${sid} or { }).${kind} or null;
+          d = builtins.head ds;
         in
-        if pm == null || entity == null || !(entity ? id_hash) || acc ? ${entity.id_hash} then
-          acc
+        if builtins.length ds > 1 then
+          throw "den: two scopes deliver ${d.spec.name or "?"} (${d.spec.system or "?"}, ${d.spec.class or "?"}) to the fleet landing index: ${
+            lib.concatMapStringsSep " and " (x: x.pm.proj.hostScopeId) ds
+          }"
         else
-          acc
-          // {
-            ${entity.id_hash} = landingOf {
-              rootScopeId = sid;
-              inherit (pm) materialized;
-              subtree = pm.proj.subtreeScopeIds;
-            };
-          }
-      ) { } (builtins.attrNames perHostByKey);
+          d;
+      fleetLanding = builtins.mapAttrs (
+        _: ds:
+        let
+          d = onlyDelivery ds;
+        in
+        landingOf {
+          rootScopeId = d.pm.proj.hostScopeId;
+          inherit (d.pm) materialized;
+          subtree = d.pm.proj.subtreeScopeIds;
+        }
+      ) deliveriesByKey;
+      # Hosts walked under the parent kind but not placed: mainModule's only, not the landing index's.
+      hostParentKind = den.schema.host.parent or null;
+      resolveOnlyByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
+        lib.concatMap
+          (
+            sid:
+            let
+              parent = scopeParent.${sid} or null;
+              h = (scopeContexts.${sid} or { }).host or null;
+              spec = {
+                walkedScopeId = sid;
+                sourceScopeId = parent;
+                inherit (h) id_hash name system;
+                class = h.class or "nixos";
+              };
+            in
+            lib.optional
+              (
+                (scopeEntityKind.${sid} or null) == "host"
+                && parent != null
+                && (scopeEntityKind.${parent} or null) == hostParentKind
+                && builtins.isAttrs h
+                && h ? id_hash
+              )
+              {
+                inherit spec;
+                pm = perHostMaterialized instantiateBundle spec;
+              }
+          )
+          (
+            # Every walked host scope; scopeByEntity keeps only the last per (parent, id_hash).
+            lib.optionals (hostParentKind != null) (
+              lib.concatMap builtins.attrNames (
+                builtins.attrValues (((result.state.boundEntityIndex or (_: { })) null).host or { })
+              )
+            )
+          )
+      );
+      # An instantiated entry wins its key; modules null where it fell back to the host-rooted resolve.
+      fleetDelivery = builtins.mapAttrs (
+        _: ds:
+        let
+          d = onlyDelivery ds;
+        in
+        {
+          modules = deliveredModulesOf d.spec d.pm;
+        }
+      ) (resolveOnlyByKey // deliveriesByKey);
 
       # TODO(#694): remove with the `isolated` alias. Every entity scope now
       # bounds its ancestors' merge, so the flag only matters for a scope of an
@@ -1365,6 +1447,7 @@ let
       # instantiates, with the include chains its locations map through.
       fleet = {
         landing = fleetLanding;
+        delivery = fleetDelivery;
         chains = (result.state.scopedLocChains or (_: { })) null;
       };
       # The production edge object (see productionEdgeTrace above).
