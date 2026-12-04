@@ -20,8 +20,9 @@ let
       den.hosts.x86_64-linux.igloo.users.tux.specialisations.dark.includes = [ den.aspects.dark ];
       den.homes.x86_64-linux.tux.specialisations.dark.includes = [ den.aspects.dark ];
 
-    An aspect can also contribute to every specialisation whose includes reach
-    it with `provides.to-specialisations`.
+    Put specialisation-only content in its own named aspect (a nested one such
+    as `den.aspects.steam.gaming-mode` works) and include it in the
+    specialisation.
 
     A host's specialisations hold `nixos` content and are refused on any other
     host class; a user's or home's hold `homeManager` content.
