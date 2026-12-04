@@ -18,6 +18,7 @@ purposes this uses [NVF Standalone](https://nvf.notashelf.dev/#ch-standalone-ins
 ```console
 mkdir my-neovim && cd my-neovim
 nix flake init -t github:denful/den#nvf-standalone
+git init && git add -A
 nix flake update den
 nix run .#my-neovim
 ```

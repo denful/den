@@ -7,7 +7,10 @@ Den ships several templates that cover progressively complex setups. Use `nix fl
 
 ```console
 nix flake init -t github:denful/den#<template>
+git init && git add -A
 ```
+
+Git isn't required, but once a flake is inside a git repository Nix only sees the files git tracks. Adding the template's files right away, and `git add`ing each new file as you create it, avoids "file not found" errors later.
 
 ## Choosing a Template
 
@@ -41,6 +44,7 @@ the commands on its page from the repo root.
 ```console
 mkdir my-nix && cd my-nix
 nix flake init -t github:denful/den
+git init && git add -A
 nix flake update den
 ```
 
