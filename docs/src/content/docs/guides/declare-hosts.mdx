@@ -92,12 +92,30 @@ den.hosts.x86_64-linux.iceberg.users.tux = { };                                 
 ```
 
 - **A host's plain value wins over a registry `mkDefault`.** The registry's other fields (`groups` above) still apply on that host.
-- **Plain values on both sides that disagree are an error** (a "conflicting definition" error), not a silent pick. Fix it by writing `lib.mkDefault` on the registry side, once for every host, or `lib.mkForce` on the one host.
+- **Plain values on both sides that disagree are an error** (a "conflicting definition" error), not a silent pick. Den doesn't prefer the host's plain value over the registry's. Fix it by writing `lib.mkDefault` on the registry side, once for every host, or `lib.mkForce` on the one host.
 - **`lib.mkForce` in the registry pins a value**: a host's plain value no longer overrides it.
 - Two definitions from the same side at the same priority that disagree are an error, as anywhere else.
 - Lists such as `groups` join the registry's and the host's values, as any two list definitions do.
 
 The same holds for declared fields, undeclared (free-form) fields, and a host schema that redeclares `users` with its own submodule type.
+
+#### Reading `den.users`
+
+`den.users.<name>.<field>` reads the field as the registry's own definitions resolve it, with no host involved:
+
+- Conditions and priorities apply as in any option: `den.users.tux.shell` above reads `"zsh"`, and a stronger priority wins among registry definitions.
+- Attrsets merge key by key; lists join in Nix's native order, honouring `lib.mkBefore` and `lib.mkAfter`.
+- Other values must agree: two different values at the same priority, or values of incompatible shapes (an attrset and a list, a function and an attrset), are an error. Two different functions at one priority are an error. The same function value defined twice at one priority is an error on Nix and Determinate Nix and accepted on Lix, exactly as a host's own merge of it is.
+
+A read is not what a host sees:
+
+- A field only a host sets, or one a weaker whole-entry definition (`den.users.tux = lib.mkDefault { … }`) carries, is absent.
+- In a function-form entry, a field that needs `host` fails to read; `name` and other host-independent fields read normally.
+- A wrapper inside a list element (`groups = [ (lib.mkForce "x") ]`) is kept as is; a host discharges it.
+- A field under `lib.mkIf false` is listed (`den.users.tux ? shell` is true) but fails when read; `or` does not catch it. A host omits the field, or gives it its declared default.
+- Every entry is forced when `den.users` is read, so an entry that is itself a `throw` fails every read; a throwing field inside an entry is not forced until it is read.
+
+Reading `den.users` never changes what a host receives.
 
 ## Standalone Homes
 
