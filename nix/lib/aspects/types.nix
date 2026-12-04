@@ -179,15 +179,17 @@ let
   # whole and moves the parametric definitions into includes, so
   # __contentValues no longer lists every definition. Expanding such a
   # value would discard the aspect and the includes with it, leaving only
-  # the static half. A raw wrapper has no name and a converted one always
-  # does, which is what tells them apart.
+  # the static half. The conversion marks what it converts; a raw wrapper's
+  # keys are its definitions' own, so a `name` among them says nothing.
   # Each def's `_` is folded into provides, at every nested aspect too.
   flatten =
     path: defs:
     map (d: d // { value = foldAt path d.file d.value; }) (
       lib.concatMap (
         d:
-        if builtins.isAttrs d.value && d.value ? __contentValues && !(d.value ? name) then
+        if
+          builtins.isAttrs d.value && d.value ? __contentValues && !(d.value.__convertedWrapper or false)
+        then
           d.value.__contentValues
         else
           [ { inherit (d) value file; } ]
@@ -721,6 +723,9 @@ let
                 (if (d.value._ or { }) ? __functor then builtins.removeAttrs d.value [ "_" ] else d.value)
                 # Only narrow what exists: an invented empty __contentValues re-flattens the wrapper to nothing instead of failing loudly.
                 // lib.optionalAttrs (d.value ? __contentValues) { __contentValues = parts.wrong; }
+                // {
+                  __convertedWrapper = true;
+                }
                 // lib.optionalAttrs (parts.right != [ ]) {
                   includes = (d.value.includes or [ ]) ++ map (cv: cv.value) parts.right;
                 }

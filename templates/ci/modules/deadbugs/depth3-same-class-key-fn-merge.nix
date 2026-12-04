@@ -832,6 +832,102 @@ let
     6
     8
   ];
+  # Pipe records reach the consumer as written, whatever keys they carry: a record's own
+  # `name` is data, not the mark of an aspect.
+  pipeCell =
+    route: n: records: expected:
+    denTest (
+      { den, igloo, ... }:
+      {
+        imports =
+          map (set (chain n ++ [ "persist" ])) records
+          ++ lib.optional (route == "copy") (
+            { den, ... }: set [ "cp" "persist" ] (lib.getAttrFromPath (chain n ++ [ "persist" ]) den.aspects)
+          );
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.persist.description = "records";
+        den.aspects.cons.nixos =
+          { persist, ... }:
+          {
+            environment.etc."persist".text = builtins.toJSON persist;
+          };
+        den.aspects.igloo.includes = [
+          den.aspects.cons
+          (if route == "copy" then den.aspects.cp else lib.getAttrFromPath (chain n) den.aspects)
+        ];
+        expr = builtins.fromJSON igloo.environment.etc."persist".text;
+        inherit expected;
+      }
+    );
+  pipeCells = lib.listToAttrs (
+    lib.concatMap (
+      n:
+      let
+        d = "test-depth${toString n}";
+        solo = {
+          name = "solo";
+          dir = "/solo";
+        };
+      in
+      [
+        (lib.nameValuePair "${d}-pipe-named-record" (pipeCell "include" n [ solo ] [ solo ]))
+        (lib.nameValuePair "${d}-pipe-named-record-copied" (pipeCell "copy" n [ solo ] [ solo ]))
+        (lib.nameValuePair "${d}-pipe-named-records-keep-priority" (
+          pipeCell "include" n
+            [
+              {
+                name = lib.mkForce "x";
+                dir = "/x";
+              }
+              {
+                name = "y";
+                dir = "/y";
+              }
+            ]
+            [
+              {
+                name = {
+                  _type = "override";
+                  content = "x";
+                  priority = 50;
+                };
+                dir = "/x";
+              }
+              {
+                name = "y";
+                dir = "/y";
+              }
+            ]
+        ))
+        # Control: an aspect converted on its way into a root alias keeps its parametric half when reused.
+        (lib.nameValuePair "${d}-converted-alias-reused" (
+          denTest (
+            { den, igloo, ... }:
+            {
+              imports = [
+                (set (chain n ++ [ "c" ]) (
+                  { host, ... }:
+                  {
+                    nixos = fnA;
+                  }
+                ))
+                (set (chain n ++ [ "c" ]) {
+                  name = "cname";
+                  nixos = fnB;
+                })
+                ({ den, ... }: set [ "al" ] (lib.getAttrFromPath (chain n ++ [ "c" ]) den.aspects))
+                ({ den, ... }: set [ "u" "v" ] den.aspects.al)
+              ];
+              den.hosts.x86_64-linux.igloo.users.tux = { };
+              den.aspects.igloo.includes = [ den.aspects.u.v ];
+              expr = check igloo;
+              expected = both;
+            }
+          )
+        ))
+      ]
+    ) depths
+  );
   aliasCells = lib.listToAttrs (
     lib.concatMap
       (
@@ -889,6 +985,7 @@ in
     // forwardCells
     // providesChildCells
     // batteryCells
+    // pipeCells
     // {
       test-depth3-aspect-value = aspectValueCell 3;
 
