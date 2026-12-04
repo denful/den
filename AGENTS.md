@@ -136,6 +136,11 @@ Write for a person reading on GitHub, not for another agent.
   Fill in the parts that were drafted and the model you actually used, and
   drop the last sentence when there are no test results. Disclose in the PR or
   issue, not in commit trailers.
+
+  "Reviewed by me" has to be true. As an agent, show the person you work for
+  the full text you're about to post and wait for their approval before
+  opening or editing a PR, issue or comment. If they haven't reviewed it, don't
+  post it with this note; ask them, or leave it as a local draft.
 - **Behaviour changes:** call each one out in the PR under its own heading and
   add it to `docs/src/content/docs/whats-changed.mdx`.
 - **Issues:** repro, expected, actual, cause. Keep it short and leave out
