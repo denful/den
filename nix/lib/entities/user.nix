@@ -307,5 +307,6 @@ in
     registryModule
     hostModule
     assignModule
+    stripHosts
     ;
 }
