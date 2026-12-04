@@ -618,6 +618,140 @@ let
           );
     }) depths
   );
+  # A priority-wrapped, sentinel or throwing `name` on the aliased nested aspect: priorities resolve as at depth 1, a sentinel still yields to the aspect's position, and a name nobody reads is never forced.
+  readsNameAs = name: igloo: zz: {
+    expr = {
+      vars = check igloo;
+      inherit (zz) name;
+    };
+    expected = {
+      vars = both;
+      inherit name;
+    };
+  };
+  chainAliasCell =
+    n: included:
+    denTest (
+      { den, igloo, ... }:
+      {
+        imports = [
+          (set (chain n ++ [ "c" ]) {
+            name = "nm";
+            nixos = fnA;
+          })
+          (set (chain n ++ [ "c" ]) { name = "nm"; })
+          ({ den, ... }: set (chain n ++ [ "e" ]) (lib.getAttrFromPath (chain n ++ [ "c" ]) den.aspects))
+          (set (
+            chain n
+            ++ [
+              "e"
+              "nixos"
+            ]
+          ) fnC)
+          (
+            { den, ... }:
+            {
+              den.aspects.zz = lib.getAttrFromPath (chain n ++ [ "e" ]) den.aspects;
+            }
+          )
+        ];
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.igloo.includes = lib.optional included den.aspects.zz;
+        den.aspects.igloo.nixos = fnB;
+        expr = {
+          vars = check igloo;
+        }
+        // lib.optionalAttrs included { inherit (den.aspects.zz) name; };
+        expected =
+          if included then
+            {
+              vars = [
+                "FROM_A"
+                "FROM_B"
+                "FROM_C"
+              ];
+              name = "nm";
+            }
+          else
+            { vars = [ "FROM_B" ]; };
+      }
+    );
+  nameResolveCells = lib.listToAttrs (
+    lib.concatMap (
+      n:
+      let
+        d = "test-depth${toString n}";
+        cell = nameAliasCell aspectsRoot (chain n ++ [ "c" ]);
+      in
+      [
+        (lib.nameValuePair "${d}-alias-name-default-first" (
+          cell [ (lib.mkDefault "dflt") "nm" ] true (readsNameAs "nm")
+        ))
+        (lib.nameValuePair "${d}-alias-name-default-last" (
+          cell [ "nm" (lib.mkDefault "dflt") ] true (readsNameAs "nm")
+        ))
+        (lib.nameValuePair "${d}-alias-name-force-last" (
+          cell [ "nm" (lib.mkForce "frc") ] true (readsNameAs "frc")
+        ))
+        (lib.nameValuePair "${d}-alias-name-equal-priority-conflict" (
+          cell [ (lib.mkDefault "a") (lib.mkDefault "b") ] true (
+            _: zz: {
+              expr = zz.name;
+              expectedError = {
+                type = "ThrownError";
+                msg = "conflicting definition values";
+              };
+            }
+          )
+        ))
+        (lib.nameValuePair "${d}-alias-name-sentinel-last" (cell [ "nm" "<anon>" ] true (readsNameAs "c")))
+        (lib.nameValuePair "${d}-alias-name-throws-not-included" (
+          cell [ "nm" (throw "unread name") ] false (
+            igloo: _: {
+              expr = check igloo;
+              expected = [ "FROM_B" ];
+            }
+          )
+        ))
+        # An alias of an alias: e is c (whose `name` two files write) plus its own definition, and zz is e.
+        (lib.nameValuePair "${d}-alias-of-alias-two-file-name" (chainAliasCell n true))
+        (lib.nameValuePair "${d}-alias-of-alias-two-file-name-not-included" (chainAliasCell n false))
+        (lib.nameValuePair "${d}-name-default-first-no-alias" (
+          denTest (
+            { den, ... }:
+            {
+              imports = [
+                (set (chain n ++ [ "c" ]) { name = lib.mkDefault "dflt"; })
+                (set (chain n ++ [ "c" ]) { name = "nm"; })
+              ];
+              expr = (lib.getAttrFromPath (chain n ++ [ "c" ]) den.aspects).name;
+              expected = "nm";
+            }
+          )
+        ))
+      ]
+    ) depths
+    ++
+      lib.concatMap
+        (n: [
+          {
+            name = "test-depth${toString n}-ns-alias-name-default-first";
+            value = nameAliasCell nsRoot (chain n ++ [ "c" ]) [ (lib.mkDefault "dflt") "nm" ] true (
+              readsNameAs "nm"
+            );
+          }
+          {
+            name = "test-depth${toString n}-provides-alias-name-default-first";
+            value = nameAliasCell aspectsRoot (provChild n [ ]) [ (lib.mkDefault "dflt") "nm" ] true (
+              readsNameAs "nm"
+            );
+          }
+        ])
+        [
+          2
+          6
+        ]
+  );
   depths = [
     1
     2
@@ -676,6 +810,7 @@ in
     deepCells
     // aliasCells
     // nameAliasCells
+    // nameResolveCells
     // underscoreCells
     // forwardCells
     // providesChildCells

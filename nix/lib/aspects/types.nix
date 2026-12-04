@@ -282,6 +282,8 @@ let
             else
               allDefsForKey;
           allList = builtins.all (d: builtins.isList d.value) defsForKey;
+          # Priorities resolve first, as the declared option type does at depth 1.
+          ownDefs = lib.filterOverrides defsForKey;
         in
         if builtins.length defsForKey == 1 then
           (builtins.head defsForKey).value
@@ -292,10 +294,10 @@ let
             "description"
             "policyEnforcement"
           ]
-          && !(builtins.any (d: builtins.isAttrs d.value || lib.isFunction d.value) defsForKey)
+          && !(builtins.any (d: builtins.isAttrs d.value || lib.isFunction d.value) ownDefs)
           && level == "aspect"
         then
-          lib.mergeEqualOption (prefix ++ [ k ]) defsForKey
+          lib.mergeEqualOption (prefix ++ [ k ]) ownDefs
         else if allList then
           lib.concatLists (map (d: d.value) defsForKey)
         else
@@ -712,11 +714,15 @@ let
             let
               parts = builtins.partition isParametricContent (d.value.__contentValues or [ ]);
               provName = nameFromProvider d.value;
-              # The raw definitions' last name, not the merged one: merging `name` reads den.classes, which may be collecting this alias.
+              # The raw definitions' highest-priority last name, read only with the value below.
               namedDefs = builtins.filter (cv: builtins.isAttrs cv.value && cv.value ? name) (
                 d.value.__contentValues or [ ]
               );
-              ownName = if namedDefs != [ ] then (lib.last namedDefs).value.name else d.value.name;
+              ownName =
+                if namedDefs != [ ] then
+                  (lib.last (lib.filterOverrides (map (cv: cv // { value = cv.value.name; }) namedDefs))).value
+                else
+                  d.value.name;
             in
             d
             // {
@@ -737,9 +743,11 @@ let
                 # (den.aspects.group.key = den.aspects.other;) owns a
                 # meaningful name and chain of its own, and an author's name
                 # outranks its position here.
+                # The key is always set and only its value decides: collecting den.classes reads this
+                # key set, and the name may read den.classes.
                 // lib.optionalAttrs (provName != null) (
-                  lib.optionalAttrs (!(d.value ? name) || !(isMeaningfulName ownName)) {
-                    name = provName;
+                  {
+                    name = if !(d.value ? name) || !(isMeaningfulName ownName) then provName else d.value.name;
                   }
                   // lib.optionalAttrs ((d.value.meta.aspect-chain or null) == null) {
                     meta = (d.value.meta or { }) // {
