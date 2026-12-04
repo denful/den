@@ -216,5 +216,5 @@ let
     } den.schema.user;
 in
 {
-  inherit hostsOption;
+  inherit hostsOption userType;
 }
