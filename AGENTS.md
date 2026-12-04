@@ -125,16 +125,17 @@ Write for a person reading on GitHub, not for another agent.
   changes, and anything they need to do. Put validation detail (test counts,
   mutants, derivation comparisons) in a collapsed `<details>` block, and say
   what was and wasn't checked.
-- **Disclosure:** if LLM tools drafted the PR or issue, open it with a note
-  callout, for example:
+- **Disclosure:** if an AI model drafted the PR or issue, open it with a note
+  callout that says what it drafted and which model, for example:
 
   ```markdown
   > [!NOTE]
-  > AI disclosure: drafted with LLM tools and reviewed by me before posting. The test results below are from actual runs.
+  > AI disclosure: this PR, its analysis and its tests were drafted with an AI model (Claude Opus 5.5) and reviewed by me before posting. The test results below are from actual runs.
   ```
 
-  Drop the second sentence when there are no test results. Don't name a model
-  or add tool trailers to commits.
+  Name the parts that were drafted (the description, the code, the tests) and
+  drop the last sentence when there are no test results. Disclose in the PR or
+  issue, not in commit trailers.
 - **Behaviour changes:** call each one out in the PR under its own heading and
   add it to `docs/src/content/docs/whats-changed.mdx`.
 - **Issues:** repro, expected, actual, cause. Keep it short and leave out
