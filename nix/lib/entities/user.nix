@@ -74,20 +74,31 @@ let
             defs = lib.genAttrs (lib.unique (lib.concatMap builtins.attrNames flat)) (
               n: lib.concatMap (a: lib.optional (a ? ${n}) a.${n}) flat
             );
-          in
-          {
-            inherit defs;
-            present = n: builtins.any active (defs.${n} or [ ]);
             # One user's data among the registry's own non-function definitions, as `den.users.<n>`
-            # reads them, without `den.users`' apply, which reads every host.
-            resolve =
-              n:
+            # reads them, without `den.users`' apply, which reads every host; once per user.
+            resolved = builtins.mapAttrs (
+              n: ds:
               readView.merge [ "den" "users" n ] (
                 map (value: {
                   file = "<den.users>";
                   inherit value;
-                }) (builtins.filter (v: !(builtins.isFunction v)) (defs.${n} or [ ]))
-              );
+                }) (builtins.filter (v: !(builtins.isFunction v)) ds)
+              )
+            ) defs;
+            # The users that carry `hosts`, found once for every host; an entry that can't be
+            # evaluated is a config error named after its user.
+            assigned = lib.genAttrs (builtins.filter (
+              n:
+              builtins.addErrorContext "while finding user assignments: den.users.${n} could not be evaluated" (
+                builtins.any (v: builtins.any (p: p ? hosts && active p.hosts) (pieces v)) (
+                  builtins.filter (v: !(builtins.isFunction v)) defs.${n}
+                )
+              )
+            ) (builtins.attrNames defs)) (n: resolved.${n});
+          in
+          {
+            inherit defs assigned;
+            present = n: builtins.any active (defs.${n} or [ ]);
           };
       };
     };
@@ -142,7 +153,11 @@ let
     else if t == "if" || t == "override" || t == "order" then
       v // { content = stripHosts v.content; }
     else if builtins.isAttrs v && t == null then
-      builtins.removeAttrs v [ "hosts" ]
+      # A definition that held only `hosts` defines nothing of the user, so it can't outrank one that does.
+      if v ? hosts && builtins.attrNames v == [ "hosts" ] then
+        lib.mkMerge [ ]
+      else
+        builtins.removeAttrs v [ "hosts" ]
     else
       v;
 
@@ -262,13 +277,13 @@ let
     {
       _file = assignFile;
       config.users = builtins.mapAttrs (
-        n: _:
+        n: data:
         let
-          user = den.__userRegistry.resolve n // {
+          user = data // {
             name = n;
             userName = n;
           };
-          entries = user.hosts or null;
+          entries = user.hosts;
           # Reading these decides the host's users, so an entry that did would wait on itself.
           refused =
             f:
@@ -282,10 +297,8 @@ let
             ] refused;
           results = map (entryMatches n host user) entries;
         in
-        lib.mkIf (entries != null && builtins.deepSeq results (builtins.elem true results)) (
-          lib.mkOptionDefault { }
-        )
-      ) den.__userRegistry.defs;
+        lib.mkIf (builtins.deepSeq results (builtins.elem true results)) (lib.mkOptionDefault { })
+      ) den.__userRegistry.assigned;
     };
 in
 {

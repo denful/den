@@ -421,5 +421,107 @@ in
         };
       }
     );
+
+    # Finding the users that carry `hosts` reads each registry entry once; valid entries of every
+    # shape still evaluate as before.
+    test-top-level-mkif-entry-reading-config = denTest (
+      { den, config, ... }:
+      {
+        imports = [
+          fixture
+          {
+            options.flags.wheel = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+            };
+          }
+        ];
+        den.users.tux = lib.mkIf config.flags.wheel { groups = [ "wheel" ]; };
+        den.users.bob = lib.mkIf (!config.flags.wheel) { groups = [ "never" ]; };
+        den.users.carl.hosts = [ "iceberg" ];
+        den.hosts.${h}.igloo.users = {
+          tux = { };
+          bob = { };
+        };
+        expr = {
+          tux = den.hosts.${h}.igloo.users.tux.groups;
+          bob = den.hosts.${h}.igloo.users.bob.groups;
+          carl = (on den "iceberg") ? carl;
+        };
+        expected = {
+          tux = [ "wheel" ];
+          bob = [ ];
+          carl = true;
+        };
+      }
+    );
+    test-mkif-entry-carrying-hosts = denTest (
+      { den, config, ... }:
+      {
+        imports = [
+          fixture
+          {
+            options.flags.assign = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+            };
+          }
+        ];
+        den.users.tux = lib.mkIf config.flags.assign { hosts = [ "igloo" ]; };
+        den.users.bob.hosts = lib.mkIf false [ "igloo" ];
+        expr = builtins.attrNames (on den "igloo");
+        expected = [ "tux" ];
+      }
+    );
+    test-function-entry-beside-assigned-users = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux =
+          { host, ... }:
+          {
+            groups = [ host.name ];
+          };
+        den.users.bob.hosts = [ "igloo" ];
+        den.hosts.${h}.igloo.users.tux = { };
+        expr = {
+          tux = den.hosts.${h}.igloo.users.tux.groups;
+          names = builtins.attrNames (on den "igloo");
+        };
+        expected = {
+          tux = [ "igloo" ];
+          names = [
+            "bob"
+            "tux"
+          ];
+        };
+      }
+    );
+    test-wrapped-entry-carrying-hosts = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = lib.mkMerge [
+          { hosts = [ "igloo" ]; }
+          (lib.mkDefault { shell = "zsh"; })
+        ];
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "zsh";
+      }
+    );
+
+    # `hosts` written on its own beside a whole-entry mkDefault elsewhere doesn't outrank it.
+    test-hosts-alone-beside-whole-entry-mkdefault = denTest (
+      { den, ... }:
+      {
+        imports = [
+          fixture
+          { den.users.tux.hosts = [ "igloo" ]; }
+        ];
+        den.users.tux = lib.mkDefault { shell = "zsh"; };
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "zsh";
+      }
+    );
   };
 }
