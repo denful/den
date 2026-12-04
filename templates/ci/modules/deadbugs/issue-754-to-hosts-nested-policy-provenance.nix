@@ -71,13 +71,6 @@ let
     value = true;
   };
   explicit = den: { den.schema.host.includes = [ den.batteries.mutual-provider ]; };
-  # Both, merged as modules: `//` would drop one's `den`.
-  both = den: {
-    imports = [
-      (explicit den)
-      { den.internal.transitionDefaults = lib.mkForce true; }
-    ];
-  };
   excludedBattery = den: {
     imports = [ (explicit den) ];
     den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
@@ -85,17 +78,8 @@ let
 in
 {
   flake.tests.deadbugs.issue-754-to-hosts-nested-policy-provenance =
-    # The end state, mutual-provider explicit: delivered.
+    # mutual-provider explicit: delivered.
     grid "end-state-delivers" explicit delivered
-    # The transition, mutual-provider explicit: delivered, and nothing is
-    # listed, since the content arrives through the explicit battery.
-    // grid "transition-delivers" both delivered
-    // grid "transition-lists-nothing" both {
-      expr =
-        { config, ... }:
-        config.flake.nixosConfigurations.igloo._module.args.denTransitionDefaultLost or [ ];
-      value = [ ];
-    }
     # Excluding the battery stops it, as it stops the provide's static content.
     // grid "excluded-battery-stops" excludedBattery {
       inherit (delivered) expr;

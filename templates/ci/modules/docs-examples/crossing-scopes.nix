@@ -17,12 +17,12 @@ let
 in
 {
   flake.tests.docs-crossing-scopes = {
-    # "A migration that works both ways", with the defaults on.
-    test-migration-defaults-on = denTest (
+    # A host that includes both batteries receives a user's own host-class
+    # content and what it provides to its hosts.
+    test-both-batteries-deliver = denTest (
       { den, igloo, ... }:
       {
         imports = [ (migration den) ];
-        den.internal.transitionDefaults = lib.mkForce true;
         expr = mods igloo;
         expected = [
           "own"
@@ -30,52 +30,22 @@ in
         ];
       }
     );
-    # The same, acknowledged.
-    test-migration-acknowledged = denTest (
-      { den, igloo, ... }:
+    # Without the batteries, both stay with the user.
+    test-without-batteries-nothing-crosses = denTest (
+      { igloo, ... }:
       {
-        imports = [ (migration den) ];
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.migrations.user-host-content.acknowledged = true;
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.tux = {
+          nixos.boot.kernelModules = [ "own" ];
+          provides.to-hosts.nixos.boot.kernelModules = [ "provided" ];
+        };
         expr = mods igloo;
-        expected = [
-          "own"
-          "provided"
-        ];
+        expected = [ ];
       }
     );
-    # Excluding mutual-provider during the transition: to-hosts content still
-    # arrives through user-aspects' default; excluding both stops it.
-    test-exclude-mutual-provider-alone-transition = denTest (
+    test-exclude-mutual-provider = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.provides.to-hosts.nixos.environment.etc.prov.text = "x";
-        den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
-        expr = igloo.environment.etc ? prov;
-        expected = true;
-      }
-    );
-    test-exclude-both-transition = denTest (
-      { den, igloo, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.provides.to-hosts.nixos.environment.etc.prov.text = "x";
-        den.aspects.igloo.excludes = [
-          den.batteries.mutual-provider
-          den.batteries.user-aspects
-        ];
-        expr = igloo.environment.etc ? prov;
-        expected = false;
-      }
-    );
-    test-exclude-mutual-provider-acknowledged = denTest (
-      { den, igloo, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.migrations.user-host-content.acknowledged = true;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.schema.host.includes = [ den.batteries.mutual-provider ];
         den.aspects.tux.provides.to-hosts.nixos.environment.etc.prov.text = "x";

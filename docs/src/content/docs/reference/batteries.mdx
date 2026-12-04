@@ -121,13 +121,9 @@ Delivers what a user provides to its hosts into each host's own configuration. I
 
 Host-to-user providers (`provides.to-users`, `provides.<user>`) are not part of this battery. They are built in and always apply.
 
-Include it on the hosts that should receive what their users provide: `den.schema.host.includes = [ den.batteries.mutual-provider ];`. Until 2027-01-01 it is also on by default, as a [transition default](/explanation/crossing-scopes/#the-transition-defaults). To opt out, exclude the battery for every host or for one host; the exclude covers the default:
+Include it on the hosts that should receive what their users provide: `den.schema.host.includes = [ den.batteries.mutual-provider ];`. Where it is included for every host, one host opts out with an exclude:
 
 ```nix
-# every host
-den.schema.host.excludes = [ den.batteries.mutual-provider ];
-
-# one host
 den.hosts.x86_64-linux.igloo.excludes = [ den.batteries.mutual-provider ];
 ```
 
@@ -175,7 +171,7 @@ den.schema.host.includes = [ den.batteries.user-aspects ];
 When several includes apply to one host, the host accepts every user any of them names. The bare form accepts all users.
 
 <Aside type="caution" title="Without it, user host-class content stays in the user">
-A user's `nixos`, `darwin` and `os` content does not reach a host that does not include `user-aspects` ([#694](https://github.com/denful/den/issues/694)). Until 2027-01-01 the battery is on by default, as a [transition default](/explanation/crossing-scopes/#the-transition-defaults), and den warns for what arrives only through it.
+A user's `nixos`, `darwin` and `os` content does not reach a host that does not include `user-aspects` ([#694](https://github.com/denful/den/issues/694)).
 </Aside>
 
 <Aside title="Source" icon="github">

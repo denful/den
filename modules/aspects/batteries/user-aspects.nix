@@ -25,7 +25,7 @@ let
   # `default = "deny"` it must be allowed, by the battery's record. The layers
   # are as for a delivery: the host's kind's schema, then its own aspect.
   gate =
-    byDefault: host: publish:
+    host: publish:
     let
       kind = builtins.head (lib.splitString ":" host.id_hash);
       layers = [
@@ -38,12 +38,7 @@ let
     if has "deny" then
       [ ]
     else if defaultDeny && !(has "allow") then
-      throw (
-        if byDefault then
-          "den: ${host.name} receives users' content through the transition default (den.batteries.user-aspects) but admits.default = \"deny\"; add den.batteries.user-aspects to admits.allow, or set den.migrations.user-host-content.acknowledged = true"
-        else
-          "den: ${host.name} includes den.batteries.user-aspects but admits.default = \"deny\" and it is not in admits.allow; add it to admits.allow"
-      )
+      throw "den: ${host.name} includes den.batteries.user-aspects but admits.default = \"deny\" and it is not in admits.allow; add it to admits.allow"
     else
       publish;
 
@@ -53,7 +48,7 @@ let
     fn =
       { host, ... }@ctx:
       lib.optionals (!(ctx ? user) && host ? id_hash) (
-        gate false host [
+        gate host [
           (den.lib.policy.resolve { ${acceptance.userAspectsKey host users} = { inherit users; }; })
         ]
       );
@@ -70,30 +65,9 @@ let
     inherit description;
     includes = [ (acceptFor users) ];
   };
-
-  # The transition default, on every host until den.lib.migrations
-  # removalDate: its own policy and key, so an explicit include is told apart
-  # from it. Named below the battery's path, so excluding the battery
-  # excludes it by origin.
-  transitionDefault = {
-    __isPolicy = true;
-    name = "${(battery null).name}/transition-default";
-    fn =
-      { host, ... }@ctx:
-      # Not at a standalone home, which binds a host it doesn't belong to.
-      lib.optionals (!(ctx ? user) && !(ctx ? home) && host ? id_hash) (
-        gate true host [ (den.lib.policy.resolve { ${acceptance.userAspectsDefaultKey host} = true; }) ]
-      );
-  };
 in
 {
   den.batteries.user-aspects = battery null // {
     __functor = _: { users }: battery users;
-    __transitionDefaultPolicy = transitionDefault;
   };
-
-  # On every entity kind, so a nested kind with its own class (a guest that is
-  # its own host) gets it too; it acts only where `host` is bound and `user`
-  # is not.
-  den.default.includes = lib.optional den.lib.migrations.transitionActive transitionDefault;
 }

@@ -63,7 +63,7 @@ in
 
     # Default-included: the host publishes its acceptance key.
     # The battery is opt-in: without it a host publishes no key; included, it
-    # publishes its own. (Its transition default: issue-694-migration.nix.)
+    # publishes its own.
     test-mutual-provider-key-published = denTest (
       { config, den, ... }:
       {

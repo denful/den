@@ -49,7 +49,6 @@ let
         inherit expected;
       }
     );
-  ack.den.migrations.user-host-content.acknowledged = true;
   # tux's account and host content, and pingu's, when the user keeps feature
   kept = name: { ${name} = "from-feature"; };
   gone = name: { ${name} = ""; };
@@ -83,14 +82,6 @@ in
     # The host's own aspect reaches as far as the instance.
     test-host-aspect-excludes = cell {
       excludes = den: { den.aspects.igloo.excludes = [ den.aspects.feature ]; };
-      expected = {
-        accounts = gone "tux";
-        funny = [ ];
-      };
-    };
-    test-host-aspect-excludes-end-state = cell {
-      excludes = den: { den.aspects.igloo.excludes = [ den.aspects.feature ]; };
-      extra = ack;
       expected = {
         accounts = gone "tux";
         funny = [ ];

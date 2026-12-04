@@ -1,22 +1,17 @@
 # Regression: a host-class module in den.default that takes `user` was lost
-# from a host that accepts that user (the transition default, or an explicit
-# user-aspects). The host's per-user copy was dropped as a duplicate of the
+# from a host that accepts that user through user-aspects. The host's per-user copy was dropped as a duplicate of the
 # user's own copy, by a key the two share, so both went. Worked before the
 # class-level fan-out. Reported in Matrix.
 { denTest, lib, ... }:
 let
   cell =
     {
-      transitionDefaults ? true,
-      acknowledged ? false,
       explicit ? false,
       users ? [ "admin" ],
     }:
     denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce transitionDefaults;
-        den.migrations.user-host-content.acknowledged = acknowledged;
         den.schema.user.classes = lib.mkForce [ "user" ];
         den.schema.host.includes = lib.optional explicit den.batteries.user-aspects;
         den.hosts.x86_64-linux.igloo.users = lib.genAttrs users (_: { });
@@ -43,23 +38,15 @@ let
 in
 {
   flake.tests.accepted-user-class-fan = {
-    test-transition-default = cell { };
-    test-transition-two-users = cell {
+    test-explicit-user-aspects = cell { explicit = true; };
+    test-explicit-two-users = cell {
+      explicit = true;
       users = [
         "admin"
         "guest"
       ];
     };
-    test-explicit-user-aspects = cell {
-      transitionDefaults = false;
-      explicit = true;
-    };
-    test-explicit-acknowledged = cell {
-      acknowledged = true;
-      explicit = true;
-    };
-    # Controls: no acceptance, so the host's own copy is the only one.
-    test-acknowledged = cell { acknowledged = true; };
-    test-end-state = cell { transitionDefaults = false; };
+    # Control: no acceptance, so the host's own copy is the only one.
+    test-no-acceptance = cell { };
   };
 }

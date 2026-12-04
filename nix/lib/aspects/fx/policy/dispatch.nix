@@ -34,17 +34,10 @@ let
         eff
     ) rawEffects;
 
-  # Fields only den's own deliveries carry (#694): a provenance token, a
-  # stand-down, the transition default's mark. Dropped from the effects of a
-  # policy den didn't make, so an author can't set them.
-  # `__standDownAspect` and `__transitionDefault` act only beside the other
-  # two; they're dropped for completeness.
-  denOnlyFields = [
-    "__fromProvenance"
-    "__standDown"
-    "__standDownAspect"
-    "__transitionDefault"
-  ];
+  # The field only den's own deliveries carry (#694): a provenance token.
+  # Dropped from the effects of a policy den didn't make, so an author can't
+  # set it.
+  denOnlyFields = [ "__fromProvenance" ];
   scrub =
     entry: e:
     if
@@ -127,18 +120,13 @@ let
           __denProvenance = [ token ] ++ e.__denProvenance or [ ];
         };
       hasIncludes = builtins.any isInclude effects;
-      accepted = firing != null && den.lib.acceptance.acceptsExplicitly ctx target firing;
-      # Accepted only through user-aspects' transition default: the bucket
-      # reaches the target whole, so the route stands down, recorded for the
-      # migration warning (#694).
-      acceptedByDefault = !accepted && firing != null && den.lib.acceptance.accepts ctx target firing;
+      accepted = firing != null && den.lib.acceptance.accepts ctx target firing;
       delivery = lib.optional (hasIncludes && target != null && !atTarget && !accepted) (
         den.lib.policy.route {
           fromClass = target.class;
           intoClass = target.class;
           receiver = target;
           __fromProvenance = token;
-          __standDown = acceptedByDefault;
         }
       );
     in

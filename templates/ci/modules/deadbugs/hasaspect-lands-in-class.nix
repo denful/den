@@ -59,14 +59,11 @@ let
       };
   };
 
-  # `transition`: the #694 transition defaults, really on (denTest turns them
-  # off for the whole suite).
   fixture =
-    transition: path:
+    path:
     { den, ... }:
     {
       imports = [ path ];
-      den.internal.transitionDefaults = lib.mkForce transition;
       den.aspects.probeX = {
         nixos.environment.etc."mark-x".text = "x";
         homeManager.home.file."mark-x".text = "x";
@@ -106,8 +103,8 @@ let
       landsUser = u: b ((hm u) ? "mark-x");
     in
     {
-      # With the transition default on, the reader also fires in each user
-      # scope and those copies reach the host too: every copy must agree.
+      # On a host that accepts its users, the reader's copies from each user
+      # scope reach the host too: every copy must agree.
       hostScope_host = {
         got = lib.concatStringsSep "," (
           lib.unique (lib.splitString "\n" (igloo.environment.etc."r-host".text or "-"))
@@ -134,18 +131,18 @@ let
   wrong = rs: builtins.attrNames (lib.filterAttrs (_: r: r.got != r.want) rs);
 
   cell =
-    transition: path:
+    path:
     denTest (
       { igloo, ... }:
       {
-        imports = [ (fixture transition path) ];
+        imports = [ (fixture path) ];
         expr = wrong (readings igloo);
         expected = [ ];
       }
     );
 in
 {
-  flake.tests.hasaspect-lands-in-class =
-    lib.mapAttrs' (n: p: lib.nameValuePair "test-end-state-${n}" (cell false p)) paths
-    // lib.mapAttrs' (n: p: lib.nameValuePair "test-transition-${n}" (cell true p)) paths;
+  flake.tests.hasaspect-lands-in-class = lib.mapAttrs' (
+    n: p: lib.nameValuePair "test-end-state-${n}" (cell p)
+  ) paths;
 }

@@ -4,11 +4,17 @@
 # it. Reported in Matrix.
 { denTest, lib, ... }:
 let
-  transition.den.internal.transitionDefaults = lib.mkForce true;
+  # The host accepts its users' host-class content, so a reader at a user scope
+  # lands on the host.
+  accept =
+    { den, ... }:
+    {
+      den.schema.host.includes = [ den.batteries.user-aspects ];
+    };
   pipeBase =
     { den, ... }:
     {
-      imports = [ transition ];
+      imports = [ accept ];
       den.hosts.x86_64-linux.igloo.users.tux = { };
       den.quirks.secrets.description = "Secret paths";
       den.policies.app-secrets =

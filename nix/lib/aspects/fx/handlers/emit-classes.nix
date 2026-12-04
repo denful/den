@@ -127,7 +127,6 @@ let
       globalPolicy,
       isContextDependent,
       sharedFanOutFor ? null,
-      defPos ? null,
     }:
     fx.send "emit-class" (
       {
@@ -143,7 +142,6 @@ let
         __rawEntry = true;
       }
       // lib.optionalAttrs (sharedFanOutFor != null) { inherit sharedFanOutFor; }
-      // lib.optionalAttrs (defPos != null) { inherit defPos; }
     );
 
   emitClassKey =
@@ -197,9 +195,6 @@ let
               # applies the two once, and the R6 drop (#694 §11a), which matches
               # by key, would remove both.
               sharedFanOutFor = aspect.meta.__sharedFanOutFor or null;
-              # An anonymous aspect's definition position, a stable key the
-              # transition warning reads (#694 F2); its walk identity is not.
-              defPos = if aspect.__walkStamped or false then builtins.unsafeGetAttrPos k aspect else null;
             };
         in
         fx.seq (

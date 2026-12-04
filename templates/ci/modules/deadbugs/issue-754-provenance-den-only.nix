@@ -274,11 +274,9 @@ in
         expected = 0;
       }
     );
-    test-carrier-both-ways-acknowledged-no-battery = denTest (
+    test-carrier-both-ways-no-battery = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.migrations.user-host-content.acknowledged = true;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.aspects.carrier.includes = [ (kpol den) ];
         den.aspects.tux.includes = [ den.aspects.carrier ];
@@ -287,40 +285,13 @@ in
         expected = 0;
       }
     );
-    test-acknowledged-explicit-battery-delivers = denTest (
+    test-explicit-battery-delivers = denTest (
       { den, igloo, ... }:
       {
         imports = [ (base den) ];
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.migrations.user-host-content.acknowledged = true;
         den.aspects.tux.provides.to-hosts.includes = [ (pol den "g4") ];
         expr = etc igloo "g4";
         expected = true;
-      }
-    );
-    test-default-only-delivers = denTest (
-      { den, igloo, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.provides.to-hosts.includes = [ (pol den "g4") ];
-        expr = etc igloo "g4";
-        expected = true;
-      }
-    );
-
-    # The warning names a nested policy's content by its provider, as it
-    # names the provider's static content.
-    test-default-only-warning-names-provider = denTest (
-      { den, config, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.provides.to-hosts.includes = [ (pol den "g8") ];
-        expr = map (l: l.aspect) (
-          config.flake.nixosConfigurations.igloo._module.args.denTransitionDefaultLost or [ ]
-        );
-        expected = [ "tux/to-hosts" ];
       }
     );
   };

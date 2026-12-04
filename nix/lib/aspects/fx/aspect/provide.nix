@@ -36,28 +36,17 @@ let
       # A user the host already accepts through user-aspects delivers its whole
       # host-class bucket, this include's copy with it; delivering the provided
       # aspect as well would land it twice.
-      viaUserAspects = den.lib.acceptance.acceptsExplicitly ctx host user;
-      # Accepted only through user-aspects' transition default: the bucket
-      # still reaches the host whole, so the route stands down, recorded for
-      # the migration warning (#694).
-      viaDefaultUserAspects = !viaUserAspects && den.lib.acceptance.accepts ctx host user;
-      explicit = ctx ? ${den.lib.acceptance.mutualProviderKey host};
-      byDefault = ctx ? ${den.lib.acceptance.mutualProviderDefaultKey host};
+      viaUserAspects = den.lib.acceptance.accepts ctx host user;
+      accepted = ctx ? ${den.lib.acceptance.mutualProviderKey host};
     in
-    lib.optional
-      (host ? class && (ctx.home or null) == null && (explicit || byDefault) && !viaUserAspects)
-      (
-        policy.route {
-          fromClass = host.class;
-          intoClass = host.class;
-          receiver = host;
-          __fromProvenance = token;
-          # Made only by mutual-provider's transition default: the migration
-          # warning lists what it delivers.
-          __transitionDefault = !explicit;
-          __standDown = viaDefaultUserAspects;
-        }
-      );
+    lib.optional (host ? class && (ctx.home or null) == null && accepted && !viaUserAspects) (
+      policy.route {
+        fromClass = host.class;
+        intoClass = host.class;
+        receiver = host;
+        __fromProvenance = token;
+      }
+    );
 
   # A host's provide to a user is delivered at the user's policy dispatch,
   # after the user's includes are gated, so an exclude it carries could reach
@@ -156,8 +145,8 @@ let
         denMade = true;
         # Its include effects carry their provider's token (providedInclude).
         setsProvenance = true;
-        # What reaches a host from here is mutual-provider's delivery, by the
-        # battery or its transition default, so `admits` matches it by the
+        # What reaches a host from here is mutual-provider's delivery, so
+        # `admits` matches it by the
         # battery's record (#694 §11a R7). Only this registration, den's own,
         # carries it.
         originPolicies = lib.optionals (key != "to-users") [

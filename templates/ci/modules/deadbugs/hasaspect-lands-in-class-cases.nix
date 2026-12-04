@@ -7,10 +7,8 @@ let
   b = v: if v then "T" else "f";
 
   base =
-    transition:
     { den, ... }:
     {
-      den.internal.transitionDefaults = lib.mkForce transition;
       den.default.homeManager.home.stateVersion = "25.11";
       den.default.includes = [ den._.define-user ];
       den.schema.user.classes = [ "homeManager" ];
@@ -65,8 +63,7 @@ let
     builtins.attrNames (lib.filterAttrs (k: v: got.${k} != v) want);
 
   both = name: mk: {
-    "test-end-state-${name}" = mk false;
-    "test-transition-${name}" = mk true;
+    "test-end-state-${name}" = mk;
   };
 in
 {
@@ -75,7 +72,6 @@ in
     # A forward from a host aspect into the host's nixos at a nested path lands
     # in the host's class, so it counts (owner ruling, "forwards count").
     both "nested-forward-into-host" (
-      transition:
       denTest (
         { den, igloo, ... }:
         let
@@ -83,7 +79,7 @@ in
         in
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.fw))
           ];
           den.classes.firewall.description = "firewall rules";
@@ -123,7 +119,6 @@ in
     # A user's home content nests into the host's nixos at that user's path;
     # it is the user's, so host false and that user true.
     // both "per-user-nest" (
-      transition:
       denTest (
         { den, igloo, ... }:
         let
@@ -131,7 +126,7 @@ in
         in
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.probeX))
           ];
           den.aspects.probeX.homeManager.home.file."mark-x".text = "x";
@@ -158,12 +153,11 @@ in
     # isn't on the host or the users, while what its provide includes is where
     # it lands (owner ruling).
     // both "provides-to-users-is-not-the-aspect" (
-      transition:
       denTest (
         { den, igloo, ... }:
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.A))
           ];
           den.aspects.probeX = {
@@ -190,7 +184,6 @@ in
       )
     )
     // both "provides-to-users-includes-count" (
-      transition:
       denTest (
         { den, igloo, ... }:
         let
@@ -199,7 +192,7 @@ in
         in
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.probeX))
           ];
           den.aspects.probeX = {
@@ -230,7 +223,6 @@ in
       )
     )
     // both "provides-user-is-not-the-aspect" (
-      transition:
       denTest (
         { den, igloo, ... }:
         let
@@ -240,7 +232,7 @@ in
         in
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.probeX))
           ];
           den.aspects.probeX = {
@@ -276,12 +268,11 @@ in
     # A content-free role counts through what it includes: on the host when it
     # aggregates nixos content, on the user (not the host) when only homeManager.
     // both "content-free-role-nixos" (
-      transition:
       denTest (
         { den, igloo, ... }:
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.roles.workstation))
           ];
           den.aspects.gui.nixos.environment.etc."mark-gui".text = "g";
@@ -296,12 +287,11 @@ in
       )
     )
     // both "content-free-role-home-only" (
-      transition:
       denTest (
         { den, igloo, ... }:
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.roles.shell))
           ];
           den.aspects.fish.homeManager.programs.fish.enable = true;
@@ -321,11 +311,10 @@ in
     # A guard deciding an include from hasAspect (includeIf, the guard-time
     # reader, which this change leaves alone) changes what lands, with no cycle.
     // both "guard-reads-walk" (
-      transition:
       denTest (
         { den, igloo, ... }:
         {
-          imports = [ (base transition) ];
+          imports = [ base ];
           den.aspects.feature.nixos.environment.etc."mark-feature".text = "f";
           den.aspects.extra.nixos.environment.etc."mark-extra".text = "e";
           den.aspects.absent.nixos = { };
@@ -352,7 +341,6 @@ in
     # host's resolved tree with its users; the finalized query
     # (den.lib.__hasLandedAspect) gives the in-context answer, what lands.
     // both "registry-form-unchanged-finalized-query-agrees" (
-      transition:
       denTest (
         { den, igloo, ... }:
         let
@@ -363,7 +351,7 @@ in
         in
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.probeX))
           ];
           den.aspects.probeX = {
@@ -402,7 +390,6 @@ in
     # A guest host nested under igloo (an isolated entity kind with its own
     # class): its nixos content stays out of igloo's, so igloo doesn't have it.
     // both "nested-host-content-stays-in-guest" (
-      transition:
       denTest (
         { den, igloo, ... }:
         let
@@ -418,7 +405,7 @@ in
         in
         {
           imports = [
-            (base transition)
+            base
             (readers { inherit den; } (d: d.aspects.guest-feature))
           ];
           den.schema.iso-kind = {

@@ -134,12 +134,6 @@ Without the `allow`, it is an error:
 den: igloo includes den.batteries.user-aspects but admits.default = "deny" and it is not in admits.allow
 ```
 
-During the transition, the battery's default form is gated too:
-
-```
-den: igloo receives users' content through the transition default (den.batteries.user-aspects) but admits.default = "deny"; add den.batteries.user-aspects to admits.allow, or set den.migrations.user-host-content.acknowledged = true
-```
-
 ### What `admits` checks
 
 `admits` checks a `provide` or `route` that names a `receiver`, an

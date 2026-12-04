@@ -9,13 +9,11 @@ let
   one = s: lib.concatStringsSep "," (lib.unique (lib.splitString "\n" s));
 
   envTopology =
-    transition:
     { den, ... }:
     let
       inherit (den.lib.policy) resolve instantiate;
     in
     {
-      den.internal.transitionDefaults = lib.mkForce transition;
       den.schema.environment.isEntity = true;
       den.schema.host.parent = "environment";
       den.schema.user.classes = [ "homeManager" ];
@@ -119,7 +117,7 @@ let
     };
 
   envCell =
-    transition: delivery: lands:
+    delivery: lands:
     denTest (
       { den, igloo, ... }:
       let
@@ -127,7 +125,7 @@ let
       in
       {
         imports = [
-          (envTopology transition)
+          envTopology
           (readers (d: d.aspects.probeX))
           delivery
         ];
@@ -162,8 +160,7 @@ let
     };
 
   both = name: mk: {
-    "test-end-state-${name}" = mk false;
-    "test-transition-${name}" = mk true;
+    "test-end-state-${name}" = mk;
   };
 in
 {
@@ -172,8 +169,7 @@ in
     # A host-scope include that needs the ancestor's context fires only in the
     # fleet walk; X lands in igloo's nixos, not in tux's home.
     both "env-context-host-include" (
-      transition:
-      envCell transition
+      envCell
         (
           { den, ... }:
           {
@@ -195,8 +191,7 @@ in
 
     # The environment's `provides.to-users`: X lands in igloo and in tux's home.
     // both "env-provides-to-users" (
-      transition:
-      envCell transition
+      envCell
         (
           { den, ... }:
           {
@@ -211,8 +206,7 @@ in
 
     # The host's own include, under the same topology.
     // both "env-topology-host-includes" (
-      transition:
-      envCell transition
+      envCell
         (
           { den, ... }:
           {
@@ -229,8 +223,7 @@ in
     # doesn't reach the host's own include, so X lands in igloo, and every
     # reader agrees with where it lands.
     // both "env-excludes" (
-      transition:
-      envCell transition
+      envCell
         (
           { den, ... }:
           {
@@ -251,7 +244,7 @@ in
       test-argument-vs-captured-binding = denTest (
         { den, igloo, ... }:
         {
-          imports = [ (envTopology false) ];
+          imports = [ envTopology ];
           den.aspects.probeX = probeX;
           den.aspects.prod-env.provides.to-users.includes = [ den.aspects.probeX ];
           den.aspects.igloo.includes = [
