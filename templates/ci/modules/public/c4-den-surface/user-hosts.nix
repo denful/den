@@ -589,5 +589,24 @@ in
         };
       }
     );
+
+    # The data form beside a function: the function's fields reach the host, `hosts` assigns.
+    test-hosts-beside-a-function-entry = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = lib.mkMerge [
+          { hosts = [ "igloo" ]; }
+          (
+            { host, ... }:
+            {
+              groups = [ host.name ];
+            }
+          )
+        ];
+        expr = den.hosts.${h}.igloo.users.tux.groups;
+        expected = [ "igloo" ];
+      }
+    );
   };
 }

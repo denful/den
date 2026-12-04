@@ -74,7 +74,7 @@ let
             defs = lib.genAttrs (lib.unique (lib.concatMap builtins.attrNames flat)) (
               n: lib.concatMap (a: lib.optional (a ? ${n}) a.${n}) flat
             );
-            # One user's data from the registry's own non-function definitions, once per user, without
+            # One user's data from the registry's own data definitions, once per user, without
             # `den.users`' apply, which reads every host. Fields merge as in `den.users.<n>`, but
             # whole-entry priorities aren't filtered: a whole-entry `mkDefault` still contributes here.
             resolved = builtins.mapAttrs (
@@ -83,7 +83,7 @@ let
                 map (value: {
                   file = "<den.users>";
                   inherit value;
-                }) (builtins.filter (v: !(builtins.isFunction v)) ds)
+                }) (map dataOnly ds)
               )
             ) defs;
             # The users that carry `hosts`, found once for every host; an entry that can't be
@@ -92,7 +92,7 @@ let
               n:
               builtins.addErrorContext "while finding user assignments: den.users.${n} could not be evaluated" (
                 builtins.any (v: mayHost v && builtins.any (p: p ? hosts && active p.hosts) (pieces v)) (
-                  builtins.filter (v: !(builtins.isFunction v)) defs.${n}
+                  map dataOnly defs.${n}
                 )
               )
             ) (builtins.attrNames defs)) (n: resolved.${n});
@@ -155,6 +155,22 @@ let
       mayHost v.content
     else
       builtins.isAttrs v && t == null && v ? hosts;
+
+  # A registry entry without its function-form definitions, at any depth: a function can need
+  # `host`, which a user-side read doesn't have.
+  dataOnly =
+    v:
+    let
+      t = v._type or null;
+    in
+    if builtins.isFunction v then
+      emptied
+    else if t == "merge" then
+      v // { contents = map dataOnly v.contents; }
+    else if t == "if" || t == "override" || t == "order" then
+      v // { content = dataOnly v.content; }
+    else
+      v;
 
   # `hosts` is the registry's assignment metadata, not a field of the host's user. A function
   # definition is delivered as written: wrapping it would make the host read it as config.
