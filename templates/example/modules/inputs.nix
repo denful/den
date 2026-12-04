@@ -1,4 +1,4 @@
-# This repo was generated with github:vic/flake-file#dendritic template.
+# This repo was generated with github:denful/flake-file#dendritic template.
 # Run `nix run .#write-flake` after changing any input.
 #
 # Inputs can be placed in any module, the best practice is to have them
