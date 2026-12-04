@@ -117,6 +117,25 @@ New test files must be `git add`'d before nix can evaluate them. Use `--override
 - Stage files explicitly by name, never `git add -A` or `git add .`
 - Stage new `.nix` files before running nix eval/test (nix needs them tracked)
 
+## Pull requests and issues
+
+Write for a person reading on GitHub, not for another agent.
+
+- **PR body:** lead with a short plain summary: what was wrong for users, what
+  changes, and anything they need to do. Put validation detail (test counts,
+  mutants, derivation comparisons) in a collapsed `<details>` block, and say
+  what was and wasn't checked.
+- **Behaviour changes:** call each one out in the PR under its own heading and
+  add it to `docs/src/content/docs/whats-changed.mdx`.
+- **Issues:** repro, expected, actual, cause. Keep it short and leave out
+  internal tracker IDs and private paths.
+- **Design links:** when work rests on a Matrix thread or a gist, link it from
+  the issue with a short human-written summary on top: the problem, the options,
+  the choice and why.
+- **Deviations:** an issue is the starting plan, not a contract. When a PR
+  changes course from its issue, post a note on the issue before merging that
+  says what changed and why.
+
 ## Code style
 
 - Idiomatic Nix: use `inherit` for hyphenated identifiers in scope, not quoted assignment
