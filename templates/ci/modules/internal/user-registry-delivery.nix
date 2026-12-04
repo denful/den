@@ -840,5 +840,613 @@ in
         };
       }
     );
-  };
+  }
+  // (
+    # Reads of `den.users` itself: each field resolved among the registry's own definitions.
+    let
+      onIgloo = {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+      };
+      two = a: b: [
+        { den.users.tux = a; }
+        { den.users.tux = b; }
+      ];
+      mkif9 = {
+        den.users.tux = {
+          groups = [ "w" ];
+          shell = lib.mkIf false "zsh";
+          prefs.theme = lib.mkIf false "x";
+          prefs.font = "y";
+        };
+      };
+      reg = den: den.users.tux;
+      # Both reads succeed with equal values, or both refuse.
+      sameAsHost = den: f: builtins.tryEval (f (reg den)) == builtins.tryEval (f (tuxOf den));
+      reusedF = x: "f${toString x}";
+      reusedFunctor = {
+        __functor = _self: x: "fun${toString x}";
+        tag = "t";
+      };
+    in
+    {
+      # A host's plain value stays on that host; the shared read keeps the registry's.
+      test-read-no-write-back = denTest (
+        { den, ... }:
+        {
+          imports = [ groupsOpt ];
+          den.users.tux.shell = lib.mkDefault "zsh";
+          den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+          den.hosts.x86_64-linux.iceberg.users.tux = { };
+          expr = {
+            igloo = (tuxOf den).shell;
+            iceberg = den.hosts.x86_64-linux.iceberg.users.tux.shell;
+            registry = (reg den).shell;
+          };
+          expected = {
+            igloo = "bash";
+            iceberg = "zsh";
+            registry = "zsh";
+          };
+        }
+      );
+      test-read-priority = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { shell = lib.mkDefault "zsh"; } { shell = lib.mkForce "fish"; };
+          expr = {
+            registry = (reg den).shell;
+            igloo = (tuxOf den).shell;
+          };
+          expected = {
+            registry = "fish";
+            igloo = "fish";
+          };
+        }
+      );
+      test-read-same-priority-refuses = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { shell = lib.mkDefault "zsh"; } { shell = lib.mkDefault "fish"; };
+          expr = (reg den).shell;
+          expectedError = refuses;
+        }
+      );
+      test-read-plain-refuses = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { shell = "zsh"; } { shell = "fish"; };
+          expr = (reg den).shell;
+          expectedError = refuses;
+        }
+      );
+      test-read-equal-agree = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { shell = "zsh"; } { shell = "zsh"; };
+          expr = (reg den).shell;
+          expected = "zsh";
+        }
+      );
+      test-read-omitted-absent = denTest (
+        { den, ... }:
+        {
+          imports = [ groupsOpt ];
+          den.users.tux.groups = [ "wheel" ];
+          den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+          expr = {
+            has = (reg den) ? shell;
+            v = (reg den).shell or "absent";
+          };
+          expected = {
+            has = false;
+            v = "absent";
+          };
+        }
+      );
+      # A throwing field, nested field or unrelated user's field is not forced by a read.
+      test-read-lazy = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ];
+          den.users.tux = {
+            shell = lib.mkDefault "zsh";
+            editor = throw "t";
+            extra = {
+              a = 1;
+              b = throw "t";
+            };
+          };
+          den.users.bob.groups = throw "t";
+          expr = {
+            shell = (reg den).shell;
+            a = (reg den).extra.a;
+          };
+          expected = {
+            shell = "zsh";
+            a = 1;
+          };
+        }
+      );
+      # A whole entry that throws fails every den.users read (the registry's `apply` forces each entry).
+      test-read-entry-spine-forced = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ];
+          den.users.bob = throw "t";
+          den.users.tux.groups = [ "w" ];
+          expr = (reg den).groups;
+          expectedError = {
+            type = "ThrownError";
+            msg = "t";
+          };
+        }
+      );
+      test-read-freeform-nested = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            { den.users.tux.prefs.theme = lib.mkDefault "dark"; }
+            { den.users.tux.prefs.theme = "light"; }
+            { den.users.tux.prefs = lib.mkIf true { font = "x"; }; }
+          ];
+          expr = {
+            inherit ((reg den).prefs) theme font;
+          };
+          expected = {
+            theme = "light";
+            font = "x";
+          };
+        }
+      );
+      test-read-list-native-order = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { groups = [ "a" ]; } { groups = [ "b" ]; };
+          expr = {
+            same = (reg den).groups == lib.remove "base" (tuxOf den).groups;
+            inherit ((reg den)) groups;
+          };
+          expected = {
+            same = true;
+            groups = [
+              "b"
+              "a"
+            ];
+          };
+        }
+      );
+      # mkBefore / mkAfter order a list as natively; the result is not sorted.
+      test-read-list-order-wrappers = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            { den.users.tux.groups = [ "a" ]; }
+            { den.users.tux.groups = lib.mkBefore [ "b" ]; }
+            { den.users.tux.groups = lib.mkAfter [ "c" ]; }
+          ];
+          expr = (reg den).groups;
+          expected = [
+            "b"
+            "a"
+            "c"
+          ];
+        }
+      );
+      test-read-list-priority = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { groups = [ "wheel" ]; } { groups = lib.mkForce [ "x" ]; };
+          expr = (reg den).groups;
+          expected = [ "x" ];
+        }
+      );
+      # A list at a weaker priority is dropped.
+      test-read-list-default-dropped = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            { den.users.tux.groups = [ "wheel" ]; }
+            { den.users.tux.groups = [ "video" ]; }
+            { den.users.tux.groups = lib.mkDefault [ "x" ]; }
+          ];
+          expr = {
+            hasX = builtins.elem "x" (reg den).groups;
+            n = builtins.length (reg den).groups;
+          };
+          expected = {
+            hasX = false;
+            n = 2;
+          };
+        }
+      );
+      # A wrapper inside a list element is left as is in the shared read (the host discharges it).
+      test-read-list-element-wrapper-opaque = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { groups = [ (lib.mkForce "x") ]; } { groups = [ "y" ]; };
+          expr =
+            let
+              g = (reg den).groups;
+            in
+            {
+              n = builtins.length g;
+              hasY = builtins.elem "y" g;
+              wrapped = builtins.any (e: (e._type or null) == "override") g;
+            };
+          expected = {
+            n = 2;
+            hasY = true;
+            wrapped = true;
+          };
+        }
+      );
+      # A field under mkIf false is listed in the shared read...
+      test-read-mkif-false-enumerate = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            mkif9
+          ];
+          expr = {
+            has = (reg den) ? shell;
+            names = builtins.attrNames (builtins.removeAttrs (reg den) [ "_module" ]);
+            nestedHas = (reg den).prefs ? theme;
+            font = (reg den).prefs.font;
+          };
+          expected = {
+            has = true;
+            names = [
+              "groups"
+              "prefs"
+              "shell"
+            ];
+            nestedHas = true;
+            font = "y";
+          };
+        }
+      );
+      # ...and reading it fails; it is not absent.
+      test-read-mkif-false-access = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            mkif9
+          ];
+          expr = (reg den).shell;
+          expectedError = {
+            type = "ThrownError";
+            msg = "den.users.tux.shell' was accessed but has no value defined";
+          };
+        }
+      );
+      test-read-mkif-false-or = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            mkif9
+          ];
+          expr = (reg den).shell or "absent";
+          expectedError = {
+            type = "ThrownError";
+            msg = "den.users.tux.shell' was accessed but has no value defined";
+          };
+        }
+      );
+      test-read-mkif-false-nested-access = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            mkif9
+          ];
+          expr = (reg den).prefs.theme;
+          expectedError = {
+            type = "ThrownError";
+            msg = "den.users.tux.prefs.theme' was accessed but has no value defined";
+          };
+        }
+      );
+      test-read-function-form = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ];
+          den.users.tux =
+            { name, host, ... }:
+            {
+              shell = lib.mkDefault "zsh";
+              tag = name;
+              groups = [ host.name ];
+            };
+          expr = {
+            inherit ((reg den)) shell tag;
+          };
+          expected = {
+            shell = "zsh";
+            tag = "tux";
+          };
+        }
+      );
+      # A field that needs `host` exists only on a host.
+      test-read-function-form-host-arg = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ];
+          den.users.tux =
+            { name, host, ... }:
+            {
+              shell = lib.mkDefault "zsh";
+              tag = name;
+              groups = [ host.name ];
+            };
+          expr = (reg den).groups;
+          expectedError = {
+            type = "EvalError";
+            msg = "host";
+          };
+        }
+      );
+      # A weaker whole-entry definition is dropped; its fields are absent.
+      test-read-entry-priority = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            { den.users.tux = lib.mkDefault { shell = "zsh"; }; }
+            { den.users.tux.groups = [ "wheel" ]; }
+          ];
+          expr = {
+            has = (reg den) ? shell;
+            inherit ((reg den)) groups;
+          };
+          expected = {
+            has = false;
+            groups = [ "wheel" ];
+          };
+        }
+      );
+      test-read-fn-once = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            { den.users.tux.hook = reusedF; }
+          ];
+          expr = (reg den).hook 1;
+          expected = "f1";
+        }
+      );
+      # The same callable defined twice at one priority: refused or accepted as the host's own merge is on this evaluator.
+      test-read-fn-twice-identical = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { hook = reusedF; } { hook = reusedF; };
+          expr = sameAsHost den (u: u.hook 1);
+          expected = true;
+        }
+      );
+      # Distinct functions at one priority refuse.
+      test-read-fn-twice-distinct = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { hook = _: "a"; } { hook = _: "b"; };
+          expr = (reg den).hook 1;
+          expectedError = refuses;
+        }
+      );
+      test-read-fn-priority = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { hook = _: "plain"; } { hook = lib.mkForce (_: "force"); };
+          expr = (reg den).hook 1;
+          expected = "force";
+        }
+      );
+      test-read-functor-once = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+            { den.users.tux.hook = reusedFunctor; }
+          ];
+          expr = (reg den).hook 1;
+          expected = "fun1";
+        }
+      );
+      test-read-functor-twice-identical = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { hook = reusedFunctor; } { hook = reusedFunctor; };
+          expr = sameAsHost den (u: u.hook 1);
+          expected = true;
+        }
+      );
+      # Incompatible shapes refuse.
+      test-read-shape-mismatch = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { prefs.a = 1; } { prefs = [ "x" ]; };
+          expr = (reg den).prefs;
+          expectedError = refuses;
+        }
+      );
+      test-read-shape-mismatch-fn-attrs = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { hook = _: "a"; } { hook.a = 1; };
+          expr = builtins.isFunction (reg den).hook;
+          expectedError = refuses;
+        }
+      );
+      test-read-shape-mismatch-str-list = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { editor = "vim"; } { editor = [ "vim" ]; };
+          expr = (reg den).editor;
+          expectedError = refuses;
+        }
+      );
+      test-read-attrs-merge = denTest (
+        { den, ... }:
+        {
+          imports = [
+            groupsOpt
+            onIgloo
+          ]
+          ++ two { prefs.a = 1; } {
+            prefs = {
+              a = 1;
+              b = 2;
+            };
+          };
+          expr = (reg den).prefs;
+          expected = {
+            a = 1;
+            b = 2;
+          };
+        }
+      );
+      # The Shared users guide's example, as written.
+      test-guide-example = denTest (
+        { den, ... }:
+        {
+          imports = [ groupsOpt ];
+          den.users.tux = {
+            shell = lib.mkDefault "zsh";
+            editor = lib.mkDefault "vim";
+            groups = [ "wheel" ];
+          };
+          den.hosts.x86_64-linux.igloo.users.tux = {
+            shell = "fish";
+            editor = "nano";
+          };
+          den.hosts.x86_64-linux.iceberg.users.tux = { };
+          expr =
+            let
+              on = h: {
+                inherit (den.hosts.x86_64-linux.${h}.users.tux) shell editor;
+                wheel = builtins.elem "wheel" den.hosts.x86_64-linux.${h}.users.tux.groups;
+              };
+            in
+            {
+              igloo = on "igloo";
+              iceberg = on "iceberg";
+            };
+          expected = {
+            igloo = {
+              shell = "fish";
+              editor = "nano";
+              wheel = true;
+            };
+            iceberg = {
+              shell = "zsh";
+              editor = "vim";
+              wheel = true;
+            };
+          };
+        }
+      );
+      # The guide's per-host fix for plain values on both sides: `lib.mkForce` on the one host.
+      test-guide-host-force-fix = denTest (
+        { den, ... }:
+        {
+          imports = [ groupsOpt ];
+          den.users.tux.shell = "zsh";
+          den.hosts.x86_64-linux.igloo.users.tux.shell = lib.mkForce "fish";
+          den.hosts.x86_64-linux.iceberg.users.tux = { };
+          expr = {
+            igloo = (tuxOf den).shell;
+            iceberg = den.hosts.x86_64-linux.iceberg.users.tux.shell;
+          };
+          expected = {
+            igloo = "fish";
+            iceberg = "zsh";
+          };
+        }
+      );
+    }
+  );
 }

@@ -5,13 +5,6 @@
   ...
 }:
 let
-  inherit
-    (import ./_types.nix {
-      inherit lib den;
-    })
-    deepMergeAttrs
-    ;
-
   # A definition's attrset pieces under its active conditions, wrappers dropped: for names only.
   pieces =
     v:
@@ -89,12 +82,33 @@ let
       };
     };
 
+  # A registry field resolved among the registry's own definitions:
+  # conditions and priorities discharged at every depth, attrsets per key, lists joined, else must agree.
+  registryField = lib.mkOptionType {
+    name = "registryField";
+    description = "den user registry field";
+    check = _: true;
+    merge =
+      loc: defs:
+      let
+        vs = map (d: d.value) defs;
+      in
+      if builtins.all (v: builtins.isAttrs v && !lib.isStringLike v) vs then
+        (lib.types.lazyAttrsOf registryField).merge loc defs
+      else if builtins.all builtins.isList vs then
+        builtins.concatLists vs
+      else
+        lib.mergeEqualOption loc defs;
+  };
+
   usersOption = lib.mkOption {
     description = "den user registry: one entry per user, delivered to every host that lists the user.";
     default = { };
     defaultText = lib.literalExpression "{ }";
     # Lazy, so naming a user forces no other user's definitions.
-    type = lib.types.lazyAttrsOf (lib.types.submodule { freeformType = deepMergeAttrs; });
+    type = lib.types.lazyAttrsOf (
+      lib.types.submodule { freeformType = lib.types.lazyAttrsOf registryField; }
+    );
     # Every host-listed user is registered; an entry whose definitions are all inactive is absent.
     apply =
       v:
