@@ -74,8 +74,9 @@ let
             defs = lib.genAttrs (lib.unique (lib.concatMap builtins.attrNames flat)) (
               n: lib.concatMap (a: lib.optional (a ? ${n}) a.${n}) flat
             );
-            # One user's data among the registry's own non-function definitions, as `den.users.<n>`
-            # reads them, without `den.users`' apply, which reads every host; once per user.
+            # One user's data from the registry's own non-function definitions, once per user, without
+            # `den.users`' apply, which reads every host. Fields merge as in `den.users.<n>`, but
+            # whole-entry priorities aren't filtered: a whole-entry `mkDefault` still contributes here.
             resolved = builtins.mapAttrs (
               n: ds:
               readView.merge [ "den" "users" n ] (
@@ -90,7 +91,7 @@ let
             assigned = lib.genAttrs (builtins.filter (
               n:
               builtins.addErrorContext "while finding user assignments: den.users.${n} could not be evaluated" (
-                builtins.any (v: builtins.any (p: p ? hosts && active p.hosts) (pieces v)) (
+                builtins.any (v: mayHost v && builtins.any (p: p ? hosts && active p.hosts) (pieces v)) (
                   builtins.filter (v: !(builtins.isFunction v)) defs.${n}
                 )
               )
@@ -141,21 +142,44 @@ let
       lib.genAttrs listed (_: { }) // lib.filterAttrs (n: _: den.__userRegistry.present n) v;
   };
 
+  # Whether a definition can carry `hosts` at all, read from its shape alone: no `mkIf` condition
+  # is evaluated, so an entry whose condition reads a host's users doesn't recurse through assignment.
+  mayHost =
+    v:
+    let
+      t = v._type or null;
+    in
+    if t == "merge" then
+      builtins.any mayHost v.contents
+    else if t == "if" || t == "override" || t == "order" then
+      mayHost v.content
+    else
+      builtins.isAttrs v && t == null && v ? hosts;
+
   # `hosts` is the registry's assignment metadata, not a field of the host's user. A function
   # definition is delivered as written: wrapping it would make the host read it as config.
+  # A definition left empty loses its wrappers too: an emptied `mkForce` would still outrank the
+  # user's other definitions.
+  emptied = lib.mkMerge [ ];
+  isEmptied = v: (v._type or null) == "merge" && v.contents == [ ];
   stripHosts =
     v:
     let
       t = v._type or null;
     in
     if t == "merge" then
-      v // { contents = map stripHosts v.contents; }
+      let
+        cs = map stripHosts v.contents;
+      in
+      if builtins.all isEmptied cs then emptied else v // { contents = cs; }
     else if t == "if" || t == "override" || t == "order" then
-      v // { content = stripHosts v.content; }
+      let
+        c = stripHosts v.content;
+      in
+      if isEmptied c then emptied else v // { content = c; }
     else if builtins.isAttrs v && t == null then
-      # A definition that held only `hosts` defines nothing of the user, so it can't outrank one that does.
       if v ? hosts && builtins.attrNames v == [ "hosts" ] then
-        lib.mkMerge [ ]
+        emptied
       else
         builtins.removeAttrs v [ "hosts" ]
     else
@@ -295,7 +319,11 @@ let
               "aspect"
               "mainModule"
             ] refused;
-          results = map (entryMatches n host user) entries;
+          results =
+            if builtins.isList entries then
+              map (entryMatches n host user) entries
+            else
+              throw "den: den.users.${n}.hosts must be a list of host names, conditions or predicates; got a ${builtins.typeOf entries}.";
         in
         lib.mkIf (builtins.deepSeq results (builtins.elem true results)) (lib.mkOptionDefault { })
       ) den.__userRegistry.assigned;

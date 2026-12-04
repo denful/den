@@ -523,5 +523,71 @@ in
         expected = "zsh";
       }
     );
+
+    # A registry entry's own `mkIf` condition may read a host's users: finding the users that carry
+    # `hosts` reads only the entry's shape, never its conditions.
+    test-mkif-entry-reads-other-host-users-no-hosts-anywhere = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.alice = lib.mkIf (den.hosts.${h}.iceberg.users ? bob) { shell = "zsh"; };
+        den.hosts.${h} = {
+          iceberg.users.bob = { };
+          igloo.users.alice = { };
+        };
+        expr = builtins.attrNames (on den "iceberg");
+        expected = [ "bob" ];
+      }
+    );
+    test-mkif-entry-reads-host-users-delivers = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.alice = lib.mkIf (den.hosts.${h}.iceberg.users ? bob) { shell = "zsh"; };
+        den.hosts.${h} = {
+          iceberg.users.bob = { };
+          igloo.users.alice = { };
+        };
+        expr = den.hosts.${h}.igloo.users.alice.shell;
+        expected = "zsh";
+      }
+    );
+    # A priority-wrapped definition left empty by removing `hosts` outranks nothing.
+    test-mkforce-hosts-only-beside-whole-entry-mkdefault = denTest (
+      { den, ... }:
+      {
+        imports = [
+          fixture
+          { den.users.tux = lib.mkForce { hosts = [ "igloo" ]; }; }
+        ];
+        den.users.tux = lib.mkDefault { shell = "zsh"; };
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "zsh";
+      }
+    );
+    test-mkforce-hosts-only-beside-plain-field = denTest (
+      { den, ... }:
+      {
+        imports = [
+          fixture
+          { den.users.tux = lib.mkForce { hosts = [ "igloo" ]; }; }
+        ];
+        den.users.tux.shell = "zsh";
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "zsh";
+      }
+    );
+    test-hosts-not-a-list = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = "igloo";
+        expr = builtins.attrNames (on den "igloo");
+        expectedError = {
+          type = "ThrownError";
+          msg = "den.users.tux.hosts must be a list";
+        };
+      }
+    );
   };
 }
