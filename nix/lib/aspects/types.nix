@@ -898,6 +898,30 @@ let
         if isStructuralKey (lib.last loc) then (lib.last defs).value else contentType.merge loc defs;
     };
 
+  # A strict aspect still takes the keys the pipeline routes: structural keys,
+  # registered classes and quirks, and refuses anything else. The registries are
+  # read at merge time: they are derived from aspect values, so reading them
+  # while declaring options would be a cycle.
+  strictAspectKeyType =
+    keyType:
+    keyType
+    // {
+      merge =
+        loc: defs:
+        let
+          key = lib.last loc;
+        in
+        if isStructuralKey key || (den.classes or { }) ? ${key} || (den.quirks or { }) ? ${key} then
+          keyType.merge loc defs
+        else
+          throw (
+            "STRICT MODE: \"${key}\" is not declared on aspect (instance at ${lib.showOption (lib.init loc)}, defined in ${
+              lib.concatMapStringsSep ", " (d: d.file) defs
+            })."
+            + "\nFix: register it in den.classes or den.quirks, or declare den.schema.aspect.options.${key} = mkOption { ... };"
+          );
+    };
+
   # Aspect meta submodule type: handleWith, provider, collisionPolicy.
   metaType =
     typeCfg: config:
@@ -987,26 +1011,20 @@ let
         # this is not a place that reads absence as root.
         ownChain = if config.meta.aspect-chain == null then [ ] else config.meta.aspect-chain;
         childProviderPrefix = ownChain ++ [ config.name ];
-        # A strict aspect kind is closed: gen-schema's strict freeform replaces the open one
-        # rather than being merged with it.
         strict = den ? schema && den.schema ? aspect && den.schema.aspect.isStrict;
-      in
-      lib.optionalAttrs (!strict) {
-        freeformType = lib.types.lazyAttrsOf (
-          aspectKeyType (
-            typeCfg
-            // {
-              chain = childProviderPrefix;
-            }
-          )
+        keyType = aspectKeyType (
+          typeCfg
+          // {
+            chain = childProviderPrefix;
+          }
         );
-      }
-      // {
+      in
+      {
+        freeformType = lib.types.lazyAttrsOf (if strict then strictAspectKeyType keyType else keyType);
         imports = [
           (lib.mkAliasOptionModule [ "_" ] [ "provides" ])
           (den.schema.aspect or { })
         ]
-        ++ lib.optional strict (den.lib.schema.mkStrictModule "aspect")
         ++ den.lib.schema.strictCompatModules strict;
         options = {
           name = lib.mkOption {
