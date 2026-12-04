@@ -19,7 +19,7 @@ let
   # Policy functions receive entity context (host, user, etc.), NOT module args.
   # Destructuring `config` in the policy signature would fail resolveArgsSatisfied
   # since `config` is not an entity binding in the resolve context.
-  registry = config.den.users.registry;
+  registry = config.fleet.users;
   accessByEnv = config.fleet.user-access.by-environment;
   accessByHost = config.fleet.user-access.by-host;
   environments = config.fleet.environments;
