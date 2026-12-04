@@ -284,6 +284,106 @@ identity. A guest nested under an accepting host inherits the context, but its
 users see `host = guest`, which did not publish it, so nothing is delivered
 into a guest that did not opt in.
 
+## Configuration below a host
+
+The two directions combine into one pattern: an entity that sits under a parent,
+resolved in its own scope by a policy, whose class content is delivered into a
+path of the parent's configuration. Context goes down when the policy resolves
+it. Content goes up only through a delivery that names the parent as its
+receiver.
+
+Den's home-manager users already work this way. `user` is a kind whose parent is
+`host`. A host policy resolves each user in its own scope, and the home-manager
+battery delivers that scope's `homeManager` content into the host's
+`home-manager.users.<name>`.
+
+The same three pieces put whole aspects into a NixOS specialisation. Here they
+are as a `variant` kind on hosts:
+
+```nix
+{ den, lib, ... }:
+let
+  deliver =
+    host: variant:
+    den.lib.policy.mkPolicy "deliver-${variant.name}" (
+      args:
+      lib.optional (!(args ? user || args ? home)) (
+        den.lib.policy.route {
+          fromClass = "nixos";
+          intoClass = host.class;
+          reinstantiate = true;
+          path = [ "specialisation" variant.name "configuration" ];
+          receiver = host;
+        }
+      )
+    );
+in
+{
+  # 1. The kind, under host, with a registry of records on each host.
+  den.schema.variant = {
+    inherits = [ den.schema.conf ];
+    isEntity = true;
+    parent = "host";
+    options.class = lib.mkOption {
+      type = lib.types.str;
+      default = "nixos";
+    };
+  };
+  den.schema.host.options.variants = lib.mkOption {
+    type = lib.types.attrsOf (den.lib.schema.mkInstanceType { strict = false; } den.schema.variant);
+    default = { };
+  };
+
+  # 2. The policy that resolves each record in its own scope.
+  den.policies.host-to-variants =
+    { host, ... }@args:
+    lib.optionals (!(args ? variant || args ? user || args ? home)) (
+      lib.mapAttrsToList (
+        _: variant:
+        den.lib.policy.resolve.to.withIncludes "variant" [ (deliver host variant) ] { inherit variant; }
+      ) host.variants
+    );
+  den.schema.host.includes = [ den.policies.host-to-variants ];
+
+  # 3. Use it.
+  den.hosts.x86_64-linux.igloo.variants.gaming.includes = [ den.aspects.steam ];
+}
+```
+
+What each piece is for:
+
+- **The kind and its registry.** `parent = "host"` puts a variant's scope below
+  its host, so it sees `host`. Declaring the records through `mkInstanceType`
+  gives each one an entity identity, which makes its scope a boundary: what is
+  resolved there stays out of the host.
+- **The resolving policy.** `resolve.to "variant"` opens the scope, and the
+  record's own `includes` (here `steam`, with everything it includes) resolve
+  in it. The guard keeps the policy from firing again inside the scopes it
+  creates and at the host's users.
+- **The route.** `receiver = host` is the delivery that lets the content cross
+  up, and only to `specialisation.gaming.configuration`.
+  `reinstantiate = true` places the modules as they are, so NixOS evaluates
+  them inside the specialisation.
+
+<Aside type="caution" title="Two traps, and neither one fails loudly">
+- **A bare record leaks into the base.** `resolve.to "variant" { variant = { name = "gaming"; }; }`
+  with a plain attrset, not a registry instance, has no entity identity. Its
+  scope is not a boundary, so `steam` lands in igloo's base system as well as in
+  the specialisation.
+- **Without `reinstantiate`, modules see the base config.** A route with a
+  `path` and no `reinstantiate` evaluates the content against the host's own
+  module arguments. A function module in `steam` then reads the base system's
+  `config` (`config.isSpecialisation` is `false`), and modules the base already
+  has are imported a second time.
+</Aside>
+
+To put aspects into a NixOS or home-manager specialisation, use
+[`den.batteries.specialisations`](/guides/batteries/#denbatteriesspecialisations).
+It is this pattern, packaged for hosts, users and standalone homes, with
+`inheritParentConfig` and `provides.to-specialisations`. Build the pattern
+yourself when the target is something else: another submodule of the host's
+configuration that should hold whole aspects.
+
 ## mutual-provider and user-aspects
 
 Two batteries deliver a user's host-class content to its hosts. They differ in

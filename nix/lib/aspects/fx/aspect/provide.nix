@@ -97,6 +97,27 @@ let
             in
             [ (policy.include result) ]
           )
+        else if key == "to-specialisations" then
+          (
+            { specialisation, ... }@ctx:
+            [
+              (policy.include (
+                applyProvide value (
+                  {
+                    inherit specialisation;
+                  }
+                  // lib.filterAttrs (
+                    k: _:
+                    builtins.elem k [
+                      "host"
+                      "user"
+                      "home"
+                    ]
+                  ) ctx
+                )
+              ))
+            ]
+          )
         else if key == "to-hosts" then
           (
             { host, user, ... }@ctx:
@@ -160,7 +181,7 @@ let
         # battery or its transition default, so `admits` matches it by the
         # battery's record (#694 §11a R7). Only this registration, den's own,
         # carries it.
-        originPolicies = lib.optionals (key != "to-users") [
+        originPolicies = lib.optionals (key != "to-users" && key != "to-specialisations") [
           den.batteries.mutual-provider
         ];
       }
@@ -261,8 +282,14 @@ let
       # Every merged aspect carries a synthetic `__functor` on `provides`; it is
       # pipeline machinery, not a delivery target. Registering it produced one
       # inert policy per aspect that re-dispatched on every iteration.
+      # A to-specialisations provide registers only inside a specialisation's
+      # own scope, so an aspect the parent reaches never fans into its children.
+      inSpecialisation = (ctxFromHandlers (aspect.__scopeHandlers or { })) ? specialisation;
       compatKeys = builtins.filter (
-        k: !(schemaEntityKindsSet ? ${k}) && !(lib.hasPrefix "__" k)
+        k:
+        !(schemaEntityKindsSet ? ${k})
+        && !(lib.hasPrefix "__" k)
+        && (k != "to-specialisations" || inSpecialisation)
       ) crossKeys;
       allRegistrations = map (mkCrossPolicy nodeIdentity provides) compatKeys;
 
