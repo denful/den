@@ -199,6 +199,34 @@ in
       }
     );
 
+    # A whole entry between mkDefault and the membership default still reaches
+    # the home.
+    test-plain-home-entry-priority-1200 = denTest (
+      { den, ... }:
+      {
+        imports = [ shellOption ];
+        den.users.tux = lib.mkOverride 1200 { shell = "zsh"; };
+        den.homes.x86_64-linux.tux = { };
+        expr = (homeOf den "x86_64-linux" "tux").user.shell;
+        expected = "zsh";
+      }
+    );
+
+    # An undeclared `@host` gives registry functions its synthetic host.
+    test-undeclared-host-reaches-registry-function = denTest (
+      { den, ... }:
+      {
+        den.users.tux =
+          { host, ... }:
+          {
+            email = "tux@${host.name}";
+          };
+        den.homes.aarch64-linux."tux@igloo" = { };
+        expr = (homeOf den "aarch64-linux" "tux@igloo").user.email;
+        expected = "tux@igloo";
+      }
+    );
+
     # Registry mkDefault beats the schema default; registry plain values conflict
     # as they do on a host.
     test-plain-home-registry-default-beats-schema = denTest (
