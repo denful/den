@@ -35,6 +35,33 @@ let
     };
 
   gaming = cfg: cfg.specialisation.gaming.configuration;
+
+  # iceberg collects igloo's `addrs`; igloo's gaming specialisation emits its own.
+  fleet =
+    collect:
+    { den, lib, ... }@a:
+    {
+      imports = [ (fixture a) ];
+      den.quirks.addrs.description = "addresses";
+      den.hosts.x86_64-linux.iceberg.users.tux = { };
+      den.aspects.iceberg = {
+        includes = [ den.aspects.addrs-consumer ];
+        nixos = bootable // {
+          users.users.tux.isNormalUser = true;
+        };
+      };
+      den.aspects.addrs-consumer.nixos =
+        { addrs, ... }:
+        {
+          environment.etc.addrs.text = lib.concatStringsSep "," (lib.sort (x: y: x < y) addrs);
+        };
+      den.aspects.igloo.addrs = "IGLOO";
+      den.aspects.spec-addrs.addrs = "SPEC";
+      den.hosts.x86_64-linux.igloo.specialisations.gaming.includes = [ den.aspects.spec-addrs ];
+      den.policies.collect-addrs =
+        { host, ... }: lib.optional (host.name == "iceberg") (den.lib.policy.pipe.from "addrs" [ collect ]);
+      den.schema.host.includes = [ den.policies.collect-addrs ];
+    };
 in
 {
   flake.tests.specialisations-battery = {
@@ -189,72 +216,129 @@ in
       }
     );
 
-    # Reachable from the specialisation: to every one; a function can pick by name.
-    test-provides-to-specialisations = denTest (
+    # A nested child of an aspect the base includes is applied only where it is included.
+    test-nested-named-aspect = denTest (
       { den, igloo, ... }@a:
       {
         imports = [ (fixture a) ];
-        den.aspects.steam.provides.to-specialisations =
-          { specialisation, ... }:
-          {
-            nixos.environment.etc."to-${specialisation.name}".text = specialisation.name;
-          };
-        den.hosts.x86_64-linux.igloo.specialisations = {
-          gaming.includes = [ den.aspects.steam ];
-          work.includes = [ den.aspects.unrelated ];
-        };
+        den.aspects.igloo.includes = [ den.aspects.steam ];
+        den.aspects.steam.gaming-mode.nixos.environment.etc.gaming-mode.text = "gaming-mode";
+        den.hosts.x86_64-linux.igloo.specialisations.gaming.includes = [ den.aspects.steam.gaming-mode ];
         expr = {
-          gaming = map (etc (gaming igloo)) [
-            "to-gaming"
-            "to-work"
-          ];
-          work = map (etc igloo.specialisation.work.configuration) [
-            "to-gaming"
-            "to-work"
+          spec = map (etc (gaming igloo)) [
+            "gaming-mode"
+            "steam"
           ];
           base = map (etc igloo) [
-            "to-gaming"
-            "to-work"
+            "gaming-mode"
+            "steam"
           ];
         };
         expected = {
-          gaming = [
-            "gaming"
-            "<absent>"
-          ];
-          work = [
-            "<absent>"
-            "<absent>"
+          spec = [
+            "gaming-mode"
+            "steam"
           ];
           base = [
             "<absent>"
+            "steam"
+          ];
+        };
+      }
+    );
+
+    # Quirk data is scope-local: a consumer inherited from the base sees the host's
+    # values; one included in the specialisation sees the specialisation's.
+    test-quirk-spec-local-consumer = denTest (
+      { den, igloo, ... }@a:
+      let
+        consumer = name: {
+          nixos =
+            { fw-ports, lib, ... }:
+            {
+              environment.etc.${name}.text = lib.concatStrings fw-ports;
+            };
+        };
+      in
+      {
+        imports = [ (fixture a) ];
+        den.quirks.fw-ports.description = "ports";
+        den.aspects.fw = consumer "fw";
+        den.aspects.fw-local = consumer "fw-local";
+        den.aspects.igloo = {
+          includes = [ den.aspects.fw ];
+          fw-ports = [ "A" ];
+        };
+        den.aspects.gaming-ports.fw-ports = [ "B" ];
+        den.hosts.x86_64-linux.igloo.specialisations = {
+          gaming.includes = [
+            den.aspects.gaming-ports
+            den.aspects.fw-local
+          ];
+          office = { };
+        };
+        expr = {
+          base = map (etc igloo) [
+            "fw"
+            "fw-local"
+          ];
+          gaming = map (etc (gaming igloo)) [
+            "fw"
+            "fw-local"
+          ];
+          office = map (etc igloo.specialisation.office.configuration) [
+            "fw"
+            "fw-local"
+          ];
+        };
+        expected = {
+          base = [
+            "A"
+            "<absent>"
+          ];
+          gaming = [
+            "A"
+            "B"
+          ];
+          office = [
+            "A"
             "<absent>"
           ];
         };
       }
     );
 
-    # A provide registers only inside a specialisation's scope: base aspects don't fan into children.
-    test-provides-to-specialisations-from-base = denTest (
-      { den, igloo, ... }@a:
+    # Host-only pipe predicates don't collect specialisation scopes.
+    test-pipe-collect-host-only = denTest (
+      { den, iceberg, ... }@a:
       {
-        imports = [ (fixture a) ];
-        den.aspects.igloo.includes = [ den.aspects.gpu ];
-        den.aspects.gpu.provides.to-specialisations.nixos.environment.etc.gpu-spec.text = "gpu-spec";
-        den.hosts.x86_64-linux.igloo.specialisations = {
-          gaming.includes = [ den.aspects.steam ];
-          work = { };
-        };
-        expr = {
-          gaming = etc (gaming igloo) "gpu-spec";
-          work = etc igloo.specialisation.work.configuration "gpu-spec";
-          base = etc igloo "gpu-spec";
-        };
-        expected = {
-          gaming = "<absent>";
-          work = "<absent>";
-          base = "<absent>";
-        };
+        imports = [ (fleet (den.lib.policy.pipe.collect ({ host, ... }: true)) a) ];
+        expr = etc iceberg "addrs";
+        expected = "IGLOO";
+      }
+    );
+
+    test-pipe-collectAll-host-only = denTest (
+      { den, iceberg, ... }@a:
+      {
+        imports = [ (fleet (den.lib.policy.pipe.collectAll ({ host, ... }: true)) a) ];
+        expr = etc iceberg "addrs";
+        expected = "IGLOO";
+      }
+    );
+
+    # A predicate naming `specialisation` reaches specialisation scopes on purpose.
+    test-pipe-collectAll-specialisation = denTest (
+      {
+        den,
+        lib,
+        iceberg,
+        ...
+      }@a:
+      {
+        imports = [ (fleet (den.lib.policy.pipe.collectAll ({ host, specialisation, ... }: true)) a) ];
+        expr = lib.elem "SPEC" (lib.splitString "," (etc iceberg "addrs"));
+        expected = true;
       }
     );
 
@@ -493,35 +577,16 @@ in
       }
     );
 
-    test-user-specialisation-provides-and-dedup = denTest (
+    test-user-specialisation-dedup = denTest (
       { den, igloo, ... }@a:
       {
         imports = [ (fixture a) ];
         den.aspects.paths.homeManager.home.sessionPath = [ "/shared" ];
         den.aspects.tux.includes = [ den.aspects.paths ];
-        den.aspects.dark = {
-          includes = [ den.aspects.paths ];
-          provides.to-specialisations =
-            { specialisation, ... }:
-            {
-              homeManager.home.sessionVariables.PROVIDED = specialisation.name;
-            };
-        };
+        den.aspects.dark.includes = [ den.aspects.paths ];
         den.hosts.x86_64-linux.igloo.users.tux.specialisations.dark.includes = [ den.aspects.dark ];
-        expr =
-          let
-            hm = igloo.home-manager.users.tux;
-          in
-          {
-            specPath = hm.specialisation.dark.configuration.home.sessionPath;
-            provided = hm.specialisation.dark.configuration.home.sessionVariables.PROVIDED or "<absent>";
-            base = hm.home.sessionVariables.PROVIDED or "<absent>";
-          };
-        expected = {
-          specPath = [ "/shared" ];
-          provided = "dark";
-          base = "<absent>";
-        };
+        expr = igloo.home-manager.users.tux.specialisation.dark.configuration.home.sessionPath;
+        expected = [ "/shared" ];
       }
     );
 

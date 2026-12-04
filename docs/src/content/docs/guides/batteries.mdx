@@ -272,20 +272,48 @@ function module's `config` is the specialisation's own
 NixOS-integrated home-manager user's specialisation, home-manager sets the
 `name` module argument to the user name.
 
-**Contributing from an aspect.** An aspect can add content to every
-specialisation whose includes reach it:
+**Specialisation-only content.** Put it in its own named aspect and include
+that aspect in the specialisation. A nested aspect is a good home for it, next
+to the aspect it extends. It is not applied just because its parent is, so the
+base can include `steam` while only the specialisation includes
+`steam.gaming-mode`:
 
 ```nix
-den.aspects.steam.provides.to-specialisations =
-  { specialisation, ... }:
-  {
-    nixos.environment.etc."steam-mode".text = specialisation.name;
-  };
+den.aspects.steam.gaming-mode.nixos.programs.steam.gamescopeSession.enable = true;
+
+den.aspects.igloo.includes = [ den.aspects.steam ];
+den.hosts.x86_64-linux.igloo.specialisations.gaming.includes = [ den.aspects.steam.gaming-mode ];
 ```
 
-The provide fires only where the aspect is reached from a specialisation's own
-includes. An aspect in the base configuration does not fan out into the
-specialisations through it.
+**Quirks.** Quirk data is scope-local. A consumer the specialisation inherits
+from the base still receives only the host's values, and a consumer included in
+the specialisation receives only the specialisation's values. To act on values
+emitted inside a specialisation, include a named consumer in the specialisation
+itself:
+
+```nix
+den.aspects.igloo = {
+  includes = [ den.aspects.firewall ];  # reads fw-ports: sees only "A", in every specialisation
+  fw-ports = [ "A" ];
+};
+den.aspects.gaming-ports.fw-ports = [ "B" ];
+den.hosts.x86_64-linux.igloo.specialisations.gaming.includes = [
+  den.aspects.gaming-ports
+  den.aspects.gaming-firewall  # reads fw-ports: sees only "B"
+];
+```
+
+The inherited consumer is not re-run with the specialisation's values, and
+neither consumer sees both sets.
+
+**Pipes across hosts.** A host-only pipe predicate, such as
+`pipe.collect ({ host, ... }: true)` or `pipe.collectAll ({ host, ... }: true)`,
+does not collect from specialisation scopes, so another host that gathers
+`igloo`'s values does not see what `igloo`'s specialisations emit. A predicate
+that names `specialisation`, such as
+`pipe.collectAll ({ host, specialisation, ... }: true)`, or an explicit
+`pipe.expose`, includes them deliberately. Collected values do not record which
+scope they came from.
 
 **Duplicates.** The specialisation inherits its parent, so an aspect in both
 places is imported twice. Static and function modules keep their module key and
