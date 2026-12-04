@@ -144,6 +144,30 @@ Home schema:
 | `*` | from `den.schema.home` | Any option defined by base module |
 | `*` |  | Any other free-form attribute |
 
+### A home's `user`
+
+A home named `<user>@<host>`, where `<host>` is declared on the home's system and lists the user, takes that host's user as its `user`, unchanged: the host's values, the registry's definitions as that host receives them, and the host user's `classes`.
+
+Any other home (a plain `<user>` home, or one whose `@<host>` is not declared on its system or doesn't list the user) gets a user built from `den.users.<user>` alone, through the same `den.schema.user` type a host user has:
+
+```nix
+den.schema.user.imports = [
+  { options.shell = lib.mkOption { type = lib.types.str; default = "bash"; }; }
+];
+den.users.tux.shell = lib.mkDefault "zsh";
+den.hosts.x86_64-linux.igloo.users.tux.shell = "fish";
+den.homes.x86_64-linux.tux = { };           # user.shell = "zsh"
+den.homes.x86_64-linux."tux@igloo" = { };   # user.shell = "fish", igloo's user
+den.homes.x86_64-linux.alice = { };         # user.shell = "bash", the schema default
+```
+
+- Schema defaults apply, so one include reading `user.<field>` works for host users and homes alike.
+- The registry's priorities apply as on a host; two registry values that disagree at one priority are an error.
+- A host's own values never reach such a home, and the home adds the user to no host.
+- Its `classes` is `[ home.class ]`, whatever the registry sets, and its `aspect` is the home's own.
+- Its `host` is null for a plain home. A registry entry written as a function of `host` can't read it there: a declared field that needs `host` fails when read, and an undeclared (free-form) one makes the whole user fail, since free-form fields are merged together. Guard with `host.name or null`, or declare the field.
+- A home registers no user in `den.users`.
+
 ## Base Modules
 
 `den.schema.{host,user,home}` provides shared configuration applied to all entities of each kind.
