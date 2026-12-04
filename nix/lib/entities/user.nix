@@ -78,6 +78,16 @@ let
           {
             inherit defs;
             present = n: builtins.any active (defs.${n} or [ ]);
+            # One user's data among the registry's own non-function definitions, as `den.users.<n>`
+            # reads them, without `den.users`' apply, which reads every host.
+            resolve =
+              n:
+              readView.merge [ "den" "users" n ] (
+                map (value: {
+                  file = "<den.users>";
+                  inherit value;
+                }) (builtins.filter (v: !(builtins.isFunction v)) (defs.${n} or [ ]))
+              );
           };
       };
     };
@@ -101,14 +111,14 @@ let
         lib.mergeEqualOption loc defs;
   };
 
+  readView = lib.types.submodule { freeformType = lib.types.lazyAttrsOf registryField; };
+
   usersOption = lib.mkOption {
     description = "den user registry: one entry per user, delivered to every host that lists the user.";
     default = { };
     defaultText = lib.literalExpression "{ }";
     # Lazy, so naming a user forces no other user's definitions.
-    type = lib.types.lazyAttrsOf (
-      lib.types.submodule { freeformType = lib.types.lazyAttrsOf registryField; }
-    );
+    type = lib.types.lazyAttrsOf readView;
     # Every host-listed user is registered; an entry whose definitions are all inactive is absent.
     apply =
       v:
@@ -119,6 +129,22 @@ let
       in
       lib.genAttrs listed (_: { }) // lib.filterAttrs (n: _: den.__userRegistry.present n) v;
   };
+
+  # `hosts` is the registry's assignment metadata, not a field of the host's user. A function
+  # definition is delivered as written: wrapping it would make the host read it as config.
+  stripHosts =
+    v:
+    let
+      t = v._type or null;
+    in
+    if t == "merge" then
+      v // { contents = map stripHosts v.contents; }
+    else if t == "if" || t == "override" || t == "order" then
+      v // { content = stripHosts v.content; }
+    else if builtins.isAttrs v && t == null then
+      builtins.removeAttrs v [ "hosts" ]
+    else
+      v;
 
   # Only a module forging this exact file name can collide with it; den writes it nowhere else.
   registryFile = "<den.users registry delivery>";
@@ -145,10 +171,128 @@ let
       };
       # Keyed by the registry, not by `listed`: the definition's names can't depend on the definitions.
       config.users = builtins.mapAttrs (
-        n: defs: lib.mkIf (builtins.elem n listed) (lib.mkMerge defs)
+        n: defs: lib.mkIf (builtins.elem n listed) (lib.mkMerge (map stripHosts defs))
       ) regDefs;
+    };
+
+  assignFile = "<den.users hosts assignment>";
+
+  # Declared host names by system, read without evaluating any host.
+  systemsOf =
+    name: builtins.filter (s: (den.hosts.${s} or { }) ? ${name}) (builtins.attrNames den.hosts);
+
+  # One warning per user that writes a function entry, however many hosts read it.
+  lambdaWarned = builtins.mapAttrs (
+    n: _:
+    lib.warn ''
+      den: den.users.${n}.hosts has an inline function. Use a condition (`den.lib.cond.eq [ "host" "<field>" ] <value>`) or a named predicate (`den.lib.cond.predicate "<name>"` with `den.predicates.<name>`) instead; set `den.migrations.anonymous-predicates.suppressWarnings = true` to silence this.
+    '' true
+  ) den.__userRegistry.defs;
+
+  checkPaths =
+    n: ctx: t:
+    map (
+      p:
+      if builtins.length p < 2 || !(ctx ? ${builtins.head p}) then
+        throw "den: den.users.${n}.hosts reads `${lib.concatStringsSep "." p}`; a condition reads `host.<field>` or `user.<field>`."
+      else if !(ctx.${builtins.head p} ? ${builtins.elemAt p 1}) then
+        throw "den: den.users.${n}.hosts reads `${lib.concatStringsSep "." p}`, but ${builtins.head p} has no `${builtins.elemAt p 1}`: neither a declared option nor a defined field."
+      else
+        true
+    ) (den.lib.cond.paths t);
+
+  # Whether entry `e` of user `n`'s `hosts` assigns `n` to `host`; every entry is checked, so a bad
+  # entry fails even beside one that matches.
+  entryMatches =
+    n: host: user: e:
+    let
+      inherit (den.lib) cond;
+    in
+    if builtins.isString e then
+      let
+        systems = systemsOf e;
+      in
+      if systems == [ ] then
+        throw "den: den.users.${n}.hosts names host '${e}', but no host by that name is declared."
+      else if builtins.length systems > 1 then
+        throw "den: den.users.${n}.hosts names host '${e}', which is declared on ${
+          lib.concatMapStringsSep ", " (s: "${s}.${e}") systems
+        }; use a condition on `host.name` and `host.system` to pick one."
+      else
+        e == host.name && builtins.head systems == host.system
+    else if cond.isPredicate e then
+      let
+        name = e.__denPredicate;
+        p =
+          den.predicates.${name}
+            or (throw "den: den.users.${n}.hosts uses predicate '${name}', but den.predicates has no such predicate.");
+        r = p { inherit host user; };
+      in
+      if builtins.isBool r then
+        r
+      else
+        throw "den: den.predicates.${name} returned a ${builtins.typeOf r} for user '${n}', not a bool."
+    else if cond.isRefusal e then
+      throw "den: an entry of den.users.${n}.hosts is a condition den can't decide (${e.left.code}): ${
+        builtins.toJSON (e.left.witness or { })
+      }"
+    else if cond.isCondition e then
+      let
+        ctx = { inherit host user; };
+      in
+      builtins.deepSeq (checkPaths n ctx e) (cond.decide "an entry of den.users.${n}.hosts" ctx e)
+    else if builtins.isFunction e then
+      let
+        r = e { inherit host user; };
+      in
+      if !(builtins.isBool r) then
+        throw "den: a function in den.users.${n}.hosts returned a ${builtins.typeOf r}, not a bool."
+      else if den.migrations.anonymous-predicates.suppressWarnings then
+        r
+      else
+        builtins.seq lambdaWarned.${n} r
+    else
+      throw "den: den.users.${n}.hosts has a ${builtins.typeOf e}; an entry is a host name, a `den.lib.cond` condition, `den.lib.cond.predicate \"<name>\"` or a function.";
+
+  # User-side assignment: each registry user whose `hosts` matches this host is listed here, at the
+  # lowest priority, so it's membership only. Read from the registry's own definitions, never
+  # `den.users`, whose apply reads every host. Keyed by the registry, not by `config`.
+  assignModule =
+    { config, ... }:
+    {
+      _file = assignFile;
+      config.users = builtins.mapAttrs (
+        n: _:
+        let
+          user = den.__userRegistry.resolve n // {
+            name = n;
+            userName = n;
+          };
+          entries = user.hosts or null;
+          # Reading these decides the host's users, so an entry that did would wait on itself.
+          refused =
+            f:
+            throw "den: den.users.${n}.hosts reads `host.${f}`, which depends on the host's users and so on this assignment; read the host's own declared fields instead.";
+          host =
+            config
+            // lib.genAttrs [
+              "users"
+              "aspect"
+              "mainModule"
+            ] refused;
+          results = map (entryMatches n host user) entries;
+        in
+        lib.mkIf (entries != null && builtins.deepSeq results (builtins.elem true results)) (
+          lib.mkOptionDefault { }
+        )
+      ) den.__userRegistry.defs;
     };
 in
 {
-  inherit usersOption registryModule hostModule;
+  inherit
+    usersOption
+    registryModule
+    hostModule
+    assignModule
+    ;
 }

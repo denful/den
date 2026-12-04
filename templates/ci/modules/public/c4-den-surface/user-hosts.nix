@@ -1,0 +1,425 @@
+# `den.users.<n>.hosts`: a registry user lists where it goes, by host name, `den.lib.cond` condition or
+# named predicate. Each match adds the user to that host's own `users`, beside any host listing.
+{ denTest, lib, ... }:
+let
+  h = "x86_64-linux";
+  fixture = {
+    den.schema.user.imports = [
+      {
+        options.shell = lib.mkOption {
+          type = lib.types.str;
+          default = "bash";
+        };
+        options.groups = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+        };
+      }
+    ];
+    den.hosts.${h} = {
+      igloo.environment = "prod";
+      iceberg.environment = "dev";
+    };
+  };
+  on = den: host: den.hosts.${h}.${host}.users;
+  prodCond = den: den.lib.cond.eq [ "host" "environment" ] "prod";
+in
+{
+  flake.tests.user-hosts = {
+
+    test-host-name-assigns = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [ "igloo" ];
+        expr = {
+          igloo = (on den "igloo") ? tux;
+          iceberg = (on den "iceberg") ? tux;
+        };
+        expected = {
+          igloo = true;
+          iceberg = false;
+        };
+      }
+    );
+
+    # A user both listed by the host and assigned from its side is one user, the registry's
+    # definitions delivered once.
+    test-host-and-user-side-overlap = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = {
+          hosts = [ "igloo" ];
+          shell = lib.mkDefault "zsh";
+          groups = [ "wheel" ];
+        };
+        den.hosts.${h}.igloo.users.tux.shell = "fish";
+        expr = {
+          names = builtins.attrNames (on den "igloo");
+          inherit (den.hosts.${h}.igloo.users.tux) shell groups;
+        };
+        expected = {
+          names = [ "tux" ];
+          shell = "fish";
+          groups = [ "wheel" ];
+        };
+      }
+    );
+
+    # A whole registry entry at mkDefault still wins on a host that only the user side assigns.
+    test-whole-entry-mkdefault-assignment-only = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = lib.mkDefault {
+          shell = "zsh";
+          hosts = [ "igloo" ];
+        };
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "zsh";
+      }
+    );
+
+    test-registry-plain-conflicts-with-host = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = {
+          hosts = [ "igloo" ];
+          shell = "zsh";
+        };
+        den.hosts.${h}.igloo.users.tux.shell = "fish";
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expectedError = {
+          type = "ThrownError";
+          msg = "conflicting definition";
+        };
+      }
+    );
+
+    test-registry-mkforce-wins = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = {
+          hosts = [ "igloo" ];
+          shell = lib.mkForce "zsh";
+        };
+        den.hosts.${h}.igloo.users.tux.shell = "fish";
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "zsh";
+      }
+    );
+
+    test-condition-assigns = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [ (prodCond den) ];
+        expr = {
+          igloo = (on den "igloo") ? tux;
+          iceberg = (on den "iceberg") ? tux;
+        };
+        expected = {
+          igloo = true;
+          iceberg = false;
+        };
+      }
+    );
+
+    test-condition-reads-user-fields = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = {
+          team = "ops";
+          hosts = [
+            (den.lib.cond.all [
+              (prodCond den)
+              (den.lib.cond.eq [ "user" "team" ] "ops")
+            ])
+          ];
+        };
+        expr = (on den "igloo") ? tux;
+        expected = true;
+      }
+    );
+
+    test-named-predicate-two-users = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.predicates.isProd = { host, ... }: (host.environment or null) == "prod";
+        den.users.alice.hosts = [ (den.lib.cond.predicate "isProd") ];
+        den.users.bob.hosts = [ (den.lib.cond.predicate "isProd") ];
+        expr = {
+          igloo = builtins.attrNames (on den "igloo");
+          iceberg = builtins.attrNames (on den "iceberg");
+        };
+        expected = {
+          igloo = [
+            "alice"
+            "bob"
+          ];
+          iceberg = [ ];
+        };
+      }
+    );
+
+    test-entries-combine-as-or = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [
+          "iceberg"
+          (prodCond den)
+        ];
+        expr = {
+          igloo = (on den "igloo") ? tux;
+          iceberg = (on den "iceberg") ? tux;
+        };
+        expected = {
+          igloo = true;
+          iceberg = true;
+        };
+      }
+    );
+
+    test-unknown-host-name-is-an-error = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [ "nowhere" ];
+        expr = (on den "igloo") ? tux;
+        expectedError = {
+          type = "ThrownError";
+          msg = "names host 'nowhere', but no host by that name is declared";
+        };
+      }
+    );
+
+    test-ambiguous-host-name-is-an-error = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.hosts.aarch64-linux.igloo = { };
+        den.users.tux.hosts = [ "igloo" ];
+        expr = (on den "igloo") ? tux;
+        expectedError = {
+          type = "ThrownError";
+          msg = "which is declared on";
+        };
+      }
+    );
+
+    test-missing-predicate-is-an-error = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [ (den.lib.cond.predicate "nope") ];
+        expr = (on den "igloo") ? tux;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den.predicates has no such predicate";
+        };
+      }
+    );
+
+    test-malformed-entry-is-an-error = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [ 3 ];
+        expr = (on den "igloo") ? tux;
+        expectedError = {
+          type = "ThrownError";
+          msg = "an entry is a host name";
+        };
+      }
+    );
+
+    test-bad-entry-fails-beside-a-match = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [
+          "igloo"
+          "nowhere"
+        ];
+        expr = (on den "igloo") ? tux;
+        expectedError = {
+          type = "ThrownError";
+          msg = "no host by that name is declared";
+        };
+      }
+    );
+
+    test-misspelled-field-is-an-error = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [ (den.lib.cond.eq [ "host" "enviroment" ] "prod") ];
+        expr = (on den "igloo") ? tux;
+        expectedError = {
+          type = "ThrownError";
+          msg = "host has no `enviroment`";
+        };
+      }
+    );
+
+    test-function-entry-assigns-like-condition = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.migrations.anonymous-predicates.suppressWarnings = true;
+        den.users.tux.hosts = [ ({ host, ... }: (host.environment or null) == "prod") ];
+        expr = {
+          igloo = (on den "igloo") ? tux;
+          iceberg = (on den "iceberg") ? tux;
+        };
+        expected = {
+          igloo = true;
+          iceberg = false;
+        };
+      }
+    );
+
+    # A user's home-manager content and its NixOS account follow a `hosts`-only assignment.
+    test-assigned-user-reaches-the-host = denTest (
+      { den, config, ... }:
+      {
+        imports = [ fixture ];
+        den.default.includes = [ den._.define-user ];
+        den.aspects.igloo.nixos = {
+          boot.loader.grub.enable = false;
+          fileSystems."/" = {
+            device = "/dev/null";
+            fsType = "ext4";
+          };
+        };
+        den.users.tux.hosts = [ "igloo" ];
+        expr = {
+          aspect = den.aspects ? tux;
+          account = config.flake.nixosConfigurations.igloo.config.users.users ? tux;
+        };
+        expected = {
+          aspect = true;
+          account = true;
+        };
+      }
+    );
+
+    # The registry's definitions reach every assigned host; one host's own value stays its own.
+    test-no-write-back-between-hosts = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux = {
+          hosts = [
+            "igloo"
+            "iceberg"
+          ];
+          shell = lib.mkDefault "zsh";
+        };
+        den.hosts.${h}.igloo.users.tux.shell = "fish";
+        expr = {
+          igloo = den.hosts.${h}.igloo.users.tux.shell;
+          iceberg = den.hosts.${h}.iceberg.users.tux.shell;
+        };
+        expected = {
+          igloo = "fish";
+          iceberg = "zsh";
+        };
+      }
+    );
+
+    test-hosts-read-view = denTest (
+      { den, ... }:
+      {
+        imports = [
+          fixture
+          { den.users.tux.hosts = [ "igloo" ]; }
+        ];
+        den.users.tux.hosts = [ "iceberg" ];
+        expr = builtins.length den.users.tux.hosts;
+        expected = 2;
+      }
+    );
+
+    # `hosts` is assignment metadata: a strict user schema needn't declare it, and a host user's own
+    # declared `hosts` keeps the host's value.
+    test-strict-user-schema = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.schema.user.isStrict = true;
+        den.users.tux.hosts = [ "igloo" ];
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "bash";
+      }
+    );
+    test-caller-declared-hosts-option-unaffected = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.schema.user.imports = [
+          {
+            options.hosts = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+            };
+          }
+        ];
+        den.users.tux.hosts = [ "igloo" ];
+        den.hosts.${h}.igloo.users.tux.hosts = [ "own" ];
+        expr = den.hosts.${h}.igloo.users.tux.hosts;
+        expected = [ "own" ];
+      }
+    );
+
+    # Reading one host's user forces no other user's or host's fields.
+    test-lazy = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux.hosts = [ (prodCond den) ];
+        den.users.bob.shell = throw "den-test: bob forced";
+        den.hosts.${h}.glacier.environment = throw "den-test: glacier forced";
+        expr = den.hosts.${h}.igloo.users.tux.shell;
+        expected = "bash";
+      }
+    );
+
+    # `hosts` is read from the registry's data definitions; one set inside a function definition
+    # assigns nothing.
+    test-hosts-in-a-function-definition-is-not-read = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.users.tux =
+          { ... }:
+          {
+            hosts = [ "igloo" ];
+          };
+        expr = (on den "igloo") ? tux;
+        expected = false;
+      }
+    );
+
+    # An entry that reads the host's users would wait on its own assignment: named, not a bare recursion.
+    test-entry-reading-host-users-is-named = denTest (
+      { den, ... }:
+      {
+        imports = [ fixture ];
+        den.predicates.hasBob = { host, ... }: host.users ? bob;
+        den.users.tux.hosts = [ (den.lib.cond.predicate "hasBob") ];
+        expr = (on den "igloo") ? tux;
+        expectedError = {
+          type = "ThrownError";
+          msg = "reads `host.users`";
+        };
+      }
+    );
+  };
+}

@@ -99,6 +99,32 @@ den.hosts.x86_64-linux.iceberg.users.tux = { };                                 
 
 The same holds for declared fields, undeclared (free-form) fields, and a host schema that redeclares `users` with its own submodule type.
 
+#### Assigning a user from its own side: `hosts`
+
+A registry user can say where it goes instead of every host listing it. `den.users.<name>.hosts` is a list; the user lands on every host that any entry matches:
+
+```nix
+den.hosts.x86_64-linux = {
+  igloo.environment = "prod";
+  iceberg.environment = "dev";
+};
+den.predicates.isProd = { host, ... }: (host.environment or null) == "prod";
+
+den.users.tux.hosts = [ "iceberg" ];                                           # a host by name
+den.users.alice.hosts = [ (den.lib.cond.eq [ "host" "environment" ] "prod") ]; # a condition
+den.users.bob.hosts = [ (den.lib.cond.predicate "isProd") ];                   # a named predicate
+```
+
+- **A match lists the user on that host**, as if the host had written `users.<name> = { };`. Everything that reads a host's users (its aspects, policies, home-manager) sees it, and the registry's definitions reach it as described above. A host that also lists the user gets one user, not two.
+- **A host name** must name exactly one declared host; an unknown name, or one declared on two systems, is an error.
+- **A condition** (`den.lib.cond.eq`, `all`, `any`, `not`, `always`) reads `[ "host" "<field>" ]` or `[ "user" "<field>" ]`: a host's declared option or defined field, or the registry user's own data. A path naming neither is an error, so a misspelling isn't a silent non-match.
+- **A named predicate** is `den.predicates.<name>`, a function `{ host, user, ... }: bool` that several users can share. An inline function works too, but warns once per user until `den.migrations.anonymous-predicates.suppressWarnings = true`.
+- Every entry is checked, so a bad entry fails even beside one that matches.
+- `hosts` is read from the registry's attribute-set definitions, not from a function-form entry, and it isn't delivered to the host's user: a user schema needn't declare it, and a host user's own `hosts` option keeps the host's value.
+- An entry can't read `host.users`, `host.aspect` or `host.mainModule`: they depend on the very assignment being decided, and reading one is a named error.
+
+A host can still assign users itself from its own fields, with no new API: `den.schema.host.imports = [ ({ config, ... }: { users = lib.mkIf (config.environment == "prod") { alice = { }; }; }) ];`. Name the users literally there; computing the names from `den.users` reads every host and recurses.
+
 #### Reading `den.users`
 
 `den.users.<name>.<field>` reads the field as the registry's own definitions resolve it, with no host involved:
