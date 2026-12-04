@@ -381,14 +381,20 @@ let
               };
             })
           ))
-          (lib.nameValuePair "${d}-structural-scalar-conflict" (
-            descCell "a" "b" {
-              expectedError = {
-                type = "ThrownError";
-                msg = "conflicting definition values";
-              };
-            }
-          ))
+          # A root aspect's provides child is a declared submodule, so different descriptions conflict; below it the last is kept.
+          (
+            if n == 1 then
+              lib.nameValuePair "${d}-structural-scalar-conflict" (
+                descCell "a" "b" {
+                  expectedError = {
+                    type = "ThrownError";
+                    msg = "conflicting definition values";
+                  };
+                }
+              )
+            else
+              lib.nameValuePair "${d}-structural-scalar-keeps-last" (descCell "a" "b" { expected = "b"; })
+          )
           (lib.nameValuePair "${d}-structural-scalar-agree" (descCell "a" "a" { expected = "a"; }))
         ]
       )
@@ -513,6 +519,37 @@ let
         inherit expected;
       }
     );
+  # Class content holding an option named `description`: navigation resolves its priorities as an aspect's own does, and emission is the module system's.
+  classDescriptionCell =
+    n:
+    let
+      descPath = chain n ++ [
+        "nixos"
+        "systemd"
+        "services"
+        "zz"
+        "description"
+      ];
+    in
+    denTest (
+      { den, igloo, ... }:
+      {
+        imports = [
+          (set descPath "b")
+          (set descPath (lib.mkDefault "a"))
+        ];
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.igloo.includes = [ (lib.getAttrFromPath (chain n) den.aspects) ];
+        expr = {
+          nav = lib.getAttrFromPath descPath den.aspects;
+          emit = igloo.systemd.services.zz.description;
+        };
+        expected = {
+          nav = "b";
+          emit = "b";
+        };
+      }
+    );
   # A nested aspect whose `name` two files write, aliased as `zz` under root (den.aspects or a namespace), which den.classes reads.
   nameAliasCell =
     root: src: names: included: result:
@@ -598,24 +635,10 @@ let
           3
           8
         ]
+    # Below depth 1, two different names at one priority keep the last.
     ++ map (n: {
-      name = "test-depth${toString n}-alias-conflicting-name";
-      value =
-        nameAliasCell aspectsRoot (chain n ++ [ "c" ])
-          [
-            "n1"
-            "n2"
-          ]
-          true
-          (
-            _: zz: {
-              expr = zz.name;
-              expectedError = {
-                type = "ThrownError";
-                msg = "conflicting definition values";
-              };
-            }
-          );
+      name = "test-depth${toString n}-alias-differing-name-keeps-last";
+      value = nameAliasCell aspectsRoot (chain n ++ [ "c" ]) [ "n1" "n2" ] true (readsNameAs "n2");
     }) depths
   );
   # A priority-wrapped, sentinel or throwing `name` on the aliased nested aspect: priorities resolve as at depth 1, a sentinel still yields to the aspect's position, and a name nobody reads is never forced.
@@ -676,6 +699,58 @@ let
             { vars = [ "FROM_B" ]; };
       }
     );
+  # Two files write `key` on the nested aspect c, read back by navigation.
+  navCell =
+    n: key: values: expected:
+    denTest (
+      { den, ... }:
+      {
+        imports = map (v: set (chain n ++ [ "c" ]) { ${key} = v; }) values;
+        expr = (lib.getAttrFromPath (chain n ++ [ "c" ]) den.aspects).${key};
+        inherit expected;
+      }
+    );
+  # A class declared under a nested aspect's name: collecting den.classes reads that name, so merging it must not read den.classes.
+  classNamedCell =
+    n:
+    denTest (
+      { den, ... }:
+      {
+        imports = [
+          (set (chain n ++ [ "c" ]) { name = "ncls"; })
+          (set (chain n ++ [ "c" ]) { name = "ncls"; })
+        ];
+        den.aspects.gui.classes.${(lib.getAttrFromPath (chain n ++ [ "c" ]) den.aspects).name}.description =
+          "x";
+        expr = den.classes.ncls.description;
+        expected = "x";
+      }
+    );
+  metaAliasCell =
+    n: lastMeta:
+    denTest (
+      { den, igloo, ... }:
+      {
+        imports = [
+          (set (chain n ++ [ "c" ]) {
+            name = "nm";
+            meta.tag = "a";
+            nixos = fnA;
+          })
+          (set (chain n ++ [ "c" ]) { meta = lastMeta; })
+          (
+            { den, ... }:
+            {
+              den.aspects.zz = lib.getAttrFromPath (chain n ++ [ "c" ]) den.aspects;
+            }
+          )
+        ];
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.igloo.nixos = fnB;
+        expr = check igloo;
+        expected = [ "FROM_B" ];
+      }
+    );
   nameResolveCells = lib.listToAttrs (
     lib.concatMap (
       n:
@@ -693,16 +768,11 @@ let
         (lib.nameValuePair "${d}-alias-name-force-last" (
           cell [ "nm" (lib.mkForce "frc") ] true (readsNameAs "frc")
         ))
-        (lib.nameValuePair "${d}-alias-name-equal-priority-conflict" (
-          cell [ (lib.mkDefault "a") (lib.mkDefault "b") ] true (
-            _: zz: {
-              expr = zz.name;
-              expectedError = {
-                type = "ThrownError";
-                msg = "conflicting definition values";
-              };
-            }
-          )
+        (lib.nameValuePair "${d}-alias-name-force-first" (
+          cell [ (lib.mkForce "frc") "nm" ] true (readsNameAs "frc")
+        ))
+        (lib.nameValuePair "${d}-alias-name-equal-priority-keeps-last" (
+          cell [ (lib.mkDefault "a") (lib.mkDefault "b") ] true (readsNameAs "b")
         ))
         (lib.nameValuePair "${d}-alias-name-sentinel-last" (cell [ "nm" "<anon>" ] true (readsNameAs "c")))
         (lib.nameValuePair "${d}-alias-name-throws-not-included" (
@@ -717,18 +787,21 @@ let
         (lib.nameValuePair "${d}-alias-of-alias-two-file-name" (chainAliasCell n true))
         (lib.nameValuePair "${d}-alias-of-alias-two-file-name-not-included" (chainAliasCell n false))
         (lib.nameValuePair "${d}-name-default-first-no-alias" (
-          denTest (
-            { den, ... }:
-            {
-              imports = [
-                (set (chain n ++ [ "c" ]) { name = lib.mkDefault "dflt"; })
-                (set (chain n ++ [ "c" ]) { name = "nm"; })
-              ];
-              expr = (lib.getAttrFromPath (chain n ++ [ "c" ]) den.aspects).name;
-              expected = "nm";
-            }
-          )
+          navCell n "name" [ (lib.mkDefault "dflt") "nm" ] "nm"
         ))
+        (lib.nameValuePair "${d}-name-equal-priority-keeps-last-no-alias" (
+          navCell n "name" [ "n1" "n2" ] "n2"
+        ))
+        (lib.nameValuePair "${d}-description-default-first-no-alias" (
+          navCell n "description" [ (lib.mkDefault "dflt") "d" ] "d"
+        ))
+        (lib.nameValuePair "${d}-policy-enforcement-default-last-no-alias" (
+          navCell n "policyEnforcement" [ "strict" (lib.mkDefault "lenient") ] "strict"
+        ))
+        # A `meta` whose last definition is not an attrset, on an alias no host includes: shaping never reads the class registry, so collecting it does not recurse.
+        (lib.nameValuePair "${d}-meta-scalar-alias-not-included" (metaAliasCell n "s"))
+        (lib.nameValuePair "${d}-meta-null-alias-not-included" (metaAliasCell n null))
+        (lib.nameValuePair "${d}-class-named-after-nested-name" (classNamedCell n))
       ]
     ) depths
     ++
@@ -791,6 +864,7 @@ let
           (lib.nameValuePair "${d}-class-content-list-then-scalar" (
             classScalarCell n [ "a.example" ] "b.example" "b.example"
           ))
+          (lib.nameValuePair "${d}-class-content-description-priority" (classDescriptionCell n))
           (lib.nameValuePair "${d}-class-content-scalar-then-list" (
             classScalarCell n "a.example" [ "b.example" ] [ "b.example" ]
           ))
@@ -817,6 +891,33 @@ in
     // batteryCells
     // {
       test-depth3-aspect-value = aspectValueCell 3;
+
+      # Control: a root aspect's name is a declared option, so priorities resolve and different values conflict.
+      test-root-name-default-first = denTest (
+        { den, ... }:
+        {
+          imports = [
+            { den.aspects.rc.name = lib.mkDefault "dflt"; }
+            { den.aspects.rc.name = "nm"; }
+          ];
+          expr = den.aspects.rc.name;
+          expected = "nm";
+        }
+      );
+      test-root-name-conflict = denTest (
+        { den, ... }:
+        {
+          imports = [
+            { den.aspects.rc.name = "n1"; }
+            { den.aspects.rc.name = "n2"; }
+          ];
+          expr = den.aspects.rc.name;
+          expectedError = {
+            type = "ThrownError";
+            msg = "conflicting definition values";
+          };
+        }
+      );
 
       # Control: depth 1, function + function.
       test-depth1-fn-fn = denTest (
