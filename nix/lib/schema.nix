@@ -104,6 +104,8 @@ base
           + den.lib.schema.mkInstanceType { … } den.schema.${a.kind or "<kind>"}
       '' (opts: mkInstanceTypeFor opts a);
   mkSchemaOption = withLib base.mkSchemaOption;
+  # gen-algebra's term algebra and the mint it takes, for `den.lib.cond`.
+  __gen = { inherit (roster) algebra identity; };
   mkInstanceRegistry =
     opts: kindValue: withLib base.mkInstanceRegistry (withResolved opts kindValue) kindValue;
 
