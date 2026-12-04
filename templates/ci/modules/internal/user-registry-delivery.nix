@@ -58,6 +58,20 @@ let
     ];
   };
   tuxOf = den: den.hosts.x86_64-linux.igloo.users.tux;
+  rec3 = den: {
+    inherit ((tuxOf den)) shell userName groups;
+  };
+  # A registry entry with one field a host may override, beside fields it doesn't touch.
+  regWith = shell: {
+    inherit shell;
+    userName = "tux-reg";
+    groups = [ "wheel" ];
+  };
+  # Refusals assert the conflict class, not one fold's wording.
+  refuses = {
+    type = "ThrownError";
+    msg = "conflicting definition";
+  };
 in
 {
   flake.tests.user-registry-delivery = {
@@ -470,6 +484,358 @@ in
           registered = [
             "amy"
             "tux"
+          ];
+        };
+      }
+    );
+
+    # Overriding a registry field: the registry writes `mkDefault`, the host a plain
+    # value. Native priority decides; den adds no tie-break.
+
+    # The host's plain value wins; the registry's other fields stay (no whole-record demotion).
+    test-registry-default-host-plain-wins = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = regWith (lib.mkDefault "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        expr = rec3 den;
+        expected = {
+          shell = "bash";
+          userName = "tux-reg";
+          groups = [
+            "base"
+            "wheel"
+          ];
+        };
+      }
+    );
+    test-registry-default-host-silent = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = regWith (lib.mkDefault "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        expr = rec3 den;
+        expected = {
+          shell = "zsh";
+          userName = "tux-reg";
+          groups = [
+            "base"
+            "wheel"
+          ];
+        };
+      }
+    );
+    # Plain on both sides, disagreeing: refused, never a silent pick.
+    test-plain-both-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = regWith "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        expr = (tuxOf den).shell;
+        expectedError = refuses;
+      }
+    );
+    # The refusal is the field's: a sibling field of the same user still reads.
+    test-plain-both-sibling-reads = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = regWith "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        expr = (tuxOf den).groups;
+        expected = [
+          "base"
+          "wheel"
+        ];
+      }
+    );
+    test-default-both-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = regWith (lib.mkDefault "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux.shell = lib.mkDefault "bash";
+        expr = (tuxOf den).shell;
+        expectedError = refuses;
+      }
+    );
+    # `mkForce` on the registry pins the value against a host's plain one.
+    test-registry-force-beats-host-plain = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = regWith (lib.mkForce "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        expr = rec3 den;
+        expected = {
+          shell = "zsh";
+          userName = "tux-reg";
+          groups = [
+            "base"
+            "wheel"
+          ];
+        };
+      }
+    );
+    # Priorities compare by number: the lower wins, whichever side states it.
+    test-host-force-beats-registry-override-75 = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.shell = lib.mkOverride 75 "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux.shell = lib.mkForce "bash";
+        expr = (tuxOf den).shell;
+        expected = "bash";
+      }
+    );
+    test-registry-override-200-beats-host-900 = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.shell = lib.mkOverride 200 "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux.shell = lib.mkOverride 900 "bash";
+        expr = (tuxOf den).shell;
+        expected = "zsh";
+      }
+    );
+    # Same origin, same priority, disagreeing: refused as between any two definitions.
+    test-same-origin-registry-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [
+          groupsOpt
+          { den.users.tux.shell = "zsh"; }
+        ];
+        den.users.tux.shell = "fish";
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        expr = (tuxOf den).shell;
+        expectedError = refuses;
+      }
+    );
+    test-same-origin-host-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [
+          groupsOpt
+          { den.hosts.x86_64-linux.igloo.users.tux.shell = "zsh"; }
+        ];
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "fish";
+        expr = (tuxOf den).shell;
+        expectedError = refuses;
+      }
+    );
+    # A function-valued host entry is an ordinary definition too.
+    test-function-host-entry-plain-wins = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.shell = lib.mkDefault "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux = _: { shell = "bash"; };
+        expr = (tuxOf den).shell;
+        expected = "bash";
+      }
+    );
+    test-function-host-entry-plain-both-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.shell = "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux = _: { shell = "bash"; };
+        expr = (tuxOf den).shell;
+        expectedError = refuses;
+      }
+    );
+    # A host's value stays on that host.
+    test-no-write-back-between-hosts = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.shell = lib.mkDefault "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        den.hosts.x86_64-linux.iceberg.users.tux = { };
+        expr = {
+          igloo = (tuxOf den).shell;
+          iceberg = den.hosts.x86_64-linux.iceberg.users.tux.shell;
+        };
+        expected = {
+          igloo = "bash";
+          iceberg = "zsh";
+        };
+      }
+    );
+
+    # An undeclared (freeform) field follows the same rules.
+    test-freeform-registry-default-host-plain-wins = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = {
+          editor = lib.mkDefault "vim";
+          groups = [ "wheel" ];
+        };
+        den.hosts.x86_64-linux.igloo.users.tux.editor = "nano";
+        expr = {
+          inherit ((tuxOf den)) editor groups;
+        };
+        expected = {
+          editor = "nano";
+          groups = [
+            "base"
+            "wheel"
+          ];
+        };
+      }
+    );
+    test-freeform-plain-both-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.editor = "vim";
+        den.hosts.x86_64-linux.igloo.users.tux.editor = "nano";
+        expr = (tuxOf den).editor;
+        expectedError = refuses;
+      }
+    );
+    test-freeform-registry-force-beats-host-plain = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.editor = lib.mkForce "vim";
+        den.hosts.x86_64-linux.igloo.users.tux.editor = "nano";
+        expr = (tuxOf den).editor;
+        expected = "vim";
+      }
+    );
+
+    # The same through a host schema that re-declares `users` with a stock submodule.
+    test-joined-registry-default-host-plain-wins = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.schema.host.imports = [ joinedDecl ];
+        den.users.tux = regWith (lib.mkDefault "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        expr = rec3 den;
+        expected = {
+          shell = "bash";
+          userName = "tux-reg";
+          groups = [
+            "base"
+            "joined"
+            "wheel"
+          ];
+        };
+      }
+    );
+    test-joined-plain-both-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.schema.host.imports = [ joinedDecl ];
+        den.users.tux = regWith "zsh";
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        expr = (tuxOf den).shell;
+        expectedError = refuses;
+      }
+    );
+    test-joined-registry-force-beats-host-plain = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.schema.host.imports = [ joinedDecl ];
+        den.users.tux = regWith (lib.mkForce "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux.shell = "bash";
+        expr = rec3 den;
+        expected = {
+          shell = "zsh";
+          userName = "tux-reg";
+          groups = [
+            "base"
+            "joined"
+            "wheel"
+          ];
+        };
+      }
+    );
+    test-joined-freeform-registry-default-host-plain-wins = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.schema.host.imports = [ joinedDecl ];
+        den.users.tux = {
+          editor = lib.mkDefault "vim";
+          groups = [ "wheel" ];
+        };
+        den.hosts.x86_64-linux.igloo.users.tux.editor = "nano";
+        expr = {
+          inherit ((tuxOf den)) editor groups;
+        };
+        expected = {
+          editor = "nano";
+          groups = [
+            "base"
+            "joined"
+            "wheel"
+          ];
+        };
+      }
+    );
+    test-joined-freeform-plain-both-refuses = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.schema.host.imports = [ joinedDecl ];
+        den.users.tux.editor = "vim";
+        den.hosts.x86_64-linux.igloo.users.tux.editor = "nano";
+        expr = (tuxOf den).editor;
+        expectedError = refuses;
+      }
+    );
+
+    # Lists still join beside an overridden scalar.
+    test-list-join-beside-registry-default = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux = regWith (lib.mkDefault "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux = {
+          shell = "bash";
+          groups = [ "video" ];
+        };
+        expr = rec3 den;
+        expected = {
+          shell = "bash";
+          userName = "tux-reg";
+          groups = [
+            "base"
+            "video"
+            "wheel"
+          ];
+        };
+      }
+    );
+    test-joined-list-join-beside-registry-default = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.schema.host.imports = [ joinedDecl ];
+        den.users.tux = regWith (lib.mkDefault "zsh");
+        den.hosts.x86_64-linux.igloo.users.tux = {
+          shell = "bash";
+          groups = [ "video" ];
+        };
+        expr = rec3 den;
+        expected = {
+          shell = "bash";
+          userName = "tux-reg";
+          groups = [
+            "base"
+            "joined"
+            "video"
+            "wheel"
           ];
         };
       }

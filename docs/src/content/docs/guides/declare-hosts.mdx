@@ -75,6 +75,30 @@ Each user has:
 | `*` | from `den.schema.user` | Any option defined by base module |
 | `*` |  | Any other free-form attribute |
 
+### Shared users: `den.users` (provisional)
+
+`den.users.<name>` declares a user once for every host that lists it. A host still lists the user under its own `users`; the registry's definitions then reach that host's `users.<name>` as ordinary definitions beside the host's, and Nix's own priorities decide between them.
+
+Write `lib.mkDefault` in the registry on any field a host may override, and plain values on the host:
+
+```nix
+den.users.tux = {
+  shell = lib.mkDefault "zsh";
+  editor = lib.mkDefault "vim";
+  groups = [ "wheel" ];
+};
+den.hosts.x86_64-linux.igloo.users.tux = { shell = "fish"; editor = "nano"; };  # fish, nano
+den.hosts.x86_64-linux.iceberg.users.tux = { };                                 # zsh, vim
+```
+
+- **A host's plain value wins over a registry `mkDefault`.** The registry's other fields (`groups` above) still apply on that host.
+- **Plain values on both sides that disagree are an error** (a "conflicting definition" error), not a silent pick. Fix it by writing `lib.mkDefault` on the registry side, once for every host, or `lib.mkForce` on the one host.
+- **`lib.mkForce` in the registry pins a value**: a host's plain value no longer overrides it.
+- Two definitions from the same side at the same priority that disagree are an error, as anywhere else.
+- Lists such as `groups` join the registry's and the host's values, as any two list definitions do.
+
+The same holds for declared fields, undeclared (free-form) fields, and a host schema that redeclares `users` with its own submodule type.
+
 ## Standalone Homes
 
 For systems without root access or for home-manager-only setups:
