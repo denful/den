@@ -67,8 +67,8 @@ at a specific scope level and resolving child entities:
 | `to-fleet` | flake | fleet | `resolve.to "fleet"` — creates a single fleet entity |
 | `fleet-to-envs` | fleet | environments | `resolve.to "environment"` — one per `fleet.environments` entry |
 | `env-to-hosts` | environment | hosts | `resolve.to "host"` — filters `den.hosts` by matching `host.environment` |
-| `env-users` | host | users | `resolve.to "user"` — filters `den.users.registry` by environment group grant |
-| `host-users` | host | users | `resolve.to "user"` — filters `den.users.registry` by host-specific group grant |
+| `env-users` | host | users | `resolve.to "user"` — filters `fleet.users` by environment group grant |
+| `host-users` | host | users | `resolve.to "user"` — filters `fleet.users` by host-specific group grant |
 
 Each `resolve.to` call creates a named child scope. The entity's context
 bindings (`host`, `user`, `environment`, etc.) are available to all aspects
@@ -92,10 +92,10 @@ disables two of them to take full control of the scope tree:
 
 ## User Registry and Group-Based Access
 
-Users are defined once in `den.users.registry` with identity metadata:
+Users are defined once in `fleet.users` with identity metadata:
 
 ```nix
-den.users.registry = {
+fleet.users = {
   alice = {
     email = "alice@example.com";
     groups = [ "admin" ];
@@ -254,7 +254,7 @@ angles.
 | **Aspect** | A reusable unit of configuration. Aspects emit class modules (NixOS, Home Manager) and quirk data. |
 | **Pipe / Quirk** | A data channel between sibling scopes. One aspect emits a quirk, siblings collect it via `pipe.collect`. |
 | **Entity** | A named scope with identity: fleet, environment, host, or user. Created by `resolve.to`. |
-| **Registry** | A typed attrset of entity definitions. `fleet.environments` and `den.users.registry` are registries. |
+| **Registry** | A typed attrset of entity definitions. `fleet.environments` and `fleet.users` are registries. |
 | **Battery** | A reusable include that generates per-entity aspect identities (e.g., `define-user`, `ssh-keys`). |
 
 ## Scope Topology

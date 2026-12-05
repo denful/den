@@ -73,8 +73,8 @@ let
   } den.schema.user;
 in
 {
-  # Registry: standalone, not under fleet.
-  options.den.users.registry = lib.mkOption {
+  # Registry: under fleet, beside fleet.environments.
+  options.fleet.users = lib.mkOption {
     type = lib.types.attrsOf registryUserType;
     default = { };
     description = "External user registry with extended schema";
@@ -102,7 +102,7 @@ in
     den.schema.user.imports = [ extendUserSchema ];
 
     # Demo users.
-    den.users.registry = {
+    fleet.users = {
       alice = {
         email = "alice@example.com";
         groups = [ "admin" ];
@@ -115,8 +115,8 @@ in
       };
     };
 
-    # Expose registry as flake output for nix eval.
-    flake.den.users = config.den.users;
+    # Expose registry as flake output for nix eval, at its pre-rename path.
+    flake.den.users.registry = config.fleet.users;
 
     # Access mappings.
     fleet.user-access = {
