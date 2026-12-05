@@ -58,7 +58,7 @@ let
   };
 in
 {
-  flake.tests.internal.provide-dedup-index = {
+  flake.tests.provide-dedup-index = {
     test-firing-kept-in-order = cell (firing { }) [
       "a"
       "b"
