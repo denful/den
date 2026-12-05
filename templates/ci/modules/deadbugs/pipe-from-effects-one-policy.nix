@@ -1,0 +1,332 @@
+# A pipe effect is one occurrence in one policy firing's output. Two
+# `pipe.from` effects on one pipe from one firing are two effects, and each
+# must deliver. A policy firing at one scope under two entity kinds (here
+# `user` and `sp-kind`, resolved at the user's own scope) is two firings, and
+# each keeps its output, even where the outputs overlap.
+{ denTest, lib, ... }:
+let
+  inherit (lib) sort lessThan;
+
+  # tux holds items a and b; the host renders what reaches its `sp-items`.
+  base =
+    { den, ... }:
+    {
+      den.hosts.x86_64-linux.igloo.users.tux = { };
+      den.hosts.x86_64-linux.igloo.users.pingu = { };
+      den.quirks.sp-items.description = "items";
+      den.aspects.tux.sp-items = [
+        { n = "a"; }
+        { n = "b"; }
+      ];
+      den.aspects.igloo.nixos =
+        { sp-items, ... }:
+        {
+          boot.kernelParams = map (i: "sp-pipe-${i.n}") sp-items;
+        };
+    };
+
+  # `expected` lists the items that reach igloo, in sorted order.
+  cell =
+    expected: mod:
+    denTest (
+      { den, igloo, ... }@args:
+      {
+        imports = [
+          (base args)
+          (mod args)
+        ];
+        expr = sort lessThan (builtins.filter (lib.hasPrefix "sp-") igloo.boot.kernelParams);
+        expected = map (n: "sp-pipe-${n}") expected;
+      }
+    );
+
+  kindOf = ctx: ctx.__entityKind or null;
+
+  # One routed effect per item: the filter keeps only item `n`.
+  only =
+    den: route: n:
+    den.lib.policy.pipe.from "sp-items" [
+      (den.lib.policy.pipe.filter (i: i.n == n))
+      route
+    ];
+  expose = den: den.lib.policy.pipe.expose;
+  toHosts = den: den.lib.policy.pipe.broadcast ({ host, ... }: true);
+
+  # Resolve every user again as a second entity kind at the user's own scope,
+  # so a `{ host, user }` policy fires there under both `user` and `sp-kind`.
+  secondKind =
+    { den, ... }:
+    {
+      den.policies.sp-second-kind =
+        { host, ... }:
+        map (user: den.lib.policy.resolve.to "sp-kind" { inherit user; }) (builtins.attrValues host.users);
+      den.schema.sp-kind.includes = [ ];
+      den.schema.host.includes = [ den.policies.sp-second-kind ];
+    };
+in
+{
+  flake.tests.deadbugs.pipe-from-effects-one-policy = {
+
+    # One firing, two effects.
+    test-two-exposes-one-policy = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.policies.sp-exp =
+          { host, user, ... }:
+          [
+            (only den (expose den) "a")
+            (only den (expose den) "b")
+          ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    test-two-exposes-two-policies = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.policies.sp-exp-a = { host, user, ... }: [ (only den (expose den) "a") ];
+        den.policies.sp-exp-b = { host, user, ... }: [ (only den (expose den) "b") ];
+        den.default.includes = [
+          den.policies.sp-exp-a
+          den.policies.sp-exp-b
+        ];
+      }
+    );
+
+    test-two-broadcasts-one-policy = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.policies.sp-bc =
+          { host, user, ... }:
+          [
+            (only den (toHosts den) "a")
+            (only den (toHosts den) "b")
+          ];
+        den.default.includes = [ den.policies.sp-bc ];
+      }
+    );
+
+    test-two-broadcasts-two-policies = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.policies.sp-bc-a = { host, user, ... }: [ (only den (toHosts den) "a") ];
+        den.policies.sp-bc-b = { host, user, ... }: [ (only den (toHosts den) "b") ];
+        den.default.includes = [
+          den.policies.sp-bc-a
+          den.policies.sp-bc-b
+        ];
+      }
+    );
+
+    # A policy with no declared arguments (#694 O1's shape).
+    test-ctx-policy-two-exposes = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.policies.sp-exp =
+          ctx:
+          lib.optionals (ctx ? user) [
+            (only den (expose den) "a")
+            (only den (expose den) "b")
+          ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    # A `{ host }` policy reading `ctx.user` (#694's instance shape) fires at
+    # each user's scope, and each firing keeps its own output.
+    test-host-policy-reads-ctx-user = cell [ "a" "b" "c" ] (
+      { den, ... }:
+      {
+        den.aspects.pingu.sp-items = [ { n = "c"; } ];
+        den.policies.sp-exp =
+          { host, ... }@ctx:
+          lib.optionals (ctx ? user) (
+            map (only den (expose den)) (
+              if ctx.user.name == "tux" then
+                [
+                  "a"
+                  "b"
+                ]
+              else
+                [ "c" ]
+            )
+          );
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    # Host control: a host-scope policy broadcasts two effects from iceberg.
+    test-host-policy-two-broadcasts = cell [ "x" "y" ] (
+      { den, ... }:
+      {
+        den.hosts.x86_64-linux.iceberg = { };
+        den.aspects.iceberg.sp-items = [
+          { n = "x"; }
+          { n = "y"; }
+        ];
+        den.policies.sp-bc =
+          { host, ... }:
+          [
+            (only den (toHosts den) "x")
+            (only den (toHosts den) "y")
+          ];
+        den.schema.host.includes = [ den.policies.sp-bc ];
+      }
+    );
+
+    # Effects that dispatch rewrites (placeAt) or withholds (admits) beside the
+    # pipe effects do not change which pipe effects deliver.
+    test-placed-include-beside-pipes = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.policies.sp-exp =
+          { host, user, ... }:
+          [
+            (den.lib.policy.include.at host { nixos.environment.etc.sp-placed.text = "x"; })
+            (only den (expose den) "a")
+            (only den (expose den) "b")
+          ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    test-withheld-provide-beside-pipes = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.aspects.igloo.admits.deny = [ den.policies.sp-exp ];
+        den.policies.sp-exp =
+          { host, user, ... }:
+          [
+            (den.lib.policy.provide {
+              class = "nixos";
+              module.boot.kernelParams = [ "sp-provided" ];
+              receiver = host;
+            })
+            (only den (expose den) "a")
+            (only den (expose den) "b")
+          ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    # Control: without the deny the provide lands.
+    test-admitted-provide-lands = denTest (
+      { den, igloo, ... }@args:
+      {
+        imports = [ (base args) ];
+        den.policies.sp-exp =
+          { host, user, ... }:
+          [
+            (den.lib.policy.provide {
+              class = "nixos";
+              module.boot.kernelParams = [ "sp-provided" ];
+              receiver = host;
+            })
+          ];
+        den.default.includes = [ den.policies.sp-exp ];
+        expr = builtins.elem "sp-provided" igloo.boot.kernelParams;
+        expected = true;
+      }
+    );
+
+    # Two firings at one scope (`user`, then `sp-kind`), same output: each
+    # firing delivers.
+    test-expose-policy-reached-twice = cell [ "a" "a" "b" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.sp-exp =
+          { host, user, ... }: [ (den.lib.policy.pipe.from "sp-items" [ (expose den) ]) ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    test-two-exposes-policy-reached-twice = cell [ "a" "a" "b" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.sp-exp =
+          { host, user, ... }:
+          [
+            (only den (expose den) "a")
+            (only den (expose den) "b")
+          ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    test-broadcast-policy-reached-twice = cell [ "a" "a" "b" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.sp-bc =
+          { host, user, ... }: [ (den.lib.policy.pipe.from "sp-items" [ (toHosts den) ]) ];
+        den.default.includes = [ den.policies.sp-bc ];
+      }
+    );
+
+    # Two firings whose outputs differ: an effect only the `sp-kind` firing
+    # returns, placed first, shifts the indices of the shared one.
+    test-kind-prefix = cell [ "a" "b" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.sp-exp =
+          { host, user, ... }@ctx:
+          lib.optional (kindOf ctx == "sp-kind") (only den (expose den) "a")
+          ++ [ (only den (expose den) "b") ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    test-kind-prefix-broadcast = cell [ "a" "b" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.sp-bc =
+          { host, user, ... }@ctx:
+          lib.optional (kindOf ctx == "sp-kind") (only den (toHosts den) "a")
+          ++ [ (only den (toHosts den) "b") ];
+        den.default.includes = [ den.policies.sp-bc ];
+      }
+    );
+
+    test-kind-other-pipe-prefix = cell [ "a" "a" "b" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.quirks.sp-other.description = "other";
+        den.policies.sp-exp =
+          { host, user, ... }@ctx:
+          lib.optional (kindOf ctx == "sp-kind") (den.lib.policy.pipe.from "sp-other" [ (expose den) ])
+          ++ [
+            (only den (expose den) "a")
+            (only den (expose den) "b")
+          ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    # The same index holds a different effect in each firing.
+    test-kind-alias = cell [ "a" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.sp-exp =
+          { host, user, ... }@ctx: [ (only den (expose den) (if kindOf ctx == "sp-kind" then "a" else "b")) ];
+        den.default.includes = [ den.policies.sp-exp ];
+      }
+    );
+
+    test-kind-alias-broadcast = cell [ "a" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.sp-bc =
+          { host, user, ... }@ctx:
+          [ (only den (toHosts den) (if kindOf ctx == "sp-kind" then "a" else "b")) ];
+        den.default.includes = [ den.policies.sp-bc ];
+      }
+    );
+  };
+}

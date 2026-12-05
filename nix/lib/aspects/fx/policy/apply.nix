@@ -84,7 +84,13 @@ let
 
   # Emit pipe effects via register-pipe-effect handler.
   policyEmitPipeEffects = sendEach "register-pipe-effect" (
-    e: e.value // { __pipePolicyName = e.__pipePolicyName or null; }
+    e:
+    e.value
+    // {
+      __pipePolicyName = e.__pipePolicyName or null;
+      __pipeFiring = e.__pipeFiring or null;
+      __pipeIndex = e.__pipeIndex or null;
+    }
   );
 
   # Emit spawn-home effects via register-spawn handler.
