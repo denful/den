@@ -15,15 +15,11 @@ let
     tux = { };
     pingu = { };
   };
-  policy = name: fn: {
-    __isPolicy = true;
-    inherit name fn;
-  };
   # `tags` are the includes in the order the policy returns them; `perUser`
   # suffixes each with the firing's user.
   userPolicy =
     den: tags: perUser:
-    policy "pippol" (
+    den.lib.policy.mkPolicy "pippol" (
       { host, user, ... }:
       map (t: den.lib.policy.include (kp (if perUser then "${t}-${user.name}" else t))) tags
     );
@@ -70,7 +66,7 @@ let
   ];
 in
 {
-  flake.tests.deadbugs.policy-include-pair-below-registrant = {
+  flake.tests.policy-include-pair-below-registrant = {
 
     # One firing per user, each delivering both includes once.
     test-anon-pair = cell {
@@ -150,7 +146,7 @@ in
     test-named-pair = cell {
       pol =
         den:
-        policy "pipnamed" (
+        den.lib.policy.mkPolicy "pipnamed" (
           { host, user, ... }:
           [
             (den.lib.policy.include den.aspects.pipN1)
@@ -168,7 +164,7 @@ in
     test-host-pair = cell {
       pol =
         den:
-        policy "piphost" (
+        den.lib.policy.mkPolicy "piphost" (
           { host, ... }:
           [
             (den.lib.policy.include (kp "a"))
