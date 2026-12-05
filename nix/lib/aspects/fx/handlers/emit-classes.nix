@@ -144,6 +144,7 @@ let
       contentTail ? null,
       nodeKey ? null,
       nodePath ? null,
+      slotted ? false,
     }:
     fx.send "emit-class" (
       {
@@ -164,7 +165,7 @@ let
       // lib.optionalAttrs (contentNode != null) { inherit contentNode contentTail; }
       # Which node emitted this, read only to settle carried content's keys.
       // {
-        inherit nodeKey nodePath;
+        inherit nodeKey nodePath slotted;
       }
     );
 
@@ -225,6 +226,34 @@ let
       # Definitions are grouped by the position they were first merged at, as
       # the node at that position groups them, whichever container wrote them.
       groupOf = cv: { origin = originOf cv; };
+      # Each definition's slots among the modules the node emits without carried
+      # content when it emits one per definition: its index in the definition
+      # list, empty definitions dropped and list definitions spread, as there.
+      slotted =
+        (lib.foldl'
+          (
+            acc: cv:
+            let
+              v = cv.value;
+              n =
+                if builtins.isList v then
+                  builtins.length v
+                else if builtins.isAttrs v && v == { } then
+                  0
+                else
+                  1;
+            in
+            {
+              at = acc.at + n;
+              cvs = acc.cvs ++ [ (cv // { __slots = lib.genList (i: acc.at + i) n; }) ];
+            }
+          )
+          {
+            at = 0;
+            cvs = [ ];
+          }
+          cvs
+        ).cvs;
       # One definition reached twice through the same alias is one definition.
       defOf = cv: {
         origin = originOf cv;
@@ -247,7 +276,7 @@ let
             seen = [ ];
             cvs = [ ];
           }
-          cvs;
+          slotted;
       base = identity.baseKey aspect;
       native = [
         {
@@ -308,6 +337,7 @@ let
           # was not or another node emits under the same key (wrap-classes.nix).
           contentNode = if origin == own || qualifier != "" then null else lib.init origin;
           contentClass = lib.last origin;
+          slots = lib.concatMap (cv: cv.__slots) ofOrigin;
         }
       ) (lib.unique (map groupOf distinct.cvs));
 
@@ -344,7 +374,20 @@ let
       # only for the same definition, so the node's own modules take the index
       # (or none) their origin would give them, and carried modules take
       # positions after those: an index the node's own content never uses.
-      groups = map (g: g // { modules = modulesOf g.value; }) (originGroups aspect nodeIdentity k);
+      # Where the node emits one module per definition, its own definitions do
+      # too, each in the slot it has there, so a split adds no key and moves
+      # none.
+      groups = map (
+        g:
+        g
+        // {
+          modules =
+            if g.contentBase == null && g ? slots && perDefinition then
+              (if builtins.isList g.value then g.value else splitListDefs (unwrapContentValuesAll g.value))
+            else
+              modulesOf g.value;
+        }
+      ) (originGroups aspect nodeIdentity k);
       ordinal = j: n: if n > 1 then "[${toString j}]" else "";
       # Whether the node, without carried content, emits one module per
       # definition (`N[i]` for every i) or one module (`N`): the node's own
@@ -387,11 +430,12 @@ let
                   position =
                     if g.contentBase != null then
                       null
-                    else if n == 1 && perDefinition then
-                      "[0]"
+                    else if g ? slots && perDefinition then
+                      "[${toString (builtins.elemAt g.slots j)}]"
                     else
                       ordinal j n;
                   carriedIndex = acc.carried + j;
+                  slotted = g.contentBase == null && g ? slots && perDefinition;
                   inherit (g) contentBase contentNode;
                   contentOrdinal = ordinal j n;
                   inherit (g) contentClass;
@@ -411,6 +455,7 @@ let
           module,
           position,
           carriedIndex,
+          slotted,
           contentBase,
           contentNode,
           contentOrdinal,
@@ -445,6 +490,7 @@ let
               inherit contentNode;
               contentTail = place ctxDep "" contentOrdinal + suffix;
               nodeKey = base;
+              inherit slotted;
               nodePath = aspect.__aspectChain or (identity.ownChain aspect ++ [ (aspect.name or "<anon>") ]);
               inherit contentClass;
               inherit

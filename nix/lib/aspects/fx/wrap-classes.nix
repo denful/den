@@ -135,6 +135,15 @@ let
     in
     {
       keysByPath = group (e: positionKey e.nodePath) (e: e.nodeKey);
+      # Nodes that carried content and emit one module per definition: their
+      # own modules sit in the slots they have among all their definitions,
+      # which a carried copy of them cannot know.
+      slotted = builtins.listToAttrs (
+        map (e: {
+          name = positionKey e.nodePath;
+          value = true;
+        }) (builtins.filter (e: e.slotted or false) emitted)
+      );
       pathsByKey = group (e: e.nodeKey) (e: positionKey e.nodePath);
     };
 
@@ -150,7 +159,10 @@ let
       keys = if owners == null then [ ] else owners.keysByPath.${at} or [ ];
       key = builtins.head keys;
     in
-    if builtins.length keys == 1 && owners.pathsByKey.${key} == [ at ] then key else "<?>/" + at;
+    if builtins.length keys == 1 && owners.pathsByKey.${key} == [ at ] && !(owners.slotted ? ${at}) then
+      key
+    else
+      "<?>/" + at;
 
   # Apply location and key-based dedup wrapping to a module.
   wrapModule =

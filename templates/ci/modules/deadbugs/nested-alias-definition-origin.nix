@@ -274,6 +274,18 @@ let
       den.aspects.xx.yy.k = kp "extension";
       den.aspects.xx.yy."k[1]" = kp "authored";
     };
+  nativeSlot =
+    { den, ... }:
+    {
+      den.aspects.a1.c.k.nixos = uf "source";
+      den.aspects.xx.yy = lib.mkMerge [
+        den.aspects.a1.c
+        {
+          k.nixos.boot.kernelParams = [ "nac-extension" ];
+          "k[0]".nixos.boot.kernelParams = [ "nac-authored" ];
+        }
+      ];
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -1733,7 +1745,10 @@ in
           "z1"
         ]);
     # Every module key in a mixed fixture: shared only by one definition
-    # reached through several positions.
+    # reached through several positions. xx.yy.k emits one module per
+    # definition, in the slots its definitions have among all of them, which
+    # zz.ww.k's copies of e1 and e2 cannot know: those apply twice, as on
+    # main, under keys of their own.
     test-module-keys-distinct = denTest (
       {
         den,
@@ -1784,6 +1799,8 @@ in
             ]
             ++ perUser [
               "e1"
+              "e1"
+              "e2"
               "e2"
             ]
           );
@@ -1792,11 +1809,6 @@ in
             "nixos@a1/c/k" = 3;
             # bar's own os, and carried into f1.f2's nixos
             "os@bar" = 2;
-            # xx.yy.k's own, and carried by zz.ww.k
-            "nixos@xx/yy/k[0]/{user=pingu}" = 2;
-            "nixos@xx/yy/k[0]/{user=tux}" = 2;
-            "nixos@xx/yy/k[1]/{user=pingu}" = 2;
-            "nixos@xx/yy/k[1]/{user=tux}" = 2;
           };
         };
       }
@@ -2376,6 +2388,33 @@ in
           "nac-authored"
           "nac-extension"
           "nac-source"
+        ];
+    # The node's own module keeps the slot it has without carried content,
+    # here `[1]` after the carried per-user module: an authored sibling `k[0]`
+    # does not take it.
+    test-native-slot-alias-first =
+      sortedCell [ nativeSlot ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.xx.yy."k[0]"
+        ])
+        [
+          "nac-authored"
+          "nac-extension"
+          "nac-source-pingu"
+          "nac-source-tux"
+        ];
+    test-native-slot-authored-first =
+      sortedCell [ nativeSlot ]
+        (den: [
+          den.aspects.xx.yy."k[0]"
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-authored"
+          "nac-extension"
+          "nac-source-pingu"
+          "nac-source-tux"
         ];
     # A node whose modules are all carried still lands as itself.
     test-late-hasaspect-all-carried =
