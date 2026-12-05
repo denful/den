@@ -23,7 +23,7 @@ let
   # strict/freeform, _module.args.<kind>, and schema-owned id_hash (identity).
   schemaLib = den.lib.schema;
   inherit (import ./host.nix top) userType;
-  inherit (import ./user.nix { inherit lib den; }) registryFile;
+  inherit (import ./user.nix { inherit lib den; }) registryFile stripHosts;
 
   innerType = lib.types.attrsOf homeSystemType;
 
@@ -118,7 +118,7 @@ let
                       file = registryFile;
                       # mkOptionDefault: present with no registry entry, yet never outranks a whole-entry mkDefault.
                       value.${userName} = lib.mkMerge (
-                        [ (lib.mkOptionDefault { }) ] ++ den.__userRegistry.defs.${userName} or [ ]
+                        [ (lib.mkOptionDefault { }) ] ++ map stripHosts (den.__userRegistry.defs.${userName} or [ ])
                       );
                     }
                   ]
