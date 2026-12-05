@@ -91,6 +91,76 @@ let
         inherit expected;
       }
     );
+  srt = l: lib.sort (a: b: a < b) l;
+  # Every definition once, whatever order: sorted.
+  sortedCell =
+    mods: incl: expected:
+    denTest (
+      { den, igloo, ... }:
+      {
+        imports = [
+          {
+            den.hosts.x86_64-linux.igloo.users = {
+              tux = { };
+              pingu = { };
+            };
+          }
+        ]
+        ++ mods;
+        den.aspects.igloo.includes = incl den;
+        expr = srt (ours igloo);
+        inherit expected;
+      }
+    );
+  uf =
+    tag:
+    { user, ... }:
+    {
+      boot.kernelParams = [ "nac-${tag}-${user.name}" ];
+    };
+  hf =
+    tag:
+    { host, ... }:
+    {
+      boot.kernelParams = [ "nac-${tag}-${host.name}" ];
+    };
+  perUser =
+    tags:
+    srt (
+      lib.concatMap (t: [
+        "nac-${t}-pingu"
+        "nac-${t}-tux"
+      ]) tags
+    );
+  crossBar = {
+    den.aspects.bar.nixos.boot.kernelParams = [ "nac-bar-n" ];
+    den.aspects.bar.os.boot.kernelParams = [ "nac-bar-os" ];
+  };
+  crossFoo =
+    { den, ... }:
+    {
+      den.aspects.foo.nixos = den.aspects.bar.os;
+    };
+  crossNested =
+    { den, ... }:
+    {
+      den.aspects.f1.f2.nixos = den.aspects.bar.os;
+    };
+  # Every module key under these aspects in igloo's module graph, counted.
+  keyCounts =
+    config:
+    let
+      walk = n: [ n ] ++ lib.concatMap walk (n.imports or [ ]);
+    in
+    lib.pipe config.flake.nixosConfigurations.igloo.graph [
+      (lib.concatMap walk)
+      (map (n: n.key))
+      (builtins.filter (
+        k: builtins.match "[a-z]+@(a1|xx|zz|bar|f1)/?.*" k != null && !(lib.hasInfix ":anon-" k)
+      ))
+      (builtins.groupBy lib.id)
+      (builtins.mapAttrs (_: builtins.length))
+    ];
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -501,9 +571,9 @@ in
         ])
         kps
         [
+          "nac-k-extra"
           "nac-k"
           "nac-k-zz"
-          "nac-k-extra"
         ];
     test-sibling-aliases =
       cell
@@ -1141,6 +1211,473 @@ in
           "nac-k"
           "nac-p1"
         ];
+
+    # Two definitions share a module key only when they are one definition.
+    # A carried definition is keyed under the class key it was written at
+    # (a `nixos` key holding another aspect's `os` content is not that
+    # aspect's `nixos`), and the node's own definitions keep the indices
+    # their position gives them, so no carried module can take one.
+    test-cross-class-root-unchanged =
+      sortedCell [ crossBar crossFoo ]
+        (den: [
+          den.aspects.bar
+          den.aspects.foo
+        ])
+        [
+          "nac-bar-n"
+          "nac-bar-os"
+          "nac-bar-os"
+        ];
+    test-cross-class-root-foo-first-unchanged =
+      sortedCell [ crossBar crossFoo ]
+        (den: [
+          den.aspects.foo
+          den.aspects.bar
+        ])
+        [
+          "nac-bar-n"
+          "nac-bar-os"
+          "nac-bar-os"
+        ];
+    test-cross-class-nested =
+      sortedCell [ crossBar crossNested ]
+        (den: [
+          den.aspects.bar
+          den.aspects.f1.f2
+        ])
+        [
+          "nac-bar-n"
+          "nac-bar-os"
+        ];
+    test-cross-class-nested-alias-first =
+      sortedCell [ crossBar crossNested ]
+        (den: [
+          den.aspects.f1.f2
+          den.aspects.bar
+        ])
+        [
+          "nac-bar-n"
+          "nac-bar-os"
+        ];
+    test-cross-class-nested-only = sortedCell [ crossBar crossNested ] (den: [ den.aspects.f1.f2 ]) [
+      "nac-bar-os"
+    ];
+    test-cross-class-two-carriers =
+      sortedCell
+        [
+          crossBar
+          crossNested
+          (
+            { den, ... }:
+            {
+              den.aspects.g1.g2.nixos = den.aspects.bar.nixos;
+            }
+          )
+        ]
+        (den: [
+          den.aspects.f1.f2
+          den.aspects.g1.g2
+        ])
+        [
+          "nac-bar-n"
+          "nac-bar-os"
+        ];
+    test-cross-class-per-user-two-carriers =
+      sortedCell
+        [
+          { den.aspects.bar.os = uf "o1"; }
+          { den.aspects.bar.os = uf "o2"; }
+          { den.aspects.bar.nixos = uf "n1"; }
+          { den.aspects.bar.nixos = uf "n2"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.f1.f2.nixos = den.aspects.bar.os;
+            }
+          )
+          (
+            { den, ... }:
+            {
+              den.aspects.g1.g2.nixos = den.aspects.bar.nixos;
+            }
+          )
+        ]
+        (den: [
+          den.aspects.f1.f2
+          den.aspects.g1.g2
+        ])
+        (perUser [
+          "n1"
+          "n2"
+          "o1"
+          "o2"
+        ]);
+    test-own-defs-after-carried-alias-only =
+      sortedCell
+        [
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k.nixos = uf "e1"; }
+          { den.aspects.xx.yy.k.nixos = uf "e2"; }
+        ]
+        (den: [ den.aspects.xx.yy.k ])
+        (
+          srt (
+            [ "nac-k" ]
+            ++ perUser [
+              "e1"
+              "e2"
+            ]
+          )
+        );
+    test-own-defs-before-carried-alias-only =
+      sortedCell
+        [
+          base
+          { den.aspects.xx.yy.k.nixos = uf "e1"; }
+          { den.aspects.xx.yy.k.nixos = uf "e2"; }
+          nestedAlias
+        ]
+        (den: [ den.aspects.xx.yy.k ])
+        (
+          srt (
+            [ "nac-k" ]
+            ++ perUser [
+              "e1"
+              "e2"
+            ]
+          )
+        );
+    test-own-defs-after-carried-both =
+      sortedCell
+        [
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k.nixos = uf "e1"; }
+          { den.aspects.xx.yy.k.nixos = uf "e2"; }
+        ]
+        ab
+        (
+          srt (
+            [ "nac-k" ]
+            ++ perUser [
+              "e1"
+              "e2"
+            ]
+          )
+        );
+    test-own-defs-after-carried-both-ba =
+      sortedCell
+        [
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k.nixos = uf "e1"; }
+          { den.aspects.xx.yy.k.nixos = uf "e2"; }
+        ]
+        ba
+        (
+          srt (
+            [ "nac-k" ]
+            ++ perUser [
+              "e1"
+              "e2"
+            ]
+          )
+        );
+    test-own-host-defs-after-carried =
+      sortedCell
+        [
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k.nixos = hf "e1"; }
+          { den.aspects.xx.yy.k.nixos = hf "e2"; }
+        ]
+        (den: [ den.aspects.xx.yy.k ])
+        [
+          "nac-e1-igloo"
+          "nac-e2-igloo"
+          "nac-k"
+        ];
+    test-own-host-defs-before-carried =
+      sortedCell
+        [
+          base
+          { den.aspects.xx.yy.k.nixos = hf "e1"; }
+          { den.aspects.xx.yy.k.nixos = hf "e2"; }
+          nestedAlias
+        ]
+        (den: [ den.aspects.xx.yy.k ])
+        [
+          "nac-e1-igloo"
+          "nac-e2-igloo"
+          "nac-k"
+        ];
+    test-own-host-defs-after-carried-both =
+      sortedCell
+        [
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k.nixos = hf "e1"; }
+          { den.aspects.xx.yy.k.nixos = hf "e2"; }
+        ]
+        ab
+        [
+          "nac-e1-igloo"
+          "nac-e2-igloo"
+          "nac-k"
+        ];
+    test-own-plain-defs-after-carried =
+      sortedCell
+        [
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k = kp "e1"; }
+          { den.aspects.xx.yy.k = kp "e2"; }
+        ]
+        (den: [ den.aspects.xx.yy.k ])
+        [
+          "nac-e1"
+          "nac-e2"
+          "nac-k"
+        ];
+    test-provides-and-nested-through-root-alias =
+      sortedCell
+        [
+          {
+            den.aspects.a1.x = kp "nx";
+            den.aspects.a1.provides.y = kp "py";
+          }
+          (
+            { den, ... }:
+            {
+              den.aspects.zz.ww = den.aspects.a1;
+            }
+          )
+        ]
+        (den: [
+          den.aspects.zz.ww.x
+          den.aspects.zz.ww.provides.y
+          den.aspects.a1.x
+          den.aspects.a1.provides.y
+        ])
+        [
+          "nac-nx"
+          "nac-py"
+        ];
+    # Several carried groups and several own definitions on one node.
+    test-three-groups =
+      sortedCell
+        [
+          nestedAlias
+          { den.aspects.a1.c.k.nixos = uf "o1"; }
+          { den.aspects.a1.c.k.nixos = uf "o2"; }
+          { den.aspects.bar.os = uf "b1"; }
+          { den.aspects.bar.os = uf "b2"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.xx.yy.k.nixos = den.aspects.bar.os;
+            }
+          )
+          { den.aspects.xx.yy.k.nixos = uf "e1"; }
+          { den.aspects.xx.yy.k.nixos = uf "e2"; }
+        ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.k
+          den.aspects.bar
+        ])
+        (perUser [
+          "b1"
+          "b2"
+          "e1"
+          "e2"
+          "o1"
+          "o2"
+        ]);
+    test-chain-own-defs-each-level =
+      sortedCell
+        [
+          nestedAlias
+          { den.aspects.a1.c.k.nixos = uf "o1"; }
+          { den.aspects.a1.c.k.nixos = uf "o2"; }
+          { den.aspects.xx.yy.k.nixos = uf "e1"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.zz.ww = den.aspects.xx.yy;
+            }
+          )
+          { den.aspects.zz.ww.k.nixos = uf "z1"; }
+          { den.aspects.zz.ww.k.nixos = uf "z2"; }
+        ]
+        (den: [
+          den.aspects.zz.ww.k
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.k
+        ])
+        (perUser [
+          "e1"
+          "o1"
+          "o2"
+          "z1"
+          "z2"
+        ]);
+    # One definition carried twice into one node is one definition.
+    test-same-definition-carried-twice =
+      sortedCell
+        [
+          nestedAlias
+          { den.aspects.a1.c.k.nixos = uf "o1"; }
+          { den.aspects.a1.c.k.nixos = uf "o2"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.xx.yy.k = den.aspects.a1.c.k;
+            }
+          )
+        ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.k
+        ])
+        (perUser [
+          "o1"
+          "o2"
+        ]);
+    # A namespace aspect aliased onto the local path of the same name, beside
+    # local definitions and a carried one: all are the local node's.
+    test-namespace-same-path-plus-carried =
+      sortedCell
+        [
+          { den.ful.ns.a1.c.k.nixos = uf "n1"; }
+          { den.ful.ns.a1.c.k.nixos = uf "n2"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.ns.a1.c = den.ful.ns.a1.c;
+            }
+          )
+          { den.aspects.ns.a1.c.k.nixos = uf "l1"; }
+          { den.aspects.ns.a1.c.k.nixos = uf "l2"; }
+          { den.aspects.bar.os = uf "b1"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.ns.a1.c.k.nixos = den.aspects.bar.os;
+            }
+          )
+        ]
+        (den: [ den.aspects.ns.a1.c.k ])
+        (perUser [
+          "b1"
+          "l1"
+          "l2"
+          "n1"
+          "n2"
+        ]);
+    test-namespace-same-path-carrier =
+      sortedCell
+        [
+          { den.ful.ns.a1.c.k.nixos = uf "n1"; }
+          { den.ful.ns.a1.c.k.nixos = uf "n2"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.ns.a1.c = den.ful.ns.a1.c;
+            }
+          )
+          { den.aspects.ns.a1.c.k.nixos = uf "l1"; }
+          { den.aspects.ns.a1.c.k.nixos = uf "l2"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.zz.ww = den.aspects.ns.a1.c;
+            }
+          )
+          { den.aspects.zz.ww.k.nixos = uf "z1"; }
+        ]
+        (den: [
+          den.aspects.zz.ww.k
+          den.ful.ns.a1.c.k
+          den.aspects.ns.a1.c.k
+        ])
+        (perUser [
+          "l1"
+          "l2"
+          "n1"
+          "n2"
+          "z1"
+        ]);
+    # Every module key in a mixed fixture: shared only by one definition
+    # reached through several positions.
+    test-module-keys-distinct = denTest (
+      {
+        den,
+        igloo,
+        config,
+        ...
+      }:
+      {
+        imports = [
+          {
+            den.hosts.x86_64-linux.igloo.users = {
+              tux = { };
+              pingu = { };
+            };
+          }
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k.nixos = uf "e1"; }
+          { den.aspects.xx.yy.k.nixos = uf "e2"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.zz.ww = den.aspects.xx.yy;
+            }
+          )
+          { den.aspects.zz.ww.k = kp "k-zz"; }
+          crossBar
+          crossNested
+        ];
+        den.aspects.igloo.includes = [
+          den.aspects.a1.c.k
+          den.aspects.xx.yy.k
+          den.aspects.zz.ww.k
+          den.aspects.bar
+          den.aspects.f1.f2
+        ];
+        expr = {
+          kp = srt (ours igloo);
+          shared = lib.filterAttrs (_: n: n > 1) (keyCounts config);
+        };
+        expected = {
+          kp = srt (
+            [
+              "nac-bar-n"
+              "nac-bar-os"
+              "nac-k"
+              "nac-k-zz"
+            ]
+            ++ perUser [
+              "e1"
+              "e2"
+            ]
+          );
+          shared = {
+            # a1.c.k's own, and carried by xx.yy.k and zz.ww.k
+            "nixos@a1/c/k" = 3;
+            # bar's own os, and carried into f1.f2's nixos
+            "os@bar" = 2;
+            # xx.yy.k's own, and carried by zz.ww.k
+            "nixos@xx/yy/k[0]/{user=pingu}" = 2;
+            "nixos@xx/yy/k[0]/{user=tux}" = 2;
+            "nixos@xx/yy/k[1]/{user=pingu}" = 2;
+            "nixos@xx/yy/k[1]/{user=tux}" = 2;
+          };
+        };
+      }
+    );
 
     # Delivery matches modules by their location: a mutual provider's
     # to-hosts reaching content through an alias delivers it.

@@ -119,10 +119,11 @@ let
       isAnon,
       finalIdentity,
       contentIdentity,
+      contentClass,
     }:
     let
       finalLoc = "${class}@${finalIdentity}";
-      contentLoc = "${class}@${contentIdentity}";
+      contentLoc = "${contentClass}@${contentIdentity}";
     in
     if isAnon then
       lib.setDefaultModuleLocation finalLoc finalModule
@@ -223,6 +224,8 @@ let
           finalIdentity
           contentIdentity
           ;
+        # The class key the definition was written under, which may not be this one.
+        contentClass = entry.contentClass or class;
       };
       validatorMod = buildValidatorModule { inherit class nodeIdentity result; };
     in

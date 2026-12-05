@@ -139,6 +139,7 @@ let
       sharedFanOutFor ? null,
       defPos ? null,
       contentIdentity ? null,
+      contentClass ? class,
     }:
     fx.send "emit-class" (
       {
@@ -155,7 +156,7 @@ let
       }
       // lib.optionalAttrs (sharedFanOutFor != null) { inherit sharedFanOutFor; }
       // lib.optionalAttrs (defPos != null) { inherit defPos; }
-      // lib.optionalAttrs (contentIdentity != null) { inherit contentIdentity; }
+      // lib.optionalAttrs (contentIdentity != null) { inherit contentIdentity contentClass; }
     );
 
   # A class key's definitions, split by the position each was first merged at
@@ -186,6 +187,7 @@ let
               value = raw;
               __origin = holder.__origin ++ [ k ];
               __originNs = holder.__originNs or [ ];
+              __originOrd = holder.__originOrd or null;
             }
           ]
         else if isWrapper raw then
@@ -193,16 +195,38 @@ let
         else
           [ ];
       originOf = cv: cv.__origin or own;
-      # A namespace's positions repeat local ones, so its origins are qualified by it.
-      groupOf = cv: {
+      # Definitions are grouped by the position they were first merged at, as
+      # the node at that position groups them, whichever container wrote them.
+      groupOf = cv: { origin = originOf cv; };
+      # One definition reached twice through the same alias is one definition.
+      defOf = cv: {
         origin = originOf cv;
         ns = cv.__originNs or [ ];
+        ord = cv.__originOrd or null;
       };
+      distinct =
+        lib.foldl'
+          (
+            acc: cv:
+            if (cv.__originOrd or null) != null && builtins.elem (defOf cv) acc.seen then
+              acc
+            else
+              {
+                seen = acc.seen ++ [ (defOf cv) ];
+                cvs = acc.cvs ++ [ cv ];
+              }
+          )
+          {
+            seen = [ ];
+            cvs = [ ];
+          }
+          cvs;
       base = identity.baseKey aspect;
       native = [
         {
           value = raw;
           contentBase = null;
+          contentClass = k;
         }
       ];
     in
@@ -217,8 +241,14 @@ let
       map (
         g:
         let
-          inherit (g) origin ns;
-          ofOrigin = builtins.filter (cv: groupOf cv == g) cvs;
+          inherit (g) origin;
+          ofOrigin = builtins.filter (cv: groupOf cv == g) distinct.cvs;
+          # A namespace's positions repeat local ones: content carried only
+          # from a namespace is qualified by it, so it never takes the key of
+          # the local aspect at the same path. It then never dedups against
+          # the namespace's own node either, and applies twice: the safe side.
+          nss = lib.unique (map (cv: cv.__originNs or [ ]) ofOrigin);
+          ns = if builtins.length nss == 1 then builtins.head nss else [ ];
         in
         {
           value =
@@ -226,13 +256,19 @@ let
               raw // { __contentValues = ofOrigin; }
             else
               raw;
-          # Every group is keyed as its origin keys it, the node's own included.
+          # A carried group is keyed as its origin's node keys it: that node's
+          # identity under the class key it was written at. The node's own
+          # group is keyed by position, which is how it keys itself.
           contentBase =
-            lib.optionalString (ns != [ ] && origin != own) "<${lib.concatStringsSep "." ns}>/"
-            + identity.pathKey (lib.init origin)
-            + lib.removePrefix base nodeIdentity;
+            if origin == own then
+              null
+            else
+              lib.optionalString (ns != [ ]) "<${lib.concatStringsSep "." ns}>/"
+              + identity.pathKey (lib.init origin)
+              + lib.removePrefix base nodeIdentity;
+          contentClass = lib.last origin;
         }
-      ) (lib.unique (map groupOf cvs));
+      ) (lib.unique (map groupOf distinct.cvs));
 
   emitClassKey =
     aspect: ctx: fanCtx: aspectPolicy: globalPolicy: contextDep: nodeIdentity: k:
@@ -263,27 +299,50 @@ let
           defs
         else
           unwrapContentValuesList raw;
-      # Each group emits as its origin would; contentId is what the origin keys a module by.
-      entries = lib.concatMap (
-        g:
-        let
-          modules = modulesOf g.value;
-        in
-        lib.imap0 (j: module: {
-          inherit module;
-          contentId =
-            if g.contentBase == null then
-              null
-            else if builtins.length modules > 1 then
-              "${g.contentBase}[${toString j}]"
-            else
-              g.contentBase;
-        }) modules
-      ) (originGroups aspect nodeIdentity k);
+      # Each group emits as its origin would. A module's key must equal another's
+      # only for the same definition, so the node's own modules take the index
+      # (or none) their origin would give them, and carried modules take
+      # positions after those: an index the node's own content never uses.
+      groups = map (g: g // { modules = modulesOf g.value; }) (originGroups aspect nodeIdentity k);
+      ownCount = lib.foldl' (
+        n: g: n + (if g.contentBase == null then builtins.length g.modules else 0)
+      ) 0 groups;
+      ordinal = j: n: if n > 1 then "[${toString j}]" else "";
+      entries =
+        (lib.foldl'
+          (
+            acc: g:
+            let
+              n = builtins.length g.modules;
+            in
+            {
+              carried = acc.carried + (if g.contentBase == null then 0 else n);
+              list =
+                acc.list
+                ++ lib.imap0 (j: module: {
+                  inherit module;
+                  position =
+                    if g.contentBase == null then ordinal j n else "[${toString (ownCount + acc.carried + j)}]";
+                  contentId = if g.contentBase == null then null else g.contentBase + ordinal j n;
+                  inherit (g) contentClass;
+                }) g.modules;
+            }
+          )
+          {
+            carried = 0;
+            list = [ ];
+          }
+          groups
+        ).list;
       isMulti = builtins.length entries > 1;
       mkEntry =
         idx:
-        { module, contentId }:
+        {
+          module,
+          position,
+          contentId,
+          contentClass,
+        }:
         let
           mkFanEntry =
             fc:
@@ -295,7 +354,7 @@ let
               # after it, every index would be stripped to one key and all but
               # the first module dropped.
               nodeBase = identity.stripCtxSuffix nodeIdentity;
-              index = "[${toString idx}]";
+              index = position;
               baseIdFor =
                 if !isMulti then
                   nodeIdentity
@@ -309,6 +368,7 @@ let
               class = k;
               identity = baseIdFor + suffix;
               contentIdentity = if contentId == null then null else contentId + suffix;
+              inherit contentClass;
               inherit
                 module
                 aspectPolicy

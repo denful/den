@@ -189,13 +189,15 @@ let
   # written at while the alias's own definitions take the alias's.
   # `__originNs` is the container the origin was stamped in (a namespace's
   # name, `[ ]` for den.aspects): a namespace's positions repeat local ones.
+  # `__originOrd` is its index in the definition list it was stamped from, so
+  # two definitions written at one position stay two.
   flatten =
     ns: path: defs:
-    map
+    lib.imap0
       (
-        d:
+        i: d:
         let
-          origin = originOf ns path d;
+          origin = originOf ns path ({ __originOrd = [ i ]; } // d);
         in
         d
         // origin
@@ -217,11 +219,13 @@ let
   originFields = {
     __origin = null;
     __originNs = null;
+    __originOrd = null;
   };
   # A definition's origin record, stamped with this position where it has none.
   originOf = ns: path: d: {
     __origin = d.__origin or path;
     __originNs = d.__originNs or ns;
+    __originOrd = d.__originOrd or [ ];
   };
   # A child's origin, derived as its position is: provides children are named under their aspect.
   originAt =
@@ -257,6 +261,9 @@ let
                   value = u;
                 }
                 // origin
+                // {
+                  __originOrd = origin.__originOrd ++ [ "_" ];
+                }
               )
               (
                 {
@@ -264,6 +271,9 @@ let
                   value = attrs.provides;
                 }
                 // origin
+                // {
+                  __originOrd = origin.__originOrd ++ [ "provides" ];
+                }
               )
             ]
           else
@@ -344,12 +354,10 @@ let
           let
             d = builtins.head defsForKey;
           in
-          # The caller annotates this level from its own position; a definition
-          # carried from elsewhere is annotated here, under the origin it brings.
-          if d.__origin == (originAt (originOf [ ] prefix { }) k).__origin then
-            d.value
-          else
-            annotateChild prefix k (builtins.intersectAttrs originFields d) d.value
+          # Annotated here, under the origin the definition brings: the caller
+          # annotates from its own position, which knows neither where it was
+          # written nor which definition it was.
+          annotateChild prefix k (builtins.intersectAttrs originFields d) d.value
         else if allList then
           lib.concatLists (map (d: d.value) defsForKey)
         else
