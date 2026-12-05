@@ -1824,6 +1824,55 @@ in
           "nac-kx"
           "nac-k"
         ];
+    # The same under a fan, where the carried group mixes a context-dependent
+    # and a plain definition and the node has one of its own: main lost kx.
+    test-fanned-mixed-carried-and-own =
+      sortedCell
+        [
+          { den.aspects.a1.c.k.nixos = uf "o"; }
+          { den.aspects.a1.c.k = kp "k"; }
+          nestedAlias
+          { den.aspects.xx.yy.k = kp "kx"; }
+          (fanned (den: [ den.aspects.xx.yy.k ]))
+        ]
+        par
+        (
+          srt (
+            [
+              "nac-k"
+              "nac-kx"
+            ]
+            ++ perUser [ "o" ]
+          )
+        );
+    test-fanned-mixed-carried-and-own-both =
+      sortedCell
+        [
+          { den.aspects.a1.c.k.nixos = uf "o"; }
+          { den.aspects.a1.c.k = kp "k"; }
+          nestedAlias
+          { den.aspects.xx.yy.k = kp "kx"; }
+          (fanned (den: [
+            den.aspects.xx.yy.k
+            den.aspects.a1.c.k
+          ]))
+          # Both paths inside the fanned parent: k and o still apply twice, as on
+          # main (the fanned copies are keyed per instance); kx is kept.
+        ]
+        par
+        (
+          srt (
+            [
+              "nac-k"
+              "nac-k"
+              "nac-kx"
+            ]
+            ++ perUser [
+              "o"
+              "o"
+            ]
+          )
+        );
     # A carried group mixing a namespace's and the local definitions at one
     # path takes a key no node takes.
     test-namespace-mixed-group =
