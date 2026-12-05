@@ -106,9 +106,9 @@
     );
 
     # For a user the host accepts through user-aspects the boundary is already
-    # lifted; the registrant route stands down, so unkeyed content lands once.
-    # Pins the outcome only: with the stand-down removed it still lands once,
-    # because assembly dedups the second copy by its location key.
+    # lifted, so the registrant route doesn't fire and unkeyed content lands
+    # once. Pins the outcome only: were the route to fire as well, assembly
+    # would dedup the second copy by its location key.
     test-stands-down-under-user-aspects = denTest (
       { den, igloo, ... }:
       {

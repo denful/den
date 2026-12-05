@@ -142,7 +142,7 @@ A stabilisation release. Many cases where a definition was silently dropped were
 
 ## 0.20 (2026-11)
 
-**A user's aspects stop leaking into hosts.** Before 0.20, a user aspect's `nixos`, `darwin` or `os` settings reached every host that user was on. They now stay with the user, and cross only through a channel that names its target, or because the host accepts them. 0.20 kept the old behaviour on by default, with a warning, until a later release removed it (see Unreleased). The [announcement](https://github.com/denful/den/discussions/750) lists what to do for each kind of content, and [Crossing scopes](/explanation/crossing-scopes/) explains the channels.
+**A user's aspects stop leaking into hosts.** Before 0.20, a user aspect's `nixos`, `darwin` or `os` settings reached every host that user was on. From 2027-01-01 they stay with the user, and cross only through a channel that names its target, or because the host accepts them. Until then the old behaviour stays on by default, and den warns about each host that depends on it. The [announcement](https://github.com/denful/den/discussions/750) lists what to do with each warning, and [Crossing scopes](/explanation/crossing-scopes/) explains the channels.
 
 The same release lets a host choose what it receives (`admits`), lets a policy name where its content lands (`include.at`), and makes an exclude remove exactly the rule it names. See [Receiving content](/explanation/receiving-content/).
 

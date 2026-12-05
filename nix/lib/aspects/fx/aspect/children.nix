@@ -173,17 +173,6 @@ let
     || builtins.elem p denEnvChannels
     || p == (den.policies.user-to-host or null);
 
-  # Den's own delivery fields (#694's mutual-provider and stand-down routes)
-  # are honoured only on effects of a policy defined in a den file that sets
-  # them; an author can't place a definition there.
-  denMadeFiles = map (f: "${toString ../../../../..}/${f}") [ "nix/lib/home-env.nix" ];
-  isDenMade =
-    p:
-    let
-      pos = builtins.unsafeGetAttrPos "fn" p;
-    in
-    pos != null && builtins.elem pos.file denMadeFiles;
-
   registerPolicy =
     site: p:
     claimPolicyNameAt site p.name p (
@@ -198,7 +187,6 @@ let
         displayName = p.name;
         ref = p;
         denChannel = isDenChannel p;
-        denMade = isDenMade p;
       }
     );
 

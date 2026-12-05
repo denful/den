@@ -138,8 +138,9 @@ in
     );
 
     # An accepted user's content lands once. The os-user-class-fwd hook and
-    # mutual-provider stand down for it; their modules are keyed, so a second
-    # copy would dedup too, and this cell pins the outcome only.
+    # mutual-provider don't deliver for it, since its bucket already carries
+    # their content; their modules are keyed, so a second copy would dedup
+    # too, and this cell pins the outcome only.
     test-accepted-user-lands-once = denTest (
       { den, igloo, ... }:
       {
