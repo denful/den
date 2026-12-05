@@ -471,6 +471,7 @@ let
           || late.instantiateEffects != [ ]
           || late.provideEffects != [ ]
           || late.excludeEffects != [ ]
+          || late.pipeEffects != [ ]
           || late.spawnEffects != [ ];
         recordLate = fx.effects.state.modify (
           st:
