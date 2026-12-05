@@ -65,7 +65,7 @@ let
     };
 in
 {
-  flake.tests.deadbugs.pipe-from-effects-one-policy = {
+  flake.tests.pipe-from-effects-one-policy = {
 
     # One firing, two effects.
     test-two-exposes-one-policy = cell [ "a" "b" ] (
