@@ -33,6 +33,13 @@ let
     tux = { };
     zed = { };
   };
+  # `includeIf` siblings carry a generated name, indexed like an anonymous one.
+  kidOf =
+    den: n:
+    if lib.hasPrefix "if-" n then
+      den.lib.aspects.fx.includes.includeIf (_: true) [ (static (lib.removePrefix "if-" n)) ]
+    else
+      kids.${n};
   cell =
     {
       order,
@@ -52,10 +59,10 @@ let
           if fan then
             { user, ... }:
             {
-              includes = map (n: kids.${n}) order;
+              includes = map (kidOf den) order;
             }
           else
-            { includes = map (n: kids.${n}) order; };
+            { includes = map (kidOf den) order; };
         den.aspects.igloo.includes = [ den.aspects.par ];
         expr = read igloo;
         inherit expected;
@@ -169,6 +176,27 @@ in
       expected = static2 pt [
         "fas-rep"
         "fas-rep"
+      ];
+    };
+    test-two-include-if = cell {
+      order = [
+        "if-c"
+        "if-d"
+      ];
+      expected = static2 pt [
+        "fas-d"
+        "fas-c"
+      ];
+    };
+    test-no-fan-two-include-if = cell {
+      fan = false;
+      order = [
+        "if-c"
+        "if-d"
+      ];
+      expected = static2 pt [
+        "fas-d"
+        "fas-c"
       ];
     };
     test-named-sibling = cell {
