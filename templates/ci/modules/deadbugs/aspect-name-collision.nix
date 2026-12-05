@@ -63,6 +63,38 @@ let
         den.aspects.igloo.excludes = [ den.aspects.nc-rb ];
       }
     );
+  substituted =
+    {
+      order,
+      replacementName,
+      pinDefinition ? true,
+    }:
+    cell (
+      { den, ... }:
+      {
+        den.aspects.nc-sa = {
+          name = "nc-sub";
+          nixos = kp "nc-sub-a";
+        };
+        den.aspects.nc-sb = {
+          name = "nc-sub";
+          nixos = kp "nc-sub-b";
+        };
+        den.aspects.nc-rep = {
+          name = replacementName;
+          nixos = kp "nc-sub-r";
+        };
+        den.aspects.igloo.includes = order den;
+        den.aspects.igloo.meta.handleWith = [
+          (
+            (den.lib.aspects.fx.constraints.substitute den.aspects.nc-sb den.aspects.nc-rep)
+            // lib.optionalAttrs pinDefinition {
+              refDefPos = den.aspects.nc-sb.meta.__defPos;
+            }
+          )
+        ];
+      }
+    );
   # Two separately written literals, identical bodies: two declarations.
   l1 = {
     name = "nc-tools";
@@ -271,6 +303,50 @@ in
         ];
       }
     ) (throws (collision "nc-m/nc-mx" "the attribute nc-m/nc-mx (no explicit name)" (named my)));
+
+    # A substituted aspect makes no claim, whichever is included first.
+    test-substituted-claimant-no-throw =
+      substituted
+        {
+          order = den: [
+            den.aspects.nc-sa
+            den.aspects.nc-sb
+          ];
+          replacementName = "nc-rep";
+        }
+        (gives [
+          "nc-sub-a"
+          "nc-sub-r"
+        ]);
+
+    test-substituted-claimant-reversed-no-throw =
+      substituted
+        {
+          order = den: [
+            den.aspects.nc-sb
+            den.aspects.nc-sa
+          ];
+          replacementName = "nc-rep";
+        }
+        (gives [
+          "nc-sub-a"
+          "nc-sub-r"
+        ]);
+
+    # A replacement carrying the substituted aspect's own identity is not
+    # substituted again.
+    test-substitute-same-identity-replacement = substituted {
+      order = den: [ den.aspects.nc-sb ];
+      replacementName = "nc-sub";
+    } (gives [ ]);
+
+    # Unpinned, the constraint matches the replacement by identity too; the
+    # walk must still not substitute it again.
+    test-substitute-same-identity-replacement-unpinned = substituted {
+      order = den: [ den.aspects.nc-sb ];
+      replacementName = "nc-sub";
+      pinDefinition = false;
+    } (gives [ ]);
 
     # One declaration reached directly, twice, through a parent, and through a
     # top-level and a nested alias, stays one aspect.

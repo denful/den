@@ -63,7 +63,7 @@ in
         # shortcut: one position written as a factory body is one claim, so two
         # factory calls stay first-wins; telling them apart needs their bodies.
         isRepeat = dedupKey != null && seen ? ${dedupKey};
-        isDuplicate = isRepeat && prior.pos == claim.pos;
+        isDuplicate = isRepeat && (prior.held or false || prior.pos == claim.pos);
         # A different declaration is reported, not dropped. The gate throws it
         # only once the constraint check lets this aspect through, so an
         # excluded claimant neither registers nor throws, in either order.

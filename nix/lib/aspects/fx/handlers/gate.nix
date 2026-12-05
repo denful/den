@@ -67,25 +67,36 @@ let
                         excludedFrom = decision.owner;
                         replacedBy = decision.replacement.name or "<anon>";
                       };
+                      # The substituted aspect claims no name: its key is held
+                      # while the replacement is walked, so a replacement with
+                      # the same identity is a repeat rather than substituted
+                      # again, then released for any later claimant.
+                      onKey = effect: if dedupKey == null then fx.pure null else fx.send effect dedupKey;
                     in
                     fx.bind (fx.send "resolve-complete" tombstone) (
                       _:
-                      fx.bind
-                        (fx.send "resolve" {
-                          aspect = decision.replacement;
-                          identity = identity.key decision.replacement;
-                          ctx = param.ctx or { };
-                        })
-                        (
-                          resolved:
-                          let
-                            replacementResult = if builtins.isList resolved then resolved else [ resolved ];
-                          in
-                          fx.pure {
-                            blocked = true;
-                            result = [ tombstone ] ++ replacementResult;
-                          }
-                        )
+                      fx.bind (onKey "include-hold") (
+                        _:
+                        fx.bind
+                          (fx.send "resolve" {
+                            aspect = decision.replacement;
+                            identity = identity.key decision.replacement;
+                            ctx = param.ctx or { };
+                          })
+                          (
+                            resolved:
+                            let
+                              replacementResult = if builtins.isList resolved then resolved else [ resolved ];
+                            in
+                            fx.bind (onKey "include-unseen") (
+                              _:
+                              fx.pure {
+                                blocked = true;
+                                result = [ tombstone ] ++ replacementResult;
+                              }
+                            )
+                          )
+                      )
                     )
                   else if conflict != null then
                     throw conflict
