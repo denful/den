@@ -32,6 +32,7 @@ let
       pol,
       fan ? false,
       twice ? false,
+      also ? null,
       expected,
     }:
     denTest (
@@ -41,7 +42,7 @@ let
         den.aspects.par =
           let
             p = pol den;
-            body.includes = [ p ] ++ lib.optional twice p;
+            body.includes = [ p ] ++ lib.optional twice p ++ lib.optional (also != null) (also den);
           in
           if fan then { user, ... }: body else body;
         den.aspects.igloo.includes = [ den.aspects.par ];
@@ -56,6 +57,16 @@ let
     "a-tux"
     "b-pingu"
     "b-tux"
+  ];
+  two = [
+    "a1-pingu"
+    "a1-tux"
+    "a2-pingu"
+    "a2-tux"
+    "b1-pingu"
+    "b1-tux"
+    "b2-pingu"
+    "b2-tux"
   ];
 in
 {
@@ -118,6 +129,21 @@ in
       pol = den: userPolicy den [ "a" "b" ] true;
       twice = true;
       expected = both;
+    };
+
+    # Two distinct policies named alike: under a fan the second is renamed
+    # with the fan's binding (`…/{…@user=…}/pippol#1`), which an identity
+    # cuts at `/{`; the include's place must survive that cut.
+    test-two-same-named-fan = cell {
+      pol = den: userPolicy den [ "a1" "b1" ] true;
+      also = den: userPolicy den [ "a2" "b2" ] true;
+      fan = true;
+      expected = two;
+    };
+    test-two-same-named = cell {
+      pol = den: userPolicy den [ "a1" "b1" ] true;
+      also = den: userPolicy den [ "a2" "b2" ] true;
+      expected = two;
     };
 
     # Named includes: both arrive, each named aspect once.

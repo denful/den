@@ -118,12 +118,14 @@ let
       # The wrapper is walked by name, so each include of one firing is named
       # by its place in the firing's output: two includes under one name
       # collapsed to the first. A replay of the same firing names them alike.
+      # The place goes before the token: a renamed policy's token can carry a
+      # fan binding (`/{…}`), and identities are cut at the first `/{`.
       wrapped =
         i: e:
         e
         // {
           value = {
-            name = "${provenanceMarker}${token}[${toString i}]";
+            name = "${provenanceMarker}[${toString i}]${token}";
             includes = [ e.value ];
           };
           # Outermost: a provider inside the delivered include stays innermost.
