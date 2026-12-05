@@ -464,7 +464,13 @@ let
           __entityKind = sib.targetKind;
         };
         lateResults = dispatchAspect filteredPolicies alreadyFired resolveCtx;
-        late = extractTaggedEffects (map classifyPolicyResult lateResults);
+        classified = map classifyPolicyResult lateResults;
+        late = extractTaggedEffects classified;
+        # The sibling's resolution already ran, so a resolve here has nowhere
+        # to go; refused rather than dropped (no second resolve pass).
+        lateResolve = lib.findFirst (
+          r: r.schemaEffects != [ ] || r.mergedEnrichment != { }
+        ) null classified;
         hasLateEffects =
           late.includeEffects != [ ]
           || late.routeEffects != [ ]
@@ -508,6 +514,10 @@ let
       in
       if filteredPolicies == { } then
         fx.pure null
+      else if lateResolve != null then
+        throw "den: policy '${
+          lateResolve.policyName or "<anon>"
+        }' returned a resolve effect at scope '${sib.scopeId}', which it reached only through late dispatch, after that scope was resolved, so the resolve cannot apply. For resolution that must run before the scope is built, register the policy on `den.schema.${sib.targetKind}.includes`."
       else if !hasLateEffects then
         recordLate
       else
