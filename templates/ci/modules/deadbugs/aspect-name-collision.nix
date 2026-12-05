@@ -93,6 +93,30 @@ let
     name = "nc-fi";
     nixos = kp v;
   };
+  fnProbe =
+    order:
+    cell (
+      { den, ... }:
+      {
+        den.aspects.nc-fx =
+          { host, ... }:
+          {
+            name = "nc-fm";
+            nixos = kp "nc-fx";
+          };
+        den.aspects.nc-fy =
+          { host, ... }:
+          {
+            name = "nc-fm";
+            nixos = kp "nc-fy";
+          };
+        den.aspects.nc-lit = {
+          name = "nc-fm";
+          nixos = kp "nc-lit";
+        };
+        den.aspects.igloo.includes = order den;
+      }
+    );
   factoryProbe =
     order:
     cell (
@@ -141,6 +165,18 @@ in
       }
     ) (throws (collision "nc-g/x" "the attribute nc-g/x (no explicit name)" (named gy)));
 
+    test-nested-attribute-collision-reversed-throws = cell (
+      { den, ... }:
+      {
+        den.aspects.nc-g.x.nixos = kp "nc-from-gx";
+        den.aspects.nc-g.y = gy;
+        den.aspects.igloo.includes = [
+          den.aspects.nc-g.y
+          den.aspects.nc-g.x
+        ];
+      }
+    ) (throws (collision "nc-g/x" (named gy) "the attribute nc-g/x (no explicit name)"));
+
     # Two nested siblings renamed to one name.
     test-nested-renamed-siblings-throw = cell (
       { den, ... }:
@@ -153,6 +189,18 @@ in
         ];
       }
     ) (throws (collision "nc-h/nc-dup" (named hw) (named hv)));
+
+    test-nested-renamed-siblings-reversed-throw = cell (
+      { den, ... }:
+      {
+        den.aspects.nc-h.v = hv;
+        den.aspects.nc-h.w = hw;
+        den.aspects.igloo.includes = [
+          den.aspects.nc-h.v
+          den.aspects.nc-h.w
+        ];
+      }
+    ) (throws (collision "nc-h/nc-dup" (named hv) (named hw)));
 
     # Identical copies are still two declarations, in either order.
     test-identical-literals-throw = cell (
@@ -359,5 +407,29 @@ in
       den.aspects.nc-fi2
       den.aspects.nc-fi1
     ]) (gives [ "nc-fi-2" ]);
+
+    # Regression probes for the structured-identity follow-up, NOT a fix: a
+    # function-valued aspect's `name` never reaches this check, so a function
+    # and a literal, or two functions, sharing a name still keep the first one
+    # included silently. Pinned in both orders as today's behaviour.
+    test-function-vs-literal-first-wins = fnProbe (den: [
+      den.aspects.nc-fx
+      den.aspects.nc-lit
+    ]) (gives [ "nc-fx" ]);
+
+    test-function-vs-literal-reversed-first-wins = fnProbe (den: [
+      den.aspects.nc-lit
+      den.aspects.nc-fx
+    ]) (gives [ "nc-lit" ]);
+
+    test-two-functions-first-wins = fnProbe (den: [
+      den.aspects.nc-fx
+      den.aspects.nc-fy
+    ]) (gives [ "nc-fx" ]);
+
+    test-two-functions-reversed-first-wins = fnProbe (den: [
+      den.aspects.nc-fy
+      den.aspects.nc-fx
+    ]) (gives [ "nc-fy" ]);
   };
 }
