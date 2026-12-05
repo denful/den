@@ -284,7 +284,8 @@ let
             if builtins.length nss > 1 then
               "<*>/"
             else if builtins.head nss != [ ] then
-              "<${lib.concatStringsSep "." (builtins.head nss)}>/"
+              # Encoded as the position is: a namespace's name is authored too.
+              "<${identity.positionKey (builtins.head nss)}>/"
             else if (den.ful or { }) ? ${builtins.head origin} then
               "<>/"
             else

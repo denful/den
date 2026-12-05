@@ -258,6 +258,14 @@ let
       den.aspects.xx.yy.k.nixos = den.aspects.a1."c/{left".nixos;
       den.aspects.pp.qq.k.nixos = den.aspects.a1."c/{right".nixos;
     };
+  braceNamespace =
+    { den, ... }:
+    {
+      den.ful."roles/{site}".a1.c.left.nixos.boot.kernelParams = [ "nac-left" ];
+      den.ful."roles/{site}".a1.c.right.nixos.boot.kernelParams = [ "nac-right" ];
+      den.aspects.xx.yy.k.nixos = den.ful."roles/{site}".a1.c.left.nixos;
+      den.aspects.pp.qq.k.nixos = den.ful."roles/{site}".a1.c.right.nixos;
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -2240,6 +2248,27 @@ in
         (den: [
           den.aspects.xx.yy.k
           den.aspects.pp.qq.k
+        ])
+        [
+          "nac-left"
+          "nac-right"
+        ];
+    # The same for a namespace's own name.
+    test-brace-named-namespace =
+      sortedCell [ braceNamespace ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.pp.qq.k
+        ])
+        [
+          "nac-left"
+          "nac-right"
+        ];
+    test-brace-named-namespace-reversed =
+      sortedCell [ braceNamespace ]
+        (den: [
+          den.aspects.pp.qq.k
+          den.aspects.xx.yy.k
         ])
         [
           "nac-left"
