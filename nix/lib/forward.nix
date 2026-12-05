@@ -62,13 +62,18 @@ let
         )
       ];
 
-      adapterKey = lib.concatStringsSep "/" (
-        [
-          fromClass
-          intoClass
-        ]
-        ++ staticIntoPath
-      );
+      # The source aspect is part of a forward's identity: routes dedupe and the
+      # guarded adapter declares `den.fwd.<adapterKey>` on this key, so two
+      # forwards differing only in `fromAspect` must not share it.
+      adapterKey =
+        lib.concatStringsSep "/" (
+          [
+            fromClass
+            intoClass
+          ]
+          ++ staticIntoPath
+        )
+        + lib.optionalString (fwd ? fromAspect) "<${den.lib.aspects.fx.identity.baseKey rawAspect}";
 
       guardArgs = if guard == null then { } else lib.functionArgs guard;
       guardFn =
