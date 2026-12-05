@@ -161,6 +161,46 @@ let
       (builtins.groupBy lib.id)
       (builtins.mapAttrs (_: builtins.length))
     ];
+  fanned =
+    target:
+    { den, ... }:
+    {
+      den.aspects.par =
+        { user, ... }:
+        {
+          includes = target den;
+        };
+    };
+  par = den: [ den.aspects.par ];
+  nsMixed =
+    { den, ... }:
+    {
+      den.ful.ns.a1.c.k.nixos.boot.kernelParams = [ "nac-n1" ];
+      imports = [
+        { den.aspects.ns.a1.c.k = kp "l1"; }
+        { den.aspects.ns.a1.c.k = kp "l2"; }
+        { den.aspects.xx.yy = den.ful.ns.a1.c; }
+        { den.aspects.xx.yy = den.aspects.ns.a1.c; }
+      ];
+    };
+  nsMixedLocalFirst =
+    { den, ... }:
+    {
+      den.ful.ns.a1.c.k.nixos.boot.kernelParams = [ "nac-n1" ];
+      imports = [
+        { den.aspects.ns.a1.c.k = kp "l1"; }
+        { den.aspects.ns.a1.c.k = kp "l2"; }
+        { den.aspects.xx.yy = den.aspects.ns.a1.c; }
+        { den.aspects.xx.yy = den.ful.ns.a1.c; }
+      ];
+    };
+  nsLocal =
+    { den, ... }:
+    {
+      den.ful.ns.a1.c.k = kp "n1";
+      den.aspects.ns.a1.c.k = kp "l1";
+      imports = [ { den.aspects.xx.yy = den.aspects.ns.a1.c; } ];
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -1576,6 +1616,9 @@ in
           "n1"
           "n2"
         ]);
+    # Carried from there, the group mixes namespace and local definitions
+    # and takes neither node's key, so the namespace's n1/n2, also included
+    # through their own node, apply twice: the safe side.
     test-namespace-same-path-carrier =
       sortedCell
         [
@@ -1606,6 +1649,8 @@ in
           "l1"
           "l2"
           "n1"
+          "n1"
+          "n2"
           "n2"
           "z1"
         ]);
@@ -1678,6 +1723,194 @@ in
         };
       }
     );
+
+    # Under a parent fanned per user, a node carries the parent's ctx id
+    # without being context-dependent, so its ctx part is stripped from its
+    # keys: an index placed after it would go too, and every module of a
+    # node with carried content would share one location.
+    test-fanned-extended-alias =
+      cell
+        [
+          base
+          nestedAlias
+          extK
+          (fanned (den: [ den.aspects.xx.yy.k ]))
+        ]
+        par
+        kps
+        [
+          "nac-k-extra"
+          "nac-k"
+        ];
+    test-fanned-extended-alias-two-users =
+      cell
+        [
+          base
+          nestedAlias
+          extK
+          usersTwo
+          (fanned (den: [ den.aspects.xx.yy.k ]))
+        ]
+        par
+        kps
+        [
+          "nac-k-extra"
+          "nac-k"
+        ];
+    test-fanned-two-carried =
+      cell
+        [
+          base
+          { den.aspects.bar.os.boot.kernelParams = [ "nac-bar-os" ]; }
+          (
+            { den, ... }:
+            {
+              den.aspects.f1.f2 = den.aspects.a1.c.k;
+            }
+          )
+          (
+            { den, ... }:
+            {
+              den.aspects.f1.f2.nixos = den.aspects.bar.os;
+            }
+          )
+          (fanned (den: [ den.aspects.f1.f2 ]))
+        ]
+        par
+        kps
+        [
+          "nac-bar-os"
+          "nac-k"
+        ];
+    test-fanned-original-with-class-reference =
+      cell
+        [
+          { den.aspects.b.k = kp "bk"; }
+          { den.aspects.a1.c.k = kp "k"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.a1.c.k.nixos = den.aspects.b.k.nixos;
+            }
+          )
+          (fanned (den: [ den.aspects.a1.c.k ]))
+        ]
+        par
+        kps
+        [
+          "nac-bk"
+          "nac-k"
+        ];
+    test-fanned-host-user-parent =
+      cell
+        [
+          base
+          nestedAlias
+          { den.aspects.xx.yy.k = kp "kx"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.par =
+                { host, user, ... }:
+                {
+                  includes = [ den.aspects.xx.yy.k ];
+                };
+            }
+          )
+        ]
+        par
+        kps
+        [
+          "nac-kx"
+          "nac-k"
+        ];
+    # A carried group mixing a namespace's and the local definitions at one
+    # path takes a key no node takes.
+    test-namespace-mixed-group =
+      sortedCell [ nsMixed ]
+        (den: [
+          den.aspects.ns.a1.c.k
+          den.aspects.xx.yy.k
+        ])
+        (srt [
+          "nac-l1"
+          "nac-l1"
+          "nac-l2"
+          "nac-l2"
+          "nac-n1"
+        ]);
+    test-namespace-mixed-group-alias-first =
+      sortedCell [ nsMixed ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.ns.a1.c.k
+        ])
+        (srt [
+          "nac-l1"
+          "nac-l1"
+          "nac-l2"
+          "nac-l2"
+          "nac-n1"
+        ]);
+    test-namespace-mixed-group-local-alias-first =
+      sortedCell [ nsMixedLocalFirst ]
+        (den: [
+          den.aspects.ns.a1.c.k
+          den.aspects.xx.yy.k
+        ])
+        (srt [
+          "nac-l1"
+          "nac-l1"
+          "nac-l2"
+          "nac-l2"
+          "nac-n1"
+        ]);
+    test-namespace-mixed-group-all-three =
+      sortedCell [ nsMixed ]
+        (den: [
+          den.ful.ns.a1.c.k
+          den.aspects.ns.a1.c.k
+          den.aspects.xx.yy.k
+        ])
+        (srt [
+          "nac-l1"
+          "nac-l2"
+          "nac-n1"
+          "nac-n1"
+        ]);
+    # Local content at a path a namespace also has does not take the
+    # namespace node's key.
+    test-local-alias-beside-namespace-node =
+      sortedCell [ nsLocal ]
+        (den: [
+          den.ful.ns.a1.c.k
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-l1"
+          "nac-n1"
+        ];
+    test-local-alias-beside-namespace-node-alias-first =
+      sortedCell [ nsLocal ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.ful.ns.a1.c.k
+        ])
+        [
+          "nac-l1"
+          "nac-n1"
+        ];
+    test-local-alias-beside-namespace-and-local-nodes =
+      sortedCell [ nsLocal ]
+        (den: [
+          den.ful.ns.a1.c.k
+          den.aspects.ns.a1.c.k
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-l1"
+          "nac-n1"
+        ];
 
     # Delivery matches modules by their location: a mutual provider's
     # to-hosts reaching content through an alias delivers it.

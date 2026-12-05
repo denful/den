@@ -243,12 +243,24 @@ let
         let
           inherit (g) origin;
           ofOrigin = builtins.filter (cv: groupOf cv == g) distinct.cvs;
-          # A namespace's positions repeat local ones: content carried only
-          # from a namespace is qualified by it, so it never takes the key of
-          # the local aspect at the same path. It then never dedups against
-          # the namespace's own node either, and applies twice: the safe side.
+          # A namespace's positions repeat local ones, and its nodes and the
+          # local ones at one path share an identity. Carried content that
+          # could take the key of the other kind of node is qualified so it
+          # takes neither: content written in a namespace, by the namespace;
+          # a group mixing containers, by a mark no node takes; local content
+          # at a path a namespace also has, by a mark of its own. Such content
+          # then never dedups against its original either and applies twice:
+          # the safe side.
           nss = lib.unique (map (cv: cv.__originNs or [ ]) ofOrigin);
-          ns = if builtins.length nss == 1 then builtins.head nss else [ ];
+          qualifier =
+            if builtins.length nss > 1 then
+              "<*>/"
+            else if builtins.head nss != [ ] then
+              "<${lib.concatStringsSep "." (builtins.head nss)}>/"
+            else if (den.ful or { }) ? ${builtins.head origin} then
+              "<>/"
+            else
+              "";
         in
         {
           value =
@@ -259,13 +271,7 @@ let
           # A carried group is keyed as its origin's node keys it: that node's
           # identity under the class key it was written at. The node's own
           # group is keyed by position, which is how it keys itself.
-          contentBase =
-            if origin == own then
-              null
-            else
-              lib.optionalString (ns != [ ]) "<${lib.concatStringsSep "." ns}>/"
-              + identity.pathKey (lib.init origin)
-              + lib.removePrefix base nodeIdentity;
+          contentBase = if origin == own then null else qualifier + identity.pathKey (lib.init origin);
           contentClass = lib.last origin;
         }
       ) (lib.unique (map groupOf distinct.cvs));
@@ -308,6 +314,18 @@ let
         n: g: n + (if g.contentBase == null then builtins.length g.modules else 0)
       ) 0 groups;
       ordinal = j: n: if n > 1 then "[${toString j}]" else "";
+      # A split node places an index before the node's ctx part ("/{…}") on a
+      # module that is not context-dependent: that part is stripped from its
+      # key, and an index after it would go with it. A context-dependent
+      # module keeps the ctx part, and its index where a node without carried
+      # content puts it, so carried and original copies still meet.
+      split = builtins.any (g: g.contentBase != null) groups;
+      base = identity.baseKey aspect;
+      ctxPart = lib.removePrefix base nodeIdentity;
+      # Only reached at a split node, whose identity is its base plus ctx part.
+      place =
+        ctxDep: path: index:
+        if ctxDep then path + ctxPart + index else path + index + ctxPart;
       entries =
         (lib.foldl'
           (
@@ -323,7 +341,8 @@ let
                   inherit module;
                   position =
                     if g.contentBase == null then ordinal j n else "[${toString (ownCount + acc.carried + j)}]";
-                  contentId = if g.contentBase == null then null else g.contentBase + ordinal j n;
+                  contentBase = g.contentBase;
+                  contentOrdinal = ordinal j n;
                   inherit (g) contentClass;
                 }) g.modules;
             }
@@ -340,7 +359,8 @@ let
         {
           module,
           position,
-          contentId,
+          contentBase,
+          contentOrdinal,
           contentClass,
         }:
         let
@@ -354,20 +374,22 @@ let
               # after it, every index would be stripped to one key and all but
               # the first module dropped.
               nodeBase = identity.stripCtxSuffix nodeIdentity;
-              index = position;
               baseIdFor =
                 if !isMulti then
                   nodeIdentity
+                else if split then
+                  place ctxDep base position
                 else if ctxDep then
-                  nodeIdentity + index
+                  nodeIdentity + position
                 else
-                  nodeBase + index + lib.removePrefix nodeBase nodeIdentity;
+                  nodeBase + position + lib.removePrefix nodeBase nodeIdentity;
               suffix = entityIdSuffix fc.ctx entityArgs;
             in
             emitClassEntry {
               class = k;
               identity = baseIdFor + suffix;
-              contentIdentity = if contentId == null then null else contentId + suffix;
+              contentIdentity =
+                if contentBase == null then null else place ctxDep contentBase contentOrdinal + suffix;
               inherit contentClass;
               inherit
                 module
