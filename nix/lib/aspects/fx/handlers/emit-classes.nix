@@ -7,8 +7,12 @@
 }:
 let
   inherit (den.lib) fx;
-  inherit (den.lib.aspects.fx) argClass;
-  inherit (den.lib.aspects.fx.contentUtil) unwrapContentValuesList unwrapContentValuesAll;
+  inherit (den.lib.aspects.fx) argClass identity;
+  inherit (den.lib.aspects.fx.contentUtil)
+    splitListDefs
+    unwrapContentValuesList
+    unwrapContentValuesAll
+    ;
   inherit (den.lib.schemaUtil) schemaEntityKindsSet;
 
   inherit (den.lib.aspects.fx.aspect) ctxFromHandlers;
@@ -161,7 +165,13 @@ let
       # does, each emits on its own, at the fanning scope and at the kind's own
       # scope alike, so a fanned copy and the descendant's own copy are keyed
       # alike.
-      defs = unwrapContentValuesAll aspect.${k};
+      # A bare list is already its modules; only a wrapper's definitions are
+      # split, so a list is flattened exactly once.
+      defs =
+        if builtins.isList aspect.${k} then
+          aspect.${k}
+        else
+          splitListDefs (unwrapContentValuesAll aspect.${k});
       hasParentKind = kind: builtins.length (argClass.ancestorChain schema kind) > 1;
       namesEntity =
         m:
@@ -184,7 +194,20 @@ let
             fc:
             let
               entityArgs = namedEntityArgs fc.ctx module;
-              baseIdFor = if isMulti then "${nodeIdentity}[${toString idx}]" else nodeIdentity;
+              ctxDep = contextDep || entityArgs != [ ];
+              # The collector strips the ctx part ("/{…}") from a module that
+              # is not context-dependent, so its index goes before that part:
+              # after it, every index would be stripped to one key and all but
+              # the first module dropped.
+              nodeBase = identity.stripCtxSuffix nodeIdentity;
+              index = "[${toString idx}]";
+              baseIdFor =
+                if !isMulti then
+                  nodeIdentity
+                else if ctxDep then
+                  nodeIdentity + index
+                else
+                  nodeBase + index + lib.removePrefix nodeBase nodeIdentity;
             in
             emitClassEntry {
               class = k;
@@ -197,7 +220,7 @@ let
               inherit (fc) ctx;
               # Content naming an entity kind is per-instance ⇒ keep the {…} suffix
               # through identity computation (wrap-classes.nix finalIdentity).
-              isContextDependent = contextDep || entityArgs != [ ];
+              isContextDependent = ctxDep;
               # Not marked as a shared fan-out when it fans per user here: it
               # carries the same key as the user's own copy, so the module system
               # applies the two once, and the R6 drop (#694 §11a), which matches
