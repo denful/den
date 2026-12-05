@@ -225,6 +225,15 @@ let
     {
       den.aspects.xx.yy.k.nixos = den.aspects.a1.c.k.nixos;
     };
+  slashSibling =
+    { den, ... }:
+    {
+      den.aspects.a1.c.k = kp "source" // {
+        name = "renamed";
+      };
+      den.aspects.a1."c/k" = kp "other";
+      den.aspects.xx.yy.k.nixos = den.aspects.a1.c.k.nixos;
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -2112,6 +2121,56 @@ in
         ];
       }
     );
+    # Positions are told apart as lists: `a1."c/k"` is not `a1.c.k`.
+    test-slash-named-sibling-then-carrier =
+      sortedCell [ slashSibling ]
+        (den: [
+          den.aspects.a1."c/k"
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    test-slash-named-sibling-carrier-first =
+      sortedCell [ slashSibling ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.a1."c/k"
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    # The same for content carried from a namespace.
+    test-slash-named-namespace-origins =
+      sortedCell
+        [
+          {
+            den.ful.ns.a1.c.k.nixos.boot.kernelParams = [ "nac-ns-k" ];
+            den.ful.ns.a1."c/k".nixos.boot.kernelParams = [ "nac-ns-slash" ];
+          }
+          (
+            { den, ... }:
+            {
+              den.aspects.xx.yy.k.nixos = den.ful.ns.a1.c.k.nixos;
+            }
+          )
+          (
+            { den, ... }:
+            {
+              den.aspects.pp.qq.k.nixos = den.ful.ns.a1."c/k".nixos;
+            }
+          )
+        ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.pp.qq.k
+        ])
+        [
+          "nac-ns-k"
+          "nac-ns-slash"
+        ];
     test-module-keys-distinct-renamed = denTest (
       {
         den,

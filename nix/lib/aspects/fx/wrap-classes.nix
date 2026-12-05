@@ -121,10 +121,12 @@ let
   # Which keys the nodes this walk emitted from take, by node position and by
   # key. Read lazily: only carried content asks, and only nodes the walk
   # reached are in it, so no other node is evaluated to answer.
+  # Positions are compared as lists: joined with "/", `a1.c.k` and `a1."c/k"`
+  # would read as one.
+  positionKey = builtins.toJSON;
   ownersOf =
     scopedClassImportsRaw:
     let
-      inherit (den.lib.aspects.fx.identity) pathKey;
       emitted = builtins.filter (e: e.__rawEntry or false && (e.nodePath or null) != null) (
         lib.concatMap (lib.concatMap lib.id) (
           map builtins.attrValues (builtins.attrValues scopedClassImportsRaw)
@@ -134,8 +136,8 @@ let
         keyOf: valOf: builtins.mapAttrs (_: es: lib.unique (map valOf es)) (builtins.groupBy keyOf emitted);
     in
     {
-      keysByPath = group (e: pathKey e.nodePath) (e: e.nodeKey);
-      pathsByKey = group (e: e.nodeKey) (e: pathKey e.nodePath);
+      keysByPath = group (e: positionKey e.nodePath) (e: e.nodeKey);
+      pathsByKey = group (e: e.nodeKey) (e: positionKey e.nodePath);
     };
 
   # Carried content meets its original under the key the original node was
@@ -146,8 +148,7 @@ let
   contentNodeKey =
     owners: node:
     let
-      inherit (den.lib.aspects.fx.identity) pathKey;
-      at = pathKey node;
+      at = positionKey node;
       keys = if owners == null then [ ] else owners.keysByPath.${at} or [ ];
       key = builtins.head keys;
     in

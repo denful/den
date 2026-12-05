@@ -281,7 +281,8 @@ let
           # A carried group is keyed as its origin's node keys it: that node's
           # identity under the class key it was written at. The node's own
           # group is keyed by position, which is how it keys itself.
-          contentBase = if origin == own then null else qualifier + identity.pathKey (lib.init origin);
+          # The position as a list: joined with "/", `a1.c.k` and `a1."c/k"` read as one.
+          contentBase = if origin == own then null else qualifier + builtins.toJSON (lib.init origin);
           # Unqualified, the key is settled once the walk is done: the key the
           # original node emits under if it was reached, a key of its own if it
           # was not or another node emits under the same key (wrap-classes.nix).
