@@ -102,14 +102,13 @@ let
     let
       nodeIdentity = entry.identity or "<anon>";
       isAnon = den.lib.aspects.fx.identity.isAnonIdentity nodeIdentity;
-      finalIdentity =
-        if isContextDependent then
-          nodeIdentity
-        else
-          den.lib.aspects.fx.identity.stripCtxSuffix nodeIdentity;
+      final = id: if isContextDependent then id else den.lib.aspects.fx.identity.stripCtxSuffix id;
+      finalIdentity = final nodeIdentity;
     in
     {
       inherit nodeIdentity isAnon finalIdentity;
+      # The identity the position a definition was first merged at keys it by (#814).
+      contentIdentity = if entry ? contentIdentity then final entry.contentIdentity else finalIdentity;
     };
 
   # Apply location and key-based dedup wrapping to a module.
@@ -119,17 +118,36 @@ let
       finalModule,
       isAnon,
       finalIdentity,
+      contentIdentity,
     }:
     let
       finalLoc = "${class}@${finalIdentity}";
+      contentLoc = "${class}@${contentIdentity}";
     in
     if isAnon then
       lib.setDefaultModuleLocation finalLoc finalModule
     else
       {
+        # Delivery reads this key as the module's location, so it stays positional.
         key = finalLoc;
         _file = finalLoc;
-        imports = [ finalModule ];
+        # Content an alias carries from another position is keyed, one level
+        # in, as that position keys it, so the module system applies it once.
+        imports = [ (if contentLoc == finalLoc then finalModule else withKey contentLoc finalModule) ];
+      };
+
+  # The module itself carrying `key`, at its own depth: the module system
+  # orders definitions by import depth, so a wrapper level would move them.
+  withKey =
+    key: m:
+    if lib.isFunction m then
+      lib.setFunctionArgs (args: withKey key (m args)) (lib.functionArgs m)
+    else if builtins.isAttrs m && !(m ? key) && (m._type or "module") == "module" then
+      m // { inherit key; }
+    else
+      {
+        inherit key;
+        imports = [ m ];
       };
 
   # A validator's location: its module's, with this suffix.
@@ -195,6 +213,7 @@ let
         nodeIdentity
         isAnon
         finalIdentity
+        contentIdentity
         ;
       wrappedMod = wrapModule {
         inherit
@@ -202,6 +221,7 @@ let
           finalModule
           isAnon
           finalIdentity
+          contentIdentity
           ;
       };
       validatorMod = buildValidatorModule { inherit class nodeIdentity result; };

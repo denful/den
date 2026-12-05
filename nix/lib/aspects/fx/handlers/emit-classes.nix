@@ -138,6 +138,7 @@ let
       isContextDependent,
       sharedFanOutFor ? null,
       defPos ? null,
+      contentIdentity ? null,
     }:
     fx.send "emit-class" (
       {
@@ -154,7 +155,84 @@ let
       }
       // lib.optionalAttrs (sharedFanOutFor != null) { inherit sharedFanOutFor; }
       // lib.optionalAttrs (defPos != null) { inherit defPos; }
+      // lib.optionalAttrs (contentIdentity != null) { inherit contentIdentity; }
     );
+
+  # A class key's definitions, split by the position each was first merged at
+  # (types.nix `__origin`). A definition an alias carries from another position
+  # is that position's content, so its group is keyed as the original keys it
+  # and the module system applies it once however many positions reach it
+  # (#814). The node itself, its location and the definitions written at it
+  # stay positional. Only a node at its own position splits: one that carries
+  # another's identity (a root alias) already emits under that identity.
+  originGroups =
+    aspect: nodeIdentity: k:
+    let
+      raw = aspect.${k};
+      nodeChain = aspect.__aspectChain or null;
+      own = nodeChain ++ [ k ];
+      isWrapper = v: builtins.isAttrs v && v ? __contentValues;
+      # A bare value (a class function) has no definition list of its own, and
+      # re-merging the node as an include wraps it under the node's position.
+      # The one node definition holding it still records where it was written.
+      holders = builtins.filter (cv: builtins.isAttrs cv.value && cv.value ? ${k}) (
+        aspect.__contentValues or [ ]
+      );
+      holder = builtins.head holders;
+      cvs =
+        if builtins.length holders == 1 && holder ? __origin && !(isWrapper holder.value.${k}) then
+          [
+            {
+              value = raw;
+              __origin = holder.__origin ++ [ k ];
+              __originNs = holder.__originNs or [ ];
+            }
+          ]
+        else if isWrapper raw then
+          raw.__contentValues
+        else
+          [ ];
+      originOf = cv: cv.__origin or own;
+      # A namespace's positions repeat local ones, so its origins are qualified by it.
+      groupOf = cv: {
+        origin = originOf cv;
+        ns = cv.__originNs or [ ];
+      };
+      base = identity.baseKey aspect;
+      native = [
+        {
+          value = raw;
+          contentBase = null;
+        }
+      ];
+    in
+    if
+      nodeChain == null
+      || identity.pathKey nodeChain != base
+      || !(lib.hasPrefix base nodeIdentity)
+      || !(builtins.any (cv: originOf cv != own) cvs)
+    then
+      native
+    else
+      map (
+        g:
+        let
+          inherit (g) origin ns;
+          ofOrigin = builtins.filter (cv: groupOf cv == g) cvs;
+        in
+        {
+          value =
+            if builtins.length ofOrigin < builtins.length cvs then
+              raw // { __contentValues = ofOrigin; }
+            else
+              raw;
+          # Every group is keyed as its origin keys it, the node's own included.
+          contentBase =
+            lib.optionalString (ns != [ ] && origin != own) "<${lib.concatStringsSep "." ns}>/"
+            + identity.pathKey (lib.init origin)
+            + lib.removePrefix base nodeIdentity;
+        }
+      ) (lib.unique (map groupOf cvs));
 
   emitClassKey =
     aspect: ctx: fanCtx: aspectPolicy: globalPolicy: contextDep: nodeIdentity: k:
@@ -165,13 +243,6 @@ let
       # does, each emits on its own, at the fanning scope and at the kind's own
       # scope alike, so a fanned copy and the descendant's own copy are keyed
       # alike.
-      # A bare list is already its modules; only a wrapper's definitions are
-      # split, so a list is flattened exactly once.
-      defs =
-        if builtins.isList aspect.${k} then
-          aspect.${k}
-        else
-          splitListDefs (unwrapContentValuesAll aspect.${k});
       hasParentKind = kind: builtins.length (argClass.ancestorChain schema kind) > 1;
       namesEntity =
         m:
@@ -181,14 +252,38 @@ let
             inherit ctx;
             inherit (fanCtx) scopeKind;
           } m != [ ];
-      modules =
+      modulesOf =
+        raw:
+        let
+          # A bare list is already its modules; only a wrapper's definitions are
+          # split, so a list is flattened exactly once.
+          defs = if builtins.isList raw then raw else splitListDefs (unwrapContentValuesAll raw);
+        in
         if builtins.length defs > 1 && builtins.any namesEntity defs then
           defs
         else
-          unwrapContentValuesList aspect.${k};
-      isMulti = builtins.length modules > 1;
+          unwrapContentValuesList raw;
+      # Each group emits as its origin would; contentId is what the origin keys a module by.
+      entries = lib.concatMap (
+        g:
+        let
+          modules = modulesOf g.value;
+        in
+        lib.imap0 (j: module: {
+          inherit module;
+          contentId =
+            if g.contentBase == null then
+              null
+            else if builtins.length modules > 1 then
+              "${g.contentBase}[${toString j}]"
+            else
+              g.contentBase;
+        }) modules
+      ) (originGroups aspect nodeIdentity k);
+      isMulti = builtins.length entries > 1;
       mkEntry =
-        idx: module:
+        idx:
+        { module, contentId }:
         let
           mkFanEntry =
             fc:
@@ -208,10 +303,12 @@ let
                   nodeIdentity + index
                 else
                   nodeBase + index + lib.removePrefix nodeBase nodeIdentity;
+              suffix = entityIdSuffix fc.ctx entityArgs;
             in
             emitClassEntry {
               class = k;
-              identity = baseIdFor + entityIdSuffix fc.ctx entityArgs;
+              identity = baseIdFor + suffix;
+              contentIdentity = if contentId == null then null else contentId + suffix;
               inherit
                 module
                 aspectPolicy
@@ -240,7 +337,7 @@ let
           )
         );
     in
-    fx.seq (lib.imap0 mkEntry modules);
+    fx.seq (lib.imap0 mkEntry entries);
 
   # One entry per definition: quirk values accumulate at assembly, so several
   # definitions of the same pipe key on one aspect must stay separate.
