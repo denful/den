@@ -133,8 +133,9 @@ let
 
       # The hook's host-class output, resolved at the user's ctx, crosses to the
       # host; its other classes stay local through the include above. Its own
-      # schema policy: provides dedup by policy name, class and path, so sharing
-      # userDetectFn with the host-module provide would drop one of them.
+      # schema policy: provides dedup by policy name, class, path and index
+      # within the firing, so its own name keeps its key apart from
+      # userDetectFn's host-module provide whatever that list holds.
       hookDeliveryFn =
         {
           host,

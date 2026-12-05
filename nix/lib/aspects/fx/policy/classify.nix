@@ -140,7 +140,16 @@ let
         r: map (ie: ie // { __instantiatePolicyName = r.policyName; }) r.instantiateEffects
       ) classified;
       provideEffects = builtins.concatMap (
-        r: map (pe: pe // { __providePolicyName = r.policyName; }) r.provideEffects
+        r:
+        # The index tells one firing's provides apart (edges/provides.nix).
+        lib.imap0 (
+          i: pe:
+          pe
+          // {
+            __providePolicyName = r.policyName;
+            __provideIndex = i;
+          }
+        ) r.provideEffects
       ) classified;
       pipeEffects = builtins.concatMap (
         r: map (pe: pe // { __pipePolicyName = r.policyName; }) r.pipeEffects

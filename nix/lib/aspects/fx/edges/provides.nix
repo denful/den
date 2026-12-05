@@ -15,9 +15,9 @@
 # materialization — the trace keeps the `mergeHalf = "default-fold"` annotation
 # per the §3a oracle convention). M stays the closed enum — provides adds no mode.
 #
-# Edge identity / dedup is the composite key `(policyName, intoClass, path)` — NOT
-# scope-keyed: two provides from one policy into one class+path collapse to one
-# edge regardless of which scope registered them (first-occurrence-wins). This is
+# Edge identity / dedup is the composite key `(policyName, intoClass, path, index)`
+# — NOT scope-keyed: the same provide of one policy into one class+path collapses
+# to one edge regardless of which scope registered it (first-occurrence-wins). This is
 # deliberately coarser than route dedup (which keys on scope): provides identity
 # is policy-authored intent, not scope of registration (§B Decision 1).
 #
@@ -31,8 +31,10 @@ let
   inherit (import ./edge.nix { inherit lib; }) mkEdge collected rootTarget;
   inherit (import ../scope-walk.nix { inherit lib; }) dedupByKey;
 
-  # Dedup provides by composite key (policyName/class/path). Null-keyed specs
-  # (no __providePolicyName) are always kept. First-occurrence wins.
+  # Dedup provides by composite key (policyName/class/path#index). Null-keyed
+  # specs (no __providePolicyName) are always kept. First-occurrence wins.
+  # The index is the provide's place among one firing's provides, so a policy
+  # returning several into one class and path keeps them all.
   # A provide naming a `receiver` also keys on its source entity and its target
   # scope: one battery policy firing at every user scope delivers each user's
   # settings separately, and id_hash is parent-blind, so the same user name
@@ -44,7 +46,9 @@ let
       s:
       let
         pn = s.__providePolicyName or null;
-        base = "${pn}/${s.class}/${lib.concatStringsSep "/" (s.path or [ ])}";
+        base = "${pn}/${s.class}/${lib.concatStringsSep "/" (s.path or [ ])}#${
+          toString (s.__provideIndex or "")
+        }";
       in
       if pn == null then
         null
