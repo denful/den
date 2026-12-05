@@ -345,16 +345,26 @@ let
       # (or none) their origin would give them, and carried modules take
       # positions after those: an index the node's own content never uses.
       groups = map (g: g // { modules = modulesOf g.value; }) (originGroups aspect nodeIdentity k);
-      ownCount = lib.foldl' (
-        n: g: n + (if g.contentBase == null then builtins.length g.modules else 0)
-      ) 0 groups;
       ordinal = j: n: if n > 1 then "[${toString j}]" else "";
-      # A split node places an index before the node's ctx part ("/{…}") on a
-      # module that is not context-dependent: that part is stripped from its
-      # key, and an index after it would go with it. A context-dependent
-      # module keeps the ctx part, and its index where a node without carried
-      # content puts it, so carried and original copies still meet.
-      split = builtins.any (g: g.contentBase != null) groups;
+      # Whether the node, without carried content, emits one module per
+      # definition (`N[i]` for every i) or one module (`N`): the node's own
+      # modules take only keys from that set, so a split never makes a key
+      # the node would not have had, which an authored name could also make.
+      perDefinition =
+        let
+          raw = aspect.${k};
+          defs = if builtins.isList raw then raw else splitListDefs (unwrapContentValuesAll raw);
+        in
+        builtins.length defs > 1 && builtins.any namesEntity defs;
+      # Carried modules are indexed in a form of their own (`[<+>i]`), which
+      # stripDefIndex reads as an index of their node but an index of the
+      # node's own (`[i]`), or an authored name like `k[1]`, never takes.
+      carriedAt = i: "[<+>${toString i}]";
+      # A carried content key places its index before the node's ctx part
+      # ("/{…}") on a module that is not context-dependent: that part is
+      # stripped from its key, and an index after it would go with it. A
+      # context-dependent module keeps the ctx part, and its index where a node
+      # puts it, so carried and original copies still meet.
       base = identity.baseKey aspect;
       ctxPart = lib.removePrefix base nodeIdentity;
       # Only reached at a split node, whose identity is its base plus ctx part.
@@ -375,7 +385,13 @@ let
                 ++ lib.imap0 (j: module: {
                   inherit module;
                   position =
-                    if g.contentBase == null then ordinal j n else "[${toString (ownCount + acc.carried + j)}]";
+                    if g.contentBase != null then
+                      null
+                    else if n == 1 && perDefinition then
+                      "[0]"
+                    else
+                      ordinal j n;
+                  carriedIndex = acc.carried + j;
                   inherit (g) contentBase contentNode;
                   contentOrdinal = ordinal j n;
                   inherit (g) contentClass;
@@ -394,6 +410,7 @@ let
         {
           module,
           position,
+          carriedIndex,
           contentBase,
           contentNode,
           contentOrdinal,
@@ -413,12 +430,11 @@ let
               baseIdFor =
                 if !isMulti then
                   nodeIdentity
-                else if split then
-                  place ctxDep base position
                 else if ctxDep then
-                  nodeIdentity + position
+                  nodeIdentity + indexOf
                 else
-                  nodeBase + position + lib.removePrefix nodeBase nodeIdentity;
+                  nodeBase + indexOf + lib.removePrefix nodeBase nodeIdentity;
+              indexOf = if position == null then carriedAt carriedIndex else position;
               suffix = entityIdSuffix fc.ctx entityArgs;
             in
             emitClassEntry {

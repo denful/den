@@ -41,7 +41,8 @@ let
   stripDefIndex =
     id:
     let
-      m = builtins.match "(.*)\\[[0-9]+]" id;
+      # `[<+>n]`: a carried module's index (handlers/emit-classes.nix).
+      m = builtins.match "(.*)\\[(<\\+>)?[0-9]+]" id;
     in
     if m == null then id else builtins.head m;
 

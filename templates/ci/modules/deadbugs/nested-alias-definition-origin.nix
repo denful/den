@@ -266,6 +266,14 @@ let
       den.aspects.xx.yy.k.nixos = den.ful."roles/{site}".a1.c.left.nixos;
       den.aspects.pp.qq.k.nixos = den.ful."roles/{site}".a1.c.right.nixos;
     };
+  indexSibling =
+    { den, ... }:
+    {
+      den.aspects.a1.c.k = kp "source";
+      imports = [ { den.aspects.xx.yy = den.aspects.a1.c; } ];
+      den.aspects.xx.yy.k = kp "extension";
+      den.aspects.xx.yy."k[1]" = kp "authored";
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -1600,6 +1608,10 @@ in
           "o1"
           "o2"
         ]);
+    # xx.yy.k emits one module per definition (they name a user), so its sole
+    # own definition keeps an index (`[0]`) the chain's carried copy does not
+    # know of: e1 applies twice, as on main, rather than risk a key outside
+    # the node's own set.
     test-chain-own-defs-each-level =
       sortedCell
         [
@@ -1622,6 +1634,7 @@ in
           den.aspects.a1.c.k
         ])
         (perUser [
+          "e1"
           "e1"
           "o1"
           "o2"
@@ -2274,6 +2287,126 @@ in
           "nac-left"
           "nac-right"
         ];
+    # A carried module's location is its own form, never an index an
+    # authored sibling name (`k[1]`) also makes.
+    test-index-named-sibling-alias-first =
+      sortedCell [ indexSibling ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.xx.yy."k[1]"
+        ])
+        [
+          "nac-authored"
+          "nac-extension"
+          "nac-source"
+        ];
+    test-index-named-sibling-first =
+      sortedCell [ indexSibling ]
+        (den: [
+          den.aspects.xx.yy."k[1]"
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-authored"
+          "nac-extension"
+          "nac-source"
+        ];
+    test-index-renamed-sibling =
+      sortedCell
+        [
+          { den.aspects.a1.c.k = kp "source"; }
+          nestedAlias
+          { den.aspects.xx.yy.k = kp "extension"; }
+          {
+            den.aspects.xx.yy.zz = kp "authored" // {
+              name = "k[1]";
+            };
+          }
+        ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.xx.yy.zz
+        ])
+        [
+          "nac-authored"
+          "nac-extension"
+          "nac-source"
+        ];
+    test-index-named-siblings-two-groups =
+      sortedCell
+        [
+          base
+          { den.aspects.b1.d.k = kp "dk"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.xx.yy = lib.mkMerge [
+                den.aspects.a1.c
+                den.aspects.b1.d
+              ];
+            }
+          )
+          { den.aspects.xx.yy.k = kp "extension"; }
+          { den.aspects.xx.yy."k[1]" = kp "k1"; }
+          { den.aspects.xx.yy."k[2]" = kp "k2"; }
+        ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.xx.yy."k[1]"
+          den.aspects.xx.yy."k[2]"
+        ])
+        [
+          "nac-dk"
+          "nac-extension"
+          "nac-k"
+          "nac-k1"
+          "nac-k2"
+        ];
+    test-index-named-sibling-fanned =
+      sortedCell
+        [
+          indexSibling
+          (fanned (den: [
+            den.aspects.xx.yy.k
+            den.aspects.xx.yy."k[1]"
+          ]))
+        ]
+        par
+        [
+          "nac-authored"
+          "nac-extension"
+          "nac-source"
+        ];
+    # A node whose modules are all carried still lands as itself.
+    test-late-hasaspect-all-carried =
+      cell
+        [
+          base
+          { den.aspects.b1.d.k = kp "dk"; }
+          (
+            { den, ... }:
+            {
+              den.aspects.xx.yy = lib.mkMerge [
+                den.aspects.a1.c
+                den.aspects.b1.d
+              ];
+            }
+          )
+          lateReader
+        ]
+        (den: [
+          den.aspects.reader
+          den.aspects.xx.yy.k
+        ])
+        lateRead
+        {
+          kp = [
+            "nac-dk"
+            "nac-k"
+          ];
+          orig = "f";
+          alias = "T";
+        };
     test-module-keys-distinct-renamed = denTest (
       {
         den,
