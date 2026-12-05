@@ -36,7 +36,20 @@ in
         complexRoute = spec // {
           sourceScopeId = scope;
           __complexForward = true;
+          # A source with no identity is keyed by the forward's declaration:
+          # the walk names it from the declaring aspect and its includes
+          # index, so two declarations stay apart while one declaration
+          # reached twice keeps one key and dedupes. A fanned copy's name also
+          # carries its ctxId; that is dropped so the copy keys as the same
+          # declaration does at the entity's own scope, which shadows it.
+          adapterKey = if spec.anonSource then "${spec.adapterKey}<@${declaration}" else spec.adapterKey;
         };
+        declaration =
+          let
+            name = param.aspect.name or "<anon>";
+            c = param.aspect.__ctxId or null;
+          in
+          if c == null then name else lib.replaceStrings [ "/{${c}}" "/${c}" ] [ "" "" ] name;
 
         route = if isTier1 then simpleRoute else complexRoute;
       in

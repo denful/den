@@ -166,7 +166,7 @@ let
         };
       })
       (edge {
-        source = synthesize "homeManager/${os}/home-manager/users/${user}" "homeManager" os;
+        source = synthesize "homeManager/${os}/home-manager/users/${user}<user" "homeManager" os;
         target = rootT "host:${host}" os;
         path = [
           "home-manager"
@@ -574,7 +574,7 @@ in
         };
         expected = {
           synth = lib.replicate 2 (edge {
-            source = synthesize "homeManager/nixos/home-manager/users/tux" "homeManager" "nixos";
+            source = synthesize "homeManager/nixos/home-manager/users/tux<user" "homeManager" "nixos";
             target = rootT "host:igloo" "nixos";
             path = [
               "home-manager"

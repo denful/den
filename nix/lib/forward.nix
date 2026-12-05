@@ -62,13 +62,22 @@ let
         )
       ];
 
-      adapterKey = lib.concatStringsSep "/" (
-        [
-          fromClass
-          intoClass
-        ]
-        ++ staticIntoPath
-      );
+      # The source aspect is part of a forward's identity: routes dedupe and the
+      # guarded adapter declares `den.fwd.<adapterKey>` on this key, so two
+      # forwards differing only in `fromAspect` must not share it. A source
+      # with no identity of its own (an inline attrset, a bare function) is
+      # keyed by the forward's declaration instead, in compile-forward.
+      sourceKey = den.lib.aspects.fx.identity.baseKey rawAspect;
+      anonSource = fwd ? fromAspect && den.lib.aspects.fx.identity.isAnonIdentity sourceKey;
+      adapterKey =
+        lib.concatStringsSep "/" (
+          [
+            fromClass
+            intoClass
+          ]
+          ++ staticIntoPath
+        )
+        + lib.optionalString (fwd ? fromAspect && !anonSource) "<${sourceKey}";
 
       guardArgs = if guard == null then { } else lib.functionArgs guard;
       guardFn =
@@ -117,6 +126,7 @@ let
           needsAdapter
           needsTopLevelAdapter
           adapterKey
+          anonSource
           guardFn
           guardArgs
           intoPathArgs

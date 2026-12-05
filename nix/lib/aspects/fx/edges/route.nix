@@ -716,7 +716,12 @@ let
       (spawnNode {
         from = scopeParent.${spec.sourceScopeId} or spec.sourceScopeId;
         class = spec.fromClass;
-        aspect = den.lib.aspects.normalizeRoot spec.sourceAspect;
+        # normalizeRoot names a bare function `<bare-fn>`, which keys its class
+        # modules; two anonymous sources would then share that key and the
+        # module system would keep one. An anonymous source stays anonymous.
+        aspect =
+          den.lib.aspects.normalizeRoot spec.sourceAspect
+          // lib.optionalAttrs (spec.anonSource or false) { name = "<anon>"; };
         bindings = mkSourceScopeBindings {
           inherit scopeContexts scopeEntityKind;
           sourceScopeId = spec.sourceScopeId;
