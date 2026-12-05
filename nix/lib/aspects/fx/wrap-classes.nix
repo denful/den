@@ -121,9 +121,7 @@ let
   # Which keys the nodes this walk emitted from take, by node position and by
   # key. Read lazily: only carried content asks, and only nodes the walk
   # reached are in it, so no other node is evaluated to answer.
-  # Positions are compared as lists: joined with "/", `a1.c.k` and `a1."c/k"`
-  # would read as one.
-  positionKey = builtins.toJSON;
+  inherit (den.lib.aspects.fx.identity) positionKey;
   ownersOf =
     scopedClassImportsRaw:
     let

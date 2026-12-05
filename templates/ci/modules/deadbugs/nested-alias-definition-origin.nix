@@ -250,6 +250,14 @@ let
       ];
     }
   ];
+  braceOrigins =
+    { den, ... }:
+    {
+      den.aspects.a1."c/{left".nixos.boot.kernelParams = [ "nac-left" ];
+      den.aspects.a1."c/{right".nixos.boot.kernelParams = [ "nac-right" ];
+      den.aspects.xx.yy.k.nixos = den.aspects.a1."c/{left".nixos;
+      den.aspects.pp.qq.k.nixos = den.aspects.a1."c/{right".nixos;
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -2186,6 +2194,56 @@ in
         [
           "nac-ns-k"
           "nac-ns-slash"
+        ];
+    # A position's names are opaque in its key: a `/{` in one is not read
+    # as the start of a ctx part.
+    test-brace-named-origins =
+      sortedCell [ braceOrigins ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.pp.qq.k
+        ])
+        [
+          "nac-left"
+          "nac-right"
+        ];
+    test-brace-named-origins-reversed =
+      sortedCell [ braceOrigins ]
+        (den: [
+          den.aspects.pp.qq.k
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-left"
+          "nac-right"
+        ];
+    test-brace-named-namespace-origins =
+      sortedCell
+        [
+          {
+            den.ful.ns.a1."c/{left".nixos.boot.kernelParams = [ "nac-left" ];
+            den.ful.ns.a1."c/{right".nixos.boot.kernelParams = [ "nac-right" ];
+          }
+          (
+            { den, ... }:
+            {
+              den.aspects.xx.yy.k.nixos = den.ful.ns.a1."c/{left".nixos;
+            }
+          )
+          (
+            { den, ... }:
+            {
+              den.aspects.pp.qq.k.nixos = den.ful.ns.a1."c/{right".nixos;
+            }
+          )
+        ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.pp.qq.k
+        ])
+        [
+          "nac-left"
+          "nac-right"
         ];
     test-module-keys-distinct-renamed = denTest (
       {
