@@ -22,6 +22,7 @@ First step is to clone the `bogus` template and edit `modules/bug.nix`.
 
 ```console
 nix flake init -t github:denful/den#bogus
+git init && git add -A
 nix flake update den
 vim modules/bug.nix
 nix flake check
