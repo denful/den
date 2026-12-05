@@ -129,7 +129,7 @@ let
     );
 in
 {
-  flake.tests.deadbugs.aspect-name-collision = {
+  flake.tests.aspect-name-collision = {
 
     test-toplevel-same-name-throws = cell (toplevel (den: [
       den.aspects.nc-qa
