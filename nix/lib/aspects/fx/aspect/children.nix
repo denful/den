@@ -17,16 +17,28 @@ let
   inherit (import ../handlers/constraint.nix { inherit lib den; }) resolveClaim;
   inherit (import ./claim.nix { inherit lib den; }) claimPolicyNameAt;
 
+  # A walk-position name: the parent's identity and the sibling index. A
+  # fanned parent's binding is kept out of it: identity.key carries the binding
+  # as the `{ctxId}` suffix, and stripCtxSuffix cuts a key at its first `/{`,
+  # so a binding inside the name would reduce every sibling to its parent's
+  # base. Kept out, static content is one copy per sibling across the fan, as
+  # without one. Only the parent's own suffix is removed: a `/{` in an authored
+  # name is part of the name.
   nameIndexed =
-    state: base: idx: ctxId:
+    state: parentCtxId: base: idx:
     let
       chain = ((state.scopedIncludesChain or (_: { })) null).${state.currentScope} or [ ];
-      parent = if chain == [ ] then "<root>" else lib.last chain;
-      suffix = if ctxId != null then "/${ctxId}" else "";
+      parent =
+        if chain == [ ] then
+          "<root>"
+        else if parentCtxId == null then
+          lib.last chain
+        else
+          lib.removeSuffix "/{${parentCtxId}}" (lib.last chain);
     in
-    "${parent}/${base}:${toString idx}${suffix}";
+    "${parent}/${base}:${toString idx}";
 
-  nameAnon = state: nameIndexed state "<anon>";
+  nameAnon = state: parentCtxId: nameIndexed state parentCtxId "<anon>";
 
   # Synthetic names like "<when>" repeat per constructor; index them so
   # siblings don't dedup-collide at the gate.
@@ -285,13 +297,13 @@ let
             else if !(isMeaningfulName childName) then
               withScope
               // {
-                name = nameAnon state idx (withScope.__ctxId or null);
+                name = nameAnon state parentCtxId idx;
                 __walkStamped = true;
               }
             else if isSyntheticName childName then
               withScope
               // {
-                name = nameIndexed state childName idx (withScope.__ctxId or null);
+                name = nameIndexed state parentCtxId childName idx;
                 __walkStamped = true;
               }
             else
