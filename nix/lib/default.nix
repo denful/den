@@ -41,6 +41,7 @@ let
     synthesizePolicies = ./synthesize-policies.nix;
     fx = ./fx.nix;
     schema = ./schema.nix;
+    cond = ./cond.nix;
   };
 in
 den-lib

@@ -264,7 +264,6 @@ in
         den.users.tux.groups = [ "wheel" ];
         den.users.tux.shell = throw "den-test: tux.shell forced";
         den.users.bob.groups = throw "den-test: bob forced";
-        den.users.carol = throw "den-test: carol forced";
         den.hosts.x86_64-linux.igloo.users.tux.groups = [ "video" ];
         den.hosts.x86_64-linux.igloo.users.bob = { };
         expr = (tuxOf den).groups;
@@ -273,6 +272,24 @@ in
           "video"
           "wheel"
         ];
+      }
+    );
+
+    # A registry entry that can't be evaluated at all is a config error: finding the users that carry
+    # `hosts` reads every entry once. The error keeps its own message; den adds the user's name as
+    # context ("while finding user assignments: den.users.carol could not be evaluated").
+    test-lazy-siblings-broken-entry = denTest (
+      { den, ... }:
+      {
+        imports = [ groupsOpt ];
+        den.users.tux.groups = [ "wheel" ];
+        den.users.carol = throw "den-test: carol forced";
+        den.hosts.x86_64-linux.igloo.users.tux.groups = [ "video" ];
+        expr = (tuxOf den).groups;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den-test: carol forced";
+        };
       }
     );
 
