@@ -77,7 +77,12 @@ let
       fx.bind (sendEach "register-instantiate" (e: e.value) instantiateEffects) (
         _:
         sendEach "register-provide" (
-          e: e.value // { __providePolicyName = e.__providePolicyName or null; }
+          e:
+          e.value
+          // {
+            __providePolicyName = e.__providePolicyName or null;
+            __provideIndex = e.__provideIndex or null;
+          }
         ) provideEffects
       )
     );

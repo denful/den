@@ -15,9 +15,11 @@
 # materialization — the trace keeps the `mergeHalf = "default-fold"` annotation
 # per the §3a oracle convention). M stays the closed enum — provides adds no mode.
 #
-# Edge identity / dedup is the composite key `(policyName, intoClass, path)` — NOT
-# scope-keyed: two provides from one policy into one class+path collapse to one
-# edge regardless of which scope registered them (first-occurrence-wins). This is
+# Edge identity / dedup is the composite key `(policyName, intoClass, path, index)`
+# — NOT scope-keyed: provides of one policy into one class+path collapse across
+# the scopes that registered it (first-occurrence-wins). The index identifies a
+# provide only within one firing; two firings sharing a key are equated by
+# position, which is not provide identity (an open case). This is
 # deliberately coarser than route dedup (which keys on scope): provides identity
 # is policy-authored intent, not scope of registration (§B Decision 1).
 #
@@ -31,8 +33,13 @@ let
   inherit (import ./edge.nix { inherit lib; }) mkEdge collected rootTarget;
   inherit (import ../scope-walk.nix { inherit lib; }) dedupByKey;
 
-  # Dedup provides by composite key (policyName/class/path). Null-keyed specs
-  # (no __providePolicyName) are always kept. First-occurrence wins.
+  # Dedup provides by composite key (policyName, class, path, index), as a JSON
+  # tuple so a field holding a delimiter (`getty@tty1`) cannot alias another
+  # key. Null-keyed
+  # specs (no __providePolicyName) are always kept. First-occurrence wins.
+  # The index is the provide's place among one firing's provides, so a policy
+  # returning several into one class and path keeps them all. It means nothing
+  # across firings.
   # A provide naming a `receiver` also keys on its source entity and its target
   # scope: one battery policy firing at every user scope delivers each user's
   # settings separately, and id_hash is parent-blind, so the same user name
@@ -44,14 +51,25 @@ let
       s:
       let
         pn = s.__providePolicyName or null;
-        base = "${pn}/${s.class}/${lib.concatStringsSep "/" (s.path or [ ])}";
+        receiverPart =
+          if (s.receiver or null) != null then
+            [
+              (entityOf s.sourceScopeId)
+              (targetOf s)
+            ]
+          else
+            null;
       in
       if pn == null then
         null
-      else if (s.receiver or null) != null then
-        "${base}@${entityOf s.sourceScopeId}>${targetOf s}"
       else
-        base
+        builtins.toJSON [
+          pn
+          s.class
+          (s.path or [ ])
+          (s.__provideIndex or null)
+          receiverPart
+        ]
     );
 
   # ===== materialization (ported from resolve.nix:applyProvides) ==========

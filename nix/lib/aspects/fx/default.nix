@@ -19,6 +19,7 @@
   edges = {
     edge = import ./edges/edge.nix { inherit lib; };
     pi = import ./edges/pi.nix { inherit lib; };
+    provides = import ./edges/provides.nix { inherit lib den; };
     toposort = import ./edges/toposort.nix { inherit lib; };
     materialize = import ./edges/materialize.nix { inherit lib den; };
     materializeUnified = import ./edges/materialize-unified.nix { inherit lib den; };
