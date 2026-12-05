@@ -17,14 +17,19 @@ let
   inherit (import ../handlers/constraint.nix { inherit lib den; }) resolveClaim;
   inherit (import ./claim.nix { inherit lib den; }) claimPolicyNameAt;
 
+  # A walk-position name: the parent's base identity and the sibling index.
+  # A fanned instance's binding is kept out of it: identity.key carries the
+  # binding as the `{ctxId}` suffix, and stripCtxSuffix cuts a key at its first
+  # `/{`, so a binding inside the name would reduce every sibling to its
+  # parent's base. Kept out, static content is one copy per sibling across the
+  # fan, as without one.
   nameIndexed =
-    state: base: idx: ctxId:
+    state: base: idx:
     let
       chain = ((state.scopedIncludesChain or (_: { })) null).${state.currentScope} or [ ];
-      parent = if chain == [ ] then "<root>" else lib.last chain;
-      suffix = if ctxId != null then "/${ctxId}" else "";
+      parent = if chain == [ ] then "<root>" else identity.stripCtxSuffix (lib.last chain);
     in
-    "${parent}/${base}:${toString idx}${suffix}";
+    "${parent}/${base}:${toString idx}";
 
   nameAnon = state: nameIndexed state "<anon>";
 
@@ -285,13 +290,13 @@ let
             else if !(isMeaningfulName childName) then
               withScope
               // {
-                name = nameAnon state idx (withScope.__ctxId or null);
+                name = nameAnon state idx;
                 __walkStamped = true;
               }
             else if isSyntheticName childName then
               withScope
               // {
-                name = nameIndexed state childName idx (withScope.__ctxId or null);
+                name = nameIndexed state childName idx;
                 __walkStamped = true;
               }
             else

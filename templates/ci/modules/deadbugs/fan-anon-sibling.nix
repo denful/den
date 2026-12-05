@@ -1,0 +1,210 @@
+# Regression: under a fanned `{ user, ... }:` parent, a second anonymous
+# inline child was silently dropped. Two anonymous siblings gave only the
+# first; without the fan both appeared. Each authored sibling is kept once
+# across the fan: static content stays one copy per declaration whatever the
+# number of users.
+{ denTest, lib, ... }:
+let
+  kp = igloo: builtins.filter (lib.hasPrefix "fas-") igloo.boot.kernelParams;
+  grp = igloo: u: builtins.filter (lib.hasPrefix "fas-") igloo.users.users.${u}.extraGroups;
+  static = tag: { nixos.boot.kernelParams = [ "fas-${tag}" ]; };
+  shared = static "rep";
+  kids = {
+    a = static "a";
+    b = static "b";
+    eq1 = static "eq";
+    eq2 = static "eq";
+    rep = shared;
+    named = {
+      name = "fasNamed";
+      nixos.boot.kernelParams = [ "fas-named" ];
+    };
+    param =
+      { user, ... }:
+      {
+        nixos.users.users.${user.name}.extraGroups = [ "fas-param-${user.name}" ];
+      };
+  };
+  pt = {
+    pingu = { };
+    tux = { };
+  };
+  tz = {
+    tux = { };
+    zed = { };
+  };
+  cell =
+    {
+      order,
+      expected,
+      users ? pt,
+      fan ? true,
+      read ? igloo: {
+        kp = kp igloo;
+        groups = lib.genAttrs (builtins.attrNames users) (grp igloo);
+      },
+    }:
+    denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users = users;
+        den.aspects.par =
+          if fan then
+            { user, ... }:
+            {
+              includes = map (n: kids.${n}) order;
+            }
+          else
+            { includes = map (n: kids.${n}) order; };
+        den.aspects.igloo.includes = [ den.aspects.par ];
+        expr = read igloo;
+        inherit expected;
+      }
+    );
+  noGroups = users: lib.mapAttrs (_: _: [ ]) users;
+  # The merged list reverses definition order, with or without a fan.
+  static2 = users: kps: {
+    kp = kps;
+    groups = noGroups users;
+  };
+  # A `{ user, ... }:` child under the fan: only the first user is read here,
+  # the other users' copies are the per-user binding's concern, not this one.
+  firstUser = igloo: {
+    kp = kp igloo;
+    pingu = grp igloo "pingu";
+  };
+in
+{
+  flake.tests.fan-anon-sibling = {
+    test-two-distinct = cell {
+      order = [
+        "a"
+        "b"
+      ];
+      expected = static2 pt [
+        "fas-b"
+        "fas-a"
+      ];
+    };
+    test-two-distinct-reversed = cell {
+      order = [
+        "b"
+        "a"
+      ];
+      expected = static2 pt [
+        "fas-a"
+        "fas-b"
+      ];
+    };
+    test-two-distinct-other-first-user = cell {
+      users = tz;
+      order = [
+        "a"
+        "b"
+      ];
+      expected = static2 tz [
+        "fas-b"
+        "fas-a"
+      ];
+    };
+    test-two-equal = cell {
+      order = [
+        "eq1"
+        "eq2"
+      ];
+      expected = static2 pt [
+        "fas-eq"
+        "fas-eq"
+      ];
+    };
+    test-two-equal-other-first-user = cell {
+      users = tz;
+      order = [
+        "eq1"
+        "eq2"
+      ];
+      expected = static2 tz [
+        "fas-eq"
+        "fas-eq"
+      ];
+    };
+    test-repeated-reference = cell {
+      order = [
+        "rep"
+        "rep"
+      ];
+      expected = static2 pt [
+        "fas-rep"
+        "fas-rep"
+      ];
+    };
+    test-no-fan-two-distinct = cell {
+      fan = false;
+      order = [
+        "a"
+        "b"
+      ];
+      expected = static2 pt [
+        "fas-b"
+        "fas-a"
+      ];
+    };
+    test-no-fan-two-equal = cell {
+      fan = false;
+      order = [
+        "eq1"
+        "eq2"
+      ];
+      expected = static2 pt [
+        "fas-eq"
+        "fas-eq"
+      ];
+    };
+    test-no-fan-repeated-reference = cell {
+      fan = false;
+      order = [
+        "rep"
+        "rep"
+      ];
+      expected = static2 pt [
+        "fas-rep"
+        "fas-rep"
+      ];
+    };
+    test-named-sibling = cell {
+      order = [
+        "named"
+        "a"
+      ];
+      expected = static2 pt [
+        "fas-a"
+        "fas-named"
+      ];
+    };
+    test-parametric-child = cell {
+      order = [ "param" ];
+      read = firstUser;
+      expected = {
+        kp = [ ];
+        pingu = [ "fas-param-pingu" ];
+      };
+    };
+    test-mixed = cell {
+      order = [
+        "a"
+        "named"
+        "param"
+        "b"
+      ];
+      read = firstUser;
+      expected = {
+        kp = [
+          "fas-b"
+          "fas-named"
+          "fas-a"
+        ];
+        pingu = [ "fas-param-pingu" ];
+      };
+    };
+  };
+}
