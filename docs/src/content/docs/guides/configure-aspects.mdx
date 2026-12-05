@@ -102,6 +102,7 @@ They are just a regular Nix module:
 
 - **Attrset Module**: plain and simple configuration.
 - **Function Module**: taking module arguments (`{ config, pkgs, lib, ... }: { }`).
+- **List of Modules**: each element is a module of either form, or a path.
 
 ```nix
 # Attrset form
@@ -111,7 +112,17 @@ den.aspects.laptop.nixos.networking.hostName = "laptop";
 den.aspects.laptop.nixos = { pkgs, ... }: {
   environment.systemPackages = [ pkgs.git ];
 };
+
+# List form
+den.aspects.laptop.nixos = [
+  ./laptop/power.nix
+  { services.fwupd.enable = true; }
+];
 ```
+
+An owned config can be defined in several files, the way any option can. A
+list definition adds each of its modules, next to the other files' definitions
+of the same class.
 
 ## Includes
 

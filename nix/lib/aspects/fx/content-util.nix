@@ -5,6 +5,10 @@ let
     rawValue:
     builtins.filter (v: !(builtins.isAttrs v && v == { })) (map (d: d.value) rawValue.__contentValues);
 
+  # A class definition may be a list of modules, each element one module. One
+  # level only: a list inside the list stays the module system's error.
+  splitListDefs = builtins.concatMap (v: if builtins.isList v then v else [ v ]);
+
   # Unwrap to a list of values, with empty-set fallback to [{}].
   # Used by aspect emitClassModules which needs per-element processing.
   # Matches source order: list check first, then __contentValues, then singleton.
@@ -19,13 +23,16 @@ let
     else if builtins.isAttrs rawValue && rawValue ? __contentValues then
       let
         vals = defValues rawValue;
+        sole = builtins.head vals;
       in
       if builtins.length vals == 0 then
         [ { } ]
+      # A sole list definition emits per element, as an unwrapped list does,
+      # so both forms of one list key its elements alike.
       else if builtins.length vals == 1 then
-        [ (builtins.head vals) ]
+        if builtins.isList sole then sole else [ sole ]
       else
-        [ { imports = vals; } ]
+        [ { imports = splitListDefs vals; } ]
     else
       [ rawValue ];
 
@@ -81,6 +88,7 @@ let
 in
 {
   inherit
+    splitListDefs
     unwrapContentValuesList
     unwrapContentValuesAll
     unwrapContentValuesForClassification
