@@ -46,6 +46,19 @@ let
       (prov den host a false)
       (prov den host b false)
     ];
+  kindOf = ctx: ctx.__entityKind or "none";
+  # A second entity kind resolved per user, so a `{ host, user }` policy in
+  # den.default fires twice at each user scope.
+  secondKind =
+    den: mod:
+    lib.recursiveUpdate mod {
+      den.policies.sp-second-kind =
+        { host, ... }:
+        map (user: den.lib.policy.resolve.to "sp-kind" { inherit user; }) (builtins.attrValues host.users);
+      den.schema.sp-kind.includes = [ ];
+      den.schema.host.includes = [ den.policies.sp-second-kind ];
+      den.default.includes = [ den.policies.sp-k ];
+    };
   bothUsers = [
     "sp-m-pingu"
     "sp-m-tux"
@@ -186,6 +199,46 @@ in
           {
             den.policies.sp-map = mapUsers den true;
             den.default.includes = [ den.policies.sp-map ];
+          }
+        );
+
+    # Known partial, the open F2-class case: two firings of one policy at one
+    # user scope (its user kind and a second kind resolved per user) share a
+    # key, so their provides are equated by position. With the conditional
+    # provide first, the second-kind firing's `a` takes the index of the user
+    # firing's `b` and is lost, and `b` lands twice; last, both land once.
+    test-known-partial-two-firings-prefix =
+      cell
+        [
+          "sp-k-b-pingu"
+          "sp-k-b-pingu"
+          "sp-k-b-tux"
+          "sp-k-b-tux"
+        ]
+        (
+          { den, ... }:
+          secondKind den {
+            den.policies.sp-k =
+              { host, user, ... }@ctx:
+              lib.optional (kindOf ctx == "sp-kind") (prov den host "sp-k-a-${user.userName}" true)
+              ++ [ (prov den host "sp-k-b-${user.userName}" true) ];
+          }
+        );
+    test-known-partial-two-firings-suffix =
+      cell
+        [
+          "sp-k-a-pingu"
+          "sp-k-a-tux"
+          "sp-k-b-pingu"
+          "sp-k-b-tux"
+        ]
+        (
+          { den, ... }:
+          secondKind den {
+            den.policies.sp-k =
+              { host, user, ... }@ctx:
+              [ (prov den host "sp-k-b-${user.userName}" true) ]
+              ++ lib.optional (kindOf ctx == "sp-kind") (prov den host "sp-k-a-${user.userName}" true);
           }
         );
 

@@ -16,8 +16,10 @@
 # per the §3a oracle convention). M stays the closed enum — provides adds no mode.
 #
 # Edge identity / dedup is the composite key `(policyName, intoClass, path, index)`
-# — NOT scope-keyed: the same provide of one policy into one class+path collapses
-# to one edge regardless of which scope registered it (first-occurrence-wins). This is
+# — NOT scope-keyed: provides of one policy into one class+path collapse across
+# the scopes that registered it (first-occurrence-wins). The index identifies a
+# provide only within one firing; two firings sharing a key are equated by
+# position, which is not provide identity (an open case). This is
 # deliberately coarser than route dedup (which keys on scope): provides identity
 # is policy-authored intent, not scope of registration (§B Decision 1).
 #
@@ -34,7 +36,8 @@ let
   # Dedup provides by composite key (policyName/class/path#index). Null-keyed
   # specs (no __providePolicyName) are always kept. First-occurrence wins.
   # The index is the provide's place among one firing's provides, so a policy
-  # returning several into one class and path keeps them all.
+  # returning several into one class and path keeps them all. It means nothing
+  # across firings.
   # A provide naming a `receiver` also keys on its source entity and its target
   # scope: one battery policy firing at every user scope delivers each user's
   # settings separately, and id_hash is parent-blind, so the same user name
