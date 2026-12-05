@@ -165,7 +165,13 @@ let
       # does, each emits on its own, at the fanning scope and at the kind's own
       # scope alike, so a fanned copy and the descendant's own copy are keyed
       # alike.
-      defs = splitListDefs (unwrapContentValuesAll aspect.${k});
+      # A bare list is already its modules; only a wrapper's definitions are
+      # split, so a list is flattened exactly once.
+      defs =
+        if builtins.isList aspect.${k} then
+          aspect.${k}
+        else
+          splitListDefs (unwrapContentValuesAll aspect.${k});
       hasParentKind = kind: builtins.length (argClass.ancestorChain schema kind) > 1;
       namesEntity =
         m:

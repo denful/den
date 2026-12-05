@@ -479,6 +479,34 @@ in
       }
     );
 
+    # The same on the raw parametric path, where an element naming the user
+    # emits each element on its own: the list is split once, never twice.
+    test-nested-list-errors-parametric = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users = users;
+        den.aspects.x =
+          { host, ... }:
+          {
+            nixos = [
+              [ (m "a") ]
+              (
+                { user, ... }:
+                {
+                  boot.kernelParams = [ "lk-u-${user.name}" ];
+                }
+              )
+            ];
+          };
+        den.aspects.igloo.includes = [ den.aspects.x ];
+        expr = ours igloo;
+        expectedError = {
+          type = "ThrownError";
+          msg = "Module imports can't be nested lists";
+        };
+      }
+    );
+
     test-hm-control-attrset = hmCell (_: {
       den.aspects.tux.homeManager.home.sessionVariables = {
         LK_a = "a";
