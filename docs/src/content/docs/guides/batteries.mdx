@@ -83,16 +83,10 @@ Include it on the hosts that should receive what users provide:
 den.schema.host.includes = [ den.batteries.mutual-provider ];
 ```
 
-Until 2027-01-01 it is also on by default, as a [transition
-default](/explanation/crossing-scopes/#the-transition-defaults); on that date it
-becomes opt-in only. To stop users configuring hosts through `provides`,
-exclude it:
+A host that doesn't include it receives nothing through `provides`. Where it is
+included for every host, one host opts out with an exclude:
 
 ```nix
-# every host
-den.schema.host.excludes = [ den.batteries.mutual-provider ];
-
-# one host
 den.hosts.x86_64-linux.igloo.excludes = [ den.batteries.mutual-provider ];
 ```
 

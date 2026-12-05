@@ -560,8 +560,7 @@ in
     # at its guest's users, whose `host` is the guest. Offering every ancestor
     # reached them through igloo's registry two levels up.
     # A guest with its own class owns its system config: not isolated, its
-    # own nixos stays out of igloo, and the transition-default warning
-    # doesn't list it.
+    # own nixos stays out of igloo.
     test-guest-own-content-is-not-a-loss = denTest (
       {
         den,

@@ -59,28 +59,6 @@ let
           };
         };
       scopeHandlers = constantHandler augmentedCtx;
-      # #694's transition defaults reach host, user and home through
-      # den.default; any other kind whose entity carries a class (a guest that
-      # is its own host) gets them here, so nothing changes for it either
-      # until den.lib.migrations.removalDate.
-      transitionDefaults =
-        lib.optionals
-          (
-            den.lib.migrations.transitionActive
-            && !(builtins.elem name [
-              "host"
-              "user"
-              "home"
-            ])
-            && builtins.isAttrs entity
-            && entity ? class
-          )
-          (
-            map (b: b.__transitionDefaultPolicy) [
-              den.batteries.user-aspects
-              den.batteries.mutual-provider
-            ]
-          );
       # A parametric definition of the host's aspect is walked as its own
       # body, one level down (types.nix ownBody); it is still the host's own.
       markOwnBodies =
@@ -122,7 +100,9 @@ let
         aspect-chain = [ ];
       };
       excludes = schemaExcludes ++ instanceCollection "excludes";
-      includes = selfProvide ++ schemaIncludes ++ transitionDefaults ++ instanceCollection "includes";
+      includes = den.lib.migrations.checkEnded (
+        selfProvide ++ schemaIncludes ++ instanceCollection "includes"
+      );
       __entityKind = name;
       __scopeHandlers = scopeHandlers;
     };

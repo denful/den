@@ -83,11 +83,10 @@ let
   };
 
   fixture =
-    transition: path:
+    path:
     { den, ... }:
     {
       imports = [ path ];
-      den.internal.transitionDefaults = lib.mkForce transition;
       den.aspects.probeX.nixos.environment.etc."mark-x".text = "x";
       den.default.includes = [ den._.define-user ];
       den.default.nixos = {
@@ -106,7 +105,7 @@ let
     };
 
   cell =
-    transition: path:
+    path:
     denTest (
       { den, igloo, ... }:
       let
@@ -120,7 +119,7 @@ let
           }).config;
       in
       {
-        imports = [ (fixture transition path) ];
+        imports = [ (fixture path) ];
         expr = marks fromMain.environment.etc;
         expected = marks igloo.environment.etc;
       }
@@ -128,11 +127,7 @@ let
 in
 {
   flake.tests.mainmodule-matches-host =
-    lib.mapAttrs' (n: p: lib.nameValuePair "test-end-state-${n}" (cell false p)) paths
-    # admits.default = "deny" refuses the transition default itself.
-    // lib.mapAttrs' (n: p: lib.nameValuePair "test-transition-${n}" (cell true p)) (
-      builtins.removeAttrs paths [ "r-admits-deny" ]
-    )
+    lib.mapAttrs' (n: p: lib.nameValuePair "test-end-state-${n}" (cell p)) paths
     // {
       # An aimed provide refused by `admits.default = "deny"` throws in
       # mainModule as it does in nixosConfigurations.
@@ -149,7 +144,7 @@ in
             }).config;
         in
         {
-          imports = [ (fixture false paths.r-aimed-provide) ];
+          imports = [ (fixture paths.r-aimed-provide) ];
           den.aspects.igloo.admits.default = "deny";
           expr = marks fromMain.environment.etc;
           expectedError = {

@@ -17,7 +17,6 @@ let
     den.hosts.x86_64-linux.igloo.collisionPolicy = "error";
   };
   stack = den: {
-    den.migrations.user-host-content.acknowledged = true;
     den.schema.host.includes = [ den.batteries.mutual-provider ];
   };
   plain = {

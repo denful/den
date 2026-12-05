@@ -9,8 +9,6 @@
 #   3. `admits.deny` and `admits = { default = "deny"; allow = [ … ]; }`.
 #   4. `policyEnforcement` and `den.lib.policy.strict`.
 #   5. Stable origins for den's channels (the held excludability cells).
-#   6. Stable identity for anonymous aspects.
-#   7. The transition defaults are excluded with their batteries by origin.
 { denTest, lib, ... }:
 let
   hmUser = {
@@ -1228,34 +1226,7 @@ in
     );
 
     # Den's own delivery fields are read only from den's deliveries: an
-    # author route or provide that sets them is an ordinary delivery.
-    test-author-route-stand-down-ignored = denTest (
-      { den, igloo, ... }:
-      {
-        imports = [ (authorRoute { __standDown = true; }) ];
-        expr = igloo.environment.etc ? own;
-        expected = true;
-      }
-    );
-    test-author-provide-stand-down-ignored = denTest (
-      { den, igloo, ... }:
-      {
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.policies.sd =
-          { host, user, ... }:
-          [
-            (den.lib.policy.provide {
-              class = "nixos";
-              receiver = host;
-              module.environment.etc.sd.text = "x";
-              __standDown = true;
-            })
-          ];
-        den.aspects.tux.includes = [ den.aspects.tux.policies.sd ];
-        expr = igloo.environment.etc ? sd;
-        expected = true;
-      }
-    );
+    # author route that sets one is an ordinary delivery.
     # A provenance token on an author route is ignored: the route moves the
     # whole bucket, not only what mutual-provider tagged.
     test-author-route-provenance-token-ignored = denTest (
@@ -1697,32 +1668,6 @@ in
         };
       }
     );
-    # The transition default's delivery is the battery's too. user-aspects'
-    # default is excluded: its lift isn't gated by admits in this release.
-    test-admits-denies-mutual-provider-default = denTest (
-      { den, igloo, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.provides.to-hosts.nixos.environment.etc.mp.text = "x";
-        den.aspects.igloo.excludes = [ den.batteries.user-aspects ];
-        den.aspects.igloo.admits.deny = [ den.batteries.mutual-provider ];
-        expr = igloo.environment.etc ? mp;
-        expected = false;
-      }
-    );
-    # Control: without the deny, the default delivers it.
-    test-admits-mutual-provider-default-delivers = denTest (
-      { den, igloo, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.provides.to-hosts.nixos.environment.etc.mp.text = "x";
-        den.aspects.igloo.excludes = [ den.batteries.user-aspects ];
-        expr = igloo.environment.etc ? mp;
-        expected = true;
-      }
-    );
     # A forward naming a receiver is a delivery to it (§11a R7).
     test-admits-default-deny-refuses-forward-to-receiver = denTest (
       { den, igloo, ... }:
@@ -1900,38 +1845,6 @@ in
         };
       }
     );
-    # The transition default is the battery: on a default-deny host it needs
-    # the same allow, and with the defaults off nothing is required.
-    test-admits-default-deny-refuses-user-aspects-default = denTest (
-      { den, igloo, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.nixos.environment.etc.ua.text = "x";
-        den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
-        den.aspects.igloo.admits.default = "deny";
-        expr = igloo.environment.etc ? ua;
-        expectedError = {
-          type = "ThrownError";
-          msg = "igloo receives users' content through the transition default \\(den.batteries.user-aspects\\) but admits.default = \"deny\"; add den.batteries.user-aspects to admits.allow, or set den.migrations.user-host-content.acknowledged = true";
-        };
-      }
-    );
-    test-admits-allows-user-aspects-default = denTest (
-      { den, igloo, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.tux.nixos.environment.etc.ua.text = "x";
-        den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
-        den.aspects.igloo.admits = {
-          default = "deny";
-          allow = [ den.batteries.user-aspects ];
-        };
-        expr = igloo.environment.etc ? ua;
-        expected = true;
-      }
-    );
     test-admits-default-deny-without-defaults-needs-nothing = denTest (
       { den, igloo, ... }:
       {
@@ -2084,114 +1997,6 @@ in
       }
     );
 
-    # Different values from one definition position (a `map`) are different
-    # content: the one only the user has stays listed.
-    test-anonymous-aspect-same-position-different-value-listed = denTest (
-      { den, config, ... }:
-      let
-        mk = x: { nixos.boot.kernelModules = [ x ]; };
-      in
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.schema.host.includes = [ (mk "on-host") ];
-        den.schema.user.includes = [ (mk "user-only") ];
-        expr = builtins.length (
-          config.flake.nixosConfigurations.igloo._module.args.denTransitionDefaultLost or [ ]
-        );
-        expected = 1;
-      }
-    );
-    # 6. An anonymous aspect included on the host and on its users is one
-    # aspect, whatever its position: the host's copy covers the user's, so the
-    # transition warning doesn't list it (F2: positional `<anon>:N` identities
-    # differed between the two scopes).
-    test-anonymous-aspect-identity-is-stable = denTest (
-      { den, config, ... }:
-      let
-        anon = {
-          nixos.boot.kernelModules = [ "anon" ];
-        };
-      in
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.schema.host.includes = [ anon ];
-        den.schema.user.includes = [
-          { nixos.boot.kernelModules = [ "other" ]; }
-          anon
-        ];
-        # Only the user-only aspect is listed.
-        expr = builtins.length (
-          config.flake.nixosConfigurations.igloo._module.args.denTransitionDefaultLost or [ ]
-        );
-        expected = 1;
-      }
-    );
-
-    # 7. A transition default is a policy named below its battery's path: the
-    # battery's exclude reaches it by origin, and an explicit include of the
-    # battery is not deduplicated against it, even on den.default beside it.
-    test-default-form-not-deduplicated-against-explicit-include = denTest (
-      { den, config, ... }:
-      let
-        ctx = config.den.hosts.x86_64-linux.igloo.__resolveResult.scopeContexts."host=igloo" or { };
-        id = config.den.hosts.x86_64-linux.igloo.id_hash;
-        has =
-          prefix:
-          builtins.any (k: builtins.substring 0 (builtins.stringLength prefix) k == prefix) (
-            builtins.attrNames ctx
-          );
-      in
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.default.includes = [
-          den.batteries.user-aspects
-          den.batteries.mutual-provider
-        ];
-        expr = {
-          userAspects = has "den-user-aspects/${id}/";
-          userAspectsDefault = ctx ? "den-user-aspects/default/${id}";
-          mutualProvider = ctx ? "den-mutual-provider/${id}";
-          mutualProviderDefault = ctx ? "den-mutual-provider/default/${id}";
-        };
-        expected = {
-          userAspects = true;
-          userAspectsDefault = true;
-          mutualProvider = true;
-          mutualProviderDefault = true;
-        };
-      }
-    );
-    # An exclude in an aspect the host includes is not on den.default's
-    # include tree, so the gate never meets the defaults; origin matching
-    # stops both. user-aspects is an aspect exclude, mutual-provider a policy
-    # exclude.
-    test-off-tree-exclude-stops-default-forms = denTest (
-      { den, config, ... }:
-      let
-        ctx = config.den.hosts.x86_64-linux.igloo.__resolveResult.scopeContexts."host=igloo" or { };
-        id = config.den.hosts.x86_64-linux.igloo.id_hash;
-      in
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.no-defaults.excludes = [
-          den.batteries.user-aspects
-          den.batteries.mutual-provider
-        ];
-        den.aspects.igloo.includes = [ den.aspects.no-defaults ];
-        expr = {
-          userAspectsDefault = ctx ? "den-user-aspects/default/${id}";
-          mutualProviderDefault = ctx ? "den-mutual-provider/default/${id}";
-        };
-        expected = {
-          userAspectsDefault = false;
-          mutualProviderDefault = false;
-        };
-      }
-    );
     # The pairing is by value, not by name: an author policy named below a
     # battery survives the battery's exclude, and the exclude, which does
     # suppress the battery, is not reported as suppressing nothing.
@@ -2241,7 +2046,6 @@ in
         );
       in
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.aspects.tux.includes = [ mine ];
         den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
@@ -2271,30 +2075,6 @@ in
         den.aspects.igloo.excludes = [ den.policies.tools ];
         expr = igloo.environment.etc ? tt;
         expected = true;
-      }
-    );
-    # A battery and its default are one exclude entry: excluding the battery
-    # while only its default registers suppresses the default, so it is not
-    # reported as suppressing nothing.
-    test-default-form-exclude-not-unmatched = denTest (
-      { den, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
-        expr = den.lib.aspects.fx.handlers.unmatchedRawRefExcludes (hostState den);
-        expected = [ ];
-      }
-    );
-    # The same with no user scope below the host.
-    test-default-form-exclude-not-unmatched-no-users = denTest (
-      { den, ... }:
-      {
-        den.internal.transitionDefaults = lib.mkForce true;
-        den.hosts.x86_64-linux.igloo = { };
-        den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
-        expr = den.lib.aspects.fx.handlers.unmatchedRawRefExcludes (hostState den);
-        expected = [ ];
       }
     );
     # Control: without the default, the same exclude suppresses nothing, and

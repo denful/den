@@ -5,7 +5,9 @@
 # entity-kind filter dropped it when its fn names no argument of the
 # scope's kind (`{ host, ... }:` at a user). The grid crosses delivery path,
 # nesting and the nested policy's shape; each cell expects the delivered
-# value, which is main's wherever main expressed the cell.
+# value, which is main's wherever main expressed the cell. Every cell's host
+# accepts its users' content and what they provide (both batteries), as the
+# grid was written for.
 { denTest, lib, ... }:
 {
   flake.tests.deadbugs.issue-754-nested-policy-late-delivery = {
@@ -13,7 +15,10 @@
     "test-to-users--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -34,7 +39,10 @@
     "test-to-users--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -60,7 +68,10 @@
     "test-to-users--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -87,7 +98,10 @@
     "test-to-users--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -107,7 +121,10 @@
     "test-to-users--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -132,7 +149,10 @@
     "test-to-users--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -159,7 +179,10 @@
     "test-to-users--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -179,7 +202,10 @@
     "test-to-users--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -204,7 +230,10 @@
     "test-to-users--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -232,7 +261,10 @@
     "test-to-users--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -253,7 +285,10 @@
     "test-to-users--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -279,7 +314,10 @@
     "test-to-users--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -307,7 +345,10 @@
     "test-to-users--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -322,7 +363,10 @@
     "test-to-users--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -344,7 +388,10 @@
     "test-to-users--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -368,7 +415,10 @@
     "test-to-users--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -396,7 +446,10 @@
     "test-to-users--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -429,7 +482,10 @@
     "test-to-users--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -463,7 +519,10 @@
     "test-to-users--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -490,7 +549,10 @@
     "test-to-users--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -522,7 +584,10 @@
     "test-to-users--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.to-users.includes = [
@@ -557,7 +622,10 @@
     "test-named-user--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -578,7 +646,10 @@
     "test-named-user--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -604,7 +675,10 @@
     "test-named-user--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -631,7 +705,10 @@
     "test-named-user--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -651,7 +728,10 @@
     "test-named-user--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -676,7 +756,10 @@
     "test-named-user--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -703,7 +786,10 @@
     "test-named-user--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -723,7 +809,10 @@
     "test-named-user--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -748,7 +837,10 @@
     "test-named-user--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -776,7 +868,10 @@
     "test-named-user--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -797,7 +892,10 @@
     "test-named-user--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -823,7 +921,10 @@
     "test-named-user--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -851,7 +952,10 @@
     "test-named-user--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [ ({ includes = [ (den.batteries.unfree [ "g" ]) ]; }) ];
@@ -864,7 +968,10 @@
     "test-named-user--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -886,7 +993,10 @@
     "test-named-user--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -910,7 +1020,10 @@
     "test-named-user--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -938,7 +1051,10 @@
     "test-named-user--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -971,7 +1087,10 @@
     "test-named-user--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -1005,7 +1124,10 @@
     "test-named-user--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -1032,7 +1154,10 @@
     "test-named-user--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -1064,7 +1189,10 @@
     "test-named-user--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.dev.provides.tux.includes = [
@@ -1099,7 +1227,6 @@
     "test-to-hosts--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1111,7 +1238,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1120,7 +1250,6 @@
     "test-to-hosts--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1137,7 +1266,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1146,7 +1278,6 @@
     "test-to-hosts--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1165,7 +1296,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1173,7 +1307,6 @@
     "test-to-hosts--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1185,7 +1318,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1193,7 +1329,6 @@
     "test-to-hosts--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1210,7 +1345,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1218,7 +1356,6 @@
     "test-to-hosts--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1237,7 +1374,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1245,7 +1385,6 @@
     "test-to-hosts--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1257,7 +1396,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1265,7 +1407,6 @@
     "test-to-hosts--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1282,7 +1423,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1290,7 +1434,6 @@
     "test-to-hosts--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1309,7 +1452,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1318,7 +1464,6 @@
     "test-to-hosts--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1330,7 +1475,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1339,7 +1487,6 @@
     "test-to-hosts--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1356,7 +1503,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1365,7 +1515,6 @@
     "test-to-hosts--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1384,7 +1533,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1393,13 +1545,15 @@
     "test-to-hosts--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
           ({ includes = [ (den.batteries.unfree [ "g" ]) ]; })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = builtins.elem "g" igloo.unfree.packages;
         expected = true;
       }
@@ -1408,7 +1562,6 @@
     "test-to-hosts--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1421,7 +1574,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = builtins.elem "g" igloo.unfree.packages;
         expected = true;
       }
@@ -1430,7 +1586,6 @@
     "test-to-hosts--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1445,7 +1600,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = builtins.elem "g" igloo.unfree.packages;
         expected = true;
       }
@@ -1454,7 +1612,6 @@
     "test-to-hosts--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1473,7 +1630,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1482,7 +1642,6 @@
     "test-to-hosts--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1506,7 +1665,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1515,7 +1677,6 @@
     "test-to-hosts--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1541,7 +1702,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.environment.etc ? g;
         expected = true;
       }
@@ -1549,7 +1713,6 @@
     "test-to-hosts--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1568,7 +1731,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1576,7 +1742,6 @@
     "test-to-hosts--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1600,7 +1765,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1608,7 +1776,6 @@
     "test-to-hosts--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.provides.to-hosts.includes = [
@@ -1634,7 +1801,10 @@
             ];
           })
         ];
-        den.schema.host.includes = [ den.batteries.mutual-provider ];
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         expr = igloo.home-manager.users.tux.home.sessionVariables ? G;
         expected = true;
       }
@@ -1643,7 +1813,10 @@
     "test-host-policy--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1666,7 +1839,10 @@
     "test-host-policy--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1694,7 +1870,10 @@
     "test-host-policy--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1723,7 +1902,10 @@
     "test-host-policy--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1745,7 +1927,10 @@
     "test-host-policy--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1772,7 +1957,10 @@
     "test-host-policy--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1801,7 +1989,10 @@
     "test-host-policy--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1823,7 +2014,10 @@
     "test-host-policy--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1850,7 +2044,10 @@
     "test-host-policy--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1880,7 +2077,10 @@
     "test-host-policy--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1903,7 +2103,10 @@
     "test-host-policy--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1931,7 +2134,10 @@
     "test-host-policy--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1961,7 +2167,10 @@
     "test-host-policy--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -1976,7 +2185,10 @@
     "test-host-policy--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2000,7 +2212,10 @@
     "test-host-policy--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2026,7 +2241,10 @@
     "test-host-policy--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2056,7 +2274,10 @@
     "test-host-policy--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2091,7 +2312,10 @@
     "test-host-policy--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2127,7 +2351,10 @@
     "test-host-policy--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2156,7 +2383,10 @@
     "test-host-policy--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2190,7 +2420,10 @@
     "test-host-policy--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.hp =
@@ -2226,7 +2459,10 @@
     "test-user-direct--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2245,7 +2481,10 @@
     "test-user-direct--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2269,7 +2508,10 @@
     "test-user-direct--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2295,7 +2537,10 @@
     "test-user-direct--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2314,7 +2559,10 @@
     "test-user-direct--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2338,7 +2586,10 @@
     "test-user-direct--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2364,7 +2615,10 @@
     "test-user-direct--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2383,7 +2637,10 @@
     "test-user-direct--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2407,7 +2664,10 @@
     "test-user-direct--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2433,7 +2693,10 @@
     "test-user-direct--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2452,7 +2715,10 @@
     "test-user-direct--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2476,7 +2742,10 @@
     "test-user-direct--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2502,7 +2771,10 @@
     "test-user-direct--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [ ({ includes = [ (den.batteries.unfree [ "g" ]) ]; }) ];
@@ -2513,7 +2785,10 @@
     "test-user-direct--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2533,7 +2808,10 @@
     "test-user-direct--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2555,7 +2833,10 @@
     "test-user-direct--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2581,7 +2862,10 @@
     "test-user-direct--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2612,7 +2896,10 @@
     "test-user-direct--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2645,7 +2932,10 @@
     "test-user-direct--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2671,7 +2961,10 @@
     "test-user-direct--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2702,7 +2995,10 @@
     "test-user-direct--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.tux.includes = [
@@ -2735,7 +3031,10 @@
     "test-host-direct--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2754,7 +3053,10 @@
     "test-host-direct--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2778,7 +3080,10 @@
     "test-host-direct--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2804,7 +3109,10 @@
     "test-host-direct--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2823,7 +3131,10 @@
     "test-host-direct--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2847,7 +3158,10 @@
     "test-host-direct--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2873,7 +3187,10 @@
     "test-host-direct--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2892,7 +3209,10 @@
     "test-host-direct--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2916,7 +3236,10 @@
     "test-host-direct--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2943,7 +3266,10 @@
     "test-host-direct--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2963,7 +3289,10 @@
     "test-host-direct--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -2988,7 +3317,10 @@
     "test-host-direct--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3014,7 +3346,10 @@
     "test-host-direct--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [ ({ includes = [ (den.batteries.unfree [ "g" ]) ]; }) ];
@@ -3025,7 +3360,10 @@
     "test-host-direct--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3045,7 +3383,10 @@
     "test-host-direct--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3067,7 +3408,10 @@
     "test-host-direct--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3093,7 +3437,10 @@
     "test-host-direct--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3124,7 +3471,10 @@
     "test-host-direct--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3157,7 +3507,10 @@
     "test-host-direct--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3183,7 +3536,10 @@
     "test-host-direct--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3214,7 +3570,10 @@
     "test-host-direct--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.aspects.igloo.includes = [
@@ -3247,7 +3606,10 @@
     "test-schema-user--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3266,7 +3628,10 @@
     "test-schema-user--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3290,7 +3655,10 @@
     "test-schema-user--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3316,7 +3684,10 @@
     "test-schema-user--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3335,7 +3706,10 @@
     "test-schema-user--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3359,7 +3733,10 @@
     "test-schema-user--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3385,7 +3762,10 @@
     "test-schema-user--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3404,7 +3784,10 @@
     "test-schema-user--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3428,7 +3811,10 @@
     "test-schema-user--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3454,7 +3840,10 @@
     "test-schema-user--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3473,7 +3862,10 @@
     "test-schema-user--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3497,7 +3889,10 @@
     "test-schema-user--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3523,7 +3918,10 @@
     "test-schema-user--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [ ({ includes = [ (den.batteries.unfree [ "g" ]) ]; }) ];
@@ -3534,7 +3932,10 @@
     "test-schema-user--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3554,7 +3955,10 @@
     "test-schema-user--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3576,7 +3980,10 @@
     "test-schema-user--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3602,7 +4009,10 @@
     "test-schema-user--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3633,7 +4043,10 @@
     "test-schema-user--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3666,7 +4079,10 @@
     "test-schema-user--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3692,7 +4108,10 @@
     "test-schema-user--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3723,7 +4142,10 @@
     "test-schema-user--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3757,7 +4179,10 @@
     "test-user-schema-policy--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3782,7 +4207,10 @@
     "test-user-schema-policy--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3812,7 +4240,10 @@
     "test-user-schema-policy--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3843,7 +4274,10 @@
     "test-user-schema-policy--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3867,7 +4301,10 @@
     "test-user-schema-policy--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3896,7 +4333,10 @@
     "test-user-schema-policy--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3927,7 +4367,10 @@
     "test-user-schema-policy--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3951,7 +4394,10 @@
     "test-user-schema-policy--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -3980,7 +4426,10 @@
     "test-user-schema-policy--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4012,7 +4461,10 @@
     "test-user-schema-policy--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4037,7 +4489,10 @@
     "test-user-schema-policy--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4067,7 +4522,10 @@
     "test-user-schema-policy--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4099,7 +4557,10 @@
     "test-user-schema-policy--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4116,7 +4577,10 @@
     "test-user-schema-policy--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4142,7 +4606,10 @@
     "test-user-schema-policy--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4170,7 +4637,10 @@
     "test-user-schema-policy--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4202,7 +4672,10 @@
     "test-user-schema-policy--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4239,7 +4712,10 @@
     "test-user-schema-policy--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4277,7 +4753,10 @@
     "test-user-schema-policy--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4308,7 +4787,10 @@
     "test-user-schema-policy--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4344,7 +4826,10 @@
     "test-user-schema-policy--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.schema.user.includes = [
@@ -4383,7 +4868,10 @@
     "test-user-aspect-policy--pol-host-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4406,7 +4894,10 @@
     "test-user-aspect-policy--pol-host-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4434,7 +4925,10 @@
     "test-user-aspect-policy--pol-host-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4463,7 +4957,10 @@
     "test-user-aspect-policy--pol-hostuser-incl-nixos--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4485,7 +4982,10 @@
     "test-user-aspect-policy--pol-hostuser-incl-nixos--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4512,7 +5012,10 @@
     "test-user-aspect-policy--pol-hostuser-incl-nixos--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4541,7 +5044,10 @@
     "test-user-aspect-policy--pol-user-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4563,7 +5069,10 @@
     "test-user-aspect-policy--pol-user-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4590,7 +5099,10 @@
     "test-user-aspect-policy--pol-user-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4620,7 +5132,10 @@
     "test-user-aspect-policy--pol-host-incl-hm--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4643,7 +5158,10 @@
     "test-user-aspect-policy--pol-host-incl-hm--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4671,7 +5189,10 @@
     "test-user-aspect-policy--pol-host-incl-hm--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4701,7 +5222,10 @@
     "test-user-aspect-policy--battery-unfree--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4716,7 +5240,10 @@
     "test-user-aspect-policy--battery-unfree--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4740,7 +5267,10 @@
     "test-user-aspect-policy--battery-unfree--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4766,7 +5296,10 @@
     "test-user-aspect-policy--pol-host-provide-host--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4796,7 +5329,10 @@
     "test-user-aspect-policy--pol-host-provide-host--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4831,7 +5367,10 @@
     "test-user-aspect-policy--pol-host-provide-host--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4867,7 +5406,10 @@
     "test-user-aspect-policy--pol-hostuser-provide-user--n0" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4896,7 +5438,10 @@
     "test-user-aspect-policy--pol-hostuser-provide-user--n1" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =
@@ -4930,7 +5475,10 @@
     "test-user-aspect-policy--pol-hostuser-provide-user--n2" = denTest (
       { den, igloo, ... }:
       {
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [
+          den.batteries.user-aspects
+          den.batteries.mutual-provider
+        ];
         den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
         den.aspects.tux.homeManager.home.stateVersion = "25.11";
         den.policies.up =

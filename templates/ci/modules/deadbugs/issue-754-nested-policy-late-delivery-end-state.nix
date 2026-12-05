@@ -1,5 +1,5 @@
-# Reported in GitHub #754: the late-delivery grid in the end state, with the
-# transition defaults off, where no lift carries a user's bucket and the
+# Reported in GitHub #754: the late-delivery grid with no battery included,
+# where no lift carries a user's bucket and the
 # outcome depends on who registered the nested policy (§11a R1, R3): a host
 # registers it through provides.to-users, provides.<user> and a host policy,
 # so its host-class part goes to the host; a policy nested in a user's

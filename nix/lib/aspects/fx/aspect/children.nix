@@ -173,17 +173,6 @@ let
     || builtins.elem p denEnvChannels
     || p == (den.policies.user-to-host or null);
 
-  # Den's own delivery fields (#694's mutual-provider and stand-down routes)
-  # are honoured only on effects of a policy defined in a den file that sets
-  # them; an author can't place a definition there.
-  denMadeFiles = map (f: "${toString ../../../../..}/${f}") [ "nix/lib/home-env.nix" ];
-  isDenMade =
-    p:
-    let
-      pos = builtins.unsafeGetAttrPos "fn" p;
-    in
-    pos != null && builtins.elem pos.file denMadeFiles;
-
   registerPolicy =
     site: p:
     claimPolicyNameAt site p.name p (
@@ -198,7 +187,6 @@ let
         displayName = p.name;
         ref = p;
         denChannel = isDenChannel p;
-        denMade = isDenMade p;
       }
     );
 
@@ -400,9 +388,6 @@ let
           identity = excludeIdentity ref;
         }
         // lib.optionalAttrs (builtins.isAttrs ref && ref.__isPolicy or false) { rawRef = ref; }
-        // lib.optionalAttrs (builtins.isAttrs ref && ref ? __transitionDefaultPolicy) {
-          defaultPolicy = ref.__transitionDefaultPolicy;
-        }
         # An aspect value names the aspect written there, not every aspect
         # sharing its name: an inline `{ name = "tools"; … }` elsewhere is
         # another aspect (constraint.nix sameDefinition).
@@ -499,11 +484,6 @@ let
                   {
                     refDefPos = e.value.meta.__defPos or null;
                   }
-              # A battery's transition default is excluded with it, as excludeList
-              # pairs it (#694, until removalDate).
-              // lib.optionalAttrs (builtins.isAttrs e.value && e.value ? __transitionDefaultPolicy) {
-                defaultPolicy = e.value.__transitionDefaultPolicy;
-              }
             )
           ) excludes
         )

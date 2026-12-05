@@ -338,11 +338,6 @@ let
         builtins.mapAttrs (_: builtins.filter (e: (e.rawRef or null) == null)) excludes
       );
       ids = builtins.attrNames byId;
-      # A battery's transition default (#694) is excluded with the battery,
-      # paired by value: an author can't name a policy into the pair.
-      pairing = builtins.filter (e: (e.defaultPolicy or null) != null) (
-        builtins.concatLists (builtins.attrValues excludes)
-      );
       # The aspect itself, a path below it, or a parametric instance of it
       # (`primary-user(tux@igloo)` originates from `primary-user`).
       under =
@@ -363,9 +358,8 @@ let
     let
       may = mayExclude state name entry;
       matches = c: builtins.any (id: under id c && builtins.any may byId.${id}) ids;
-      paired = builtins.any (e: (entry.ref or null) == e.defaultPolicy && may e) pairing;
     in
-    (pairing != [ ] && paired) || (ids != [ ] && builtins.any matches (entry.origin or [ ]));
+    ids != [ ] && builtins.any matches (entry.origin or [ ]);
 
   # The `den:` diagnostics for raw-ref excludes that resolved to no claim
   # ANYWHERE in a finished resolution — a user naming a record den never found,
@@ -404,12 +398,7 @@ let
             ++ builtins.attrValues (wrappedClaims."name:${ref.name}" or { })
           )
         );
-      # A battery and its transition default (#694) are one entry: matched
-      # when either registered.
-      isUnmatched =
-        e:
-        !(registered e.rawRef)
-        && !(e.rawRef ? __transitionDefaultPolicy && registered e.rawRef.__transitionDefaultPolicy);
+      isUnmatched = e: !(registered e.rawRef);
     in
     lib.unique (
       map (
@@ -474,8 +463,6 @@ let
             # Where the exclude was declared: under a strict mode only a
             # policy's registrants may exclude it (#694 §11a O2).
             atScope = currentScope;
-            # The excluded battery's transition default, paired by value.
-            defaultPolicy = param.defaultPolicy or null;
             inherit (param) identity;
             inherit scope ownerChain;
           }

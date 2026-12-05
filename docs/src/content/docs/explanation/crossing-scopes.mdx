@@ -1,6 +1,6 @@
 ---
 title: Crossing Scopes
-description: Content stays with the entity that wrote it. How a user, guest or other nested entity delivers content to its host, how context flows down to child scopes, and the transition defaults that keep the old behaviour until 2027-01-01.
+description: Content stays with the entity that wrote it. How a user, guest or other nested entity delivers content to its host, and how context flows down to child scopes.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -33,8 +33,7 @@ den.aspects.tux = {
 
 The `homeManager` and `user` lines reach their targets because den's own
 channels deliver them. The `nixos` line has no delivery. It stays in tux's
-scope. While the [transition defaults](#the-transition-defaults) are on, one
-of them still carries it to the host, with a warning.
+scope.
 
 The same holds for anything tux includes and for a parametric
 `den.aspects.tux = { user, ... }: { nixos = …; }`. Those run in tux's scope.
@@ -311,33 +310,17 @@ Include it on the hosts that should receive what their users provide:
 den.schema.host.includes = [ den.batteries.mutual-provider ];
 ```
 
-While the [transition defaults](#the-transition-defaults) are on, it is also
-on by default. To opt out on one host or on every host, exclude it; the
-exclude covers its default too:
+A host that doesn't include it doesn't receive `to-hosts` content. Where a
+fleet includes it on every host, one host opts out with an exclude:
 
 ```nix
-den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];   # one host
-den.schema.host.excludes = [ den.batteries.mutual-provider ];     # every host
-```
-
-Once the transition defaults are off (acknowledged, or after they are
-removed), an excluded host no longer receives `to-hosts` content. While they
-are on, `user-aspects`' default form still lifts the user's whole host-class
-output, `to-hosts` content included, so excluding `mutual-provider` alone
-leaves it arriving. Exclude both to stop it during the transition:
-
-```nix
-den.aspects.igloo.excludes = [
-  den.batteries.mutual-provider
-  den.batteries.user-aspects
-];
+den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];
 ```
 
 ### `den.batteries.user-aspects`
 
-Lets a host accept everything its users produce for it, as before #694. While
-the [transition defaults](#the-transition-defaults) are on, it is on by
-default; include it explicitly to keep it. It carries their
+Lets a host accept everything its users produce for it, as before #694. It
+carries their
 own `nixos`, `darwin` and `os`, what they include, custom classes they route or
 forward into the host's class, what their policies provide in their own scope,
 and a host-rooted `den.lib.aspects.resolve`. It is opt-in and declared on the
@@ -369,71 +352,12 @@ a user cannot opt itself into a host.
 The two are independent. With `mutual-provider` excluded and `user-aspects`
 included, a user's `to-hosts` content still arrives through `user-aspects`.
 
-## The transition defaults
+## A user's host-class content
 
 Content an aspect placed on a user writes to its host's class (`nixos`,
 `darwin`, `os`) stays with the user. That is by design: an aspect can carry
 host-class content for when it is placed on a host, and a home part for when it
 is placed on a user.
-
-To give configs time to move, den keeps two transition defaults on every host (and on any nested kind with its own class, such as a
-guest): `den.batteries.user-aspects` and
-`den.batteries.mutual-provider`, each through a default form of its own. With
-them a config behaves as before #694. They stay on until you acknowledge the
-migration (below), or until a den release planned for 2027-01-01 removes
-them. The date names that release; nothing in den reads the clock, so
-updating den is what changes behaviour. A host warns once, listing the
-host-class content that reaches it only through a default:
-
-```
-den: igloo receives nixos content only through den's transition default, which ends 2027-01-01:
-  - from tux (steam)
-  - from tux (tux/to-hosts)
-If the host should have it, include the aspect on the host or add the battery explicitly: `den.schema.host.includes = [ den.batteries.user-aspects ];` for a user's own content, `den.schema.host.includes = [ den.batteries.mutual-provider ];` for `provides.to-hosts`. If it's meant to stay with the user, set `den.migrations.user-host-content.acknowledged = true;` to adopt the new behaviour now. See https://github.com/denful/den/discussions/750.
-```
-
-Each entry names the nested entity (usually a user) and the aspect that wrote
-the content. The warning covers the host's class only: content in another
-class, such as a custom class a host route collects, changes without an entry
-when the defaults go. Content a
-host also receives another way, such as a `{ host, ... }` function in
-`den.default` that runs at the host scope too, is not listed. Neither is the
-content of a nested entity with its own class, such as a guest that is its own
-host.
-
-### Adopting the end state
-
-When every entry is meant to stay with the user, or the host now receives what
-it needs another way, set the migration flag once:
-
-```nix
-den.migrations.user-host-content.acknowledged = true;
-```
-
-It turns both transition defaults off. Batteries included explicitly still
-apply, and the warning stops. The release that removes the defaults also
-removes the warning and the flag; setting the flag after that release is an
-error that asks you to remove it.
-
-### A migration that works both ways
-
-Include the batteries the host should keep, explicitly. That gives the same
-result with the defaults on and after acknowledging, and the host gives no
-warning for that content:
-
-```nix
-den.schema.host.includes = [
-  den.batteries.user-aspects
-  den.batteries.mutual-provider
-];
-den.aspects.tux = {
-  nixos.boot.kernelModules = [ "own" ];
-  provides.to-hosts.nixos.boot.kernelModules = [ "provided" ];
-};
-```
-
-Both modules reach igloo either way. Then set the acknowledgement; nothing
-changes for that content.
 
 ### When the host needs it
 
@@ -511,7 +435,7 @@ nothing for entity scopes. What it still does:
   kind that has no entity of its own.
 - It never blocks a delivery that names its receiver. Those still cross.
 - Content of an isolated kind that no delivery carries stays with that kind,
-  without a transition-default warning, as before.
+  as before.
 
 ## See also
 

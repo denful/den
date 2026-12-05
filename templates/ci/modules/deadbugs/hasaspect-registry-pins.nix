@@ -12,10 +12,8 @@
 { denTest, lib, ... }:
 let
   base =
-    transition:
     { den, ... }:
     {
-      den.internal.transitionDefaults = lib.mkForce transition;
       den.schema.user.classes = [ "homeManager" ];
       den.default.homeManager.home.stateVersion = "25.11";
       den.default.includes = [ den._.define-user ];
@@ -35,76 +33,67 @@ let
   cells = {
 
     # iceberg's policy reads igloo's registry entry.
-    cross-host-policy =
-      transition:
-      denTest (
-        { den, config, ... }:
-        {
-          imports = [ (base transition) ];
-          den.aspects.iceberg.policies.peer-read =
-            { host, ... }:
-            lib.optional (host.name == "iceberg" && reg den) (den.lib.policy.include den.aspects.marker);
-          den.aspects.iceberg.includes = [ den.aspects.iceberg.policies.peer-read ];
-          expr = marks config.flake.nixosConfigurations.iceberg.config.environment.etc;
-          expected = [ "mark-y" ];
-        }
-      );
+    cross-host-policy = denTest (
+      { den, config, ... }:
+      {
+        imports = [ base ];
+        den.aspects.iceberg.policies.peer-read =
+          { host, ... }:
+          lib.optional (host.name == "iceberg" && reg den) (den.lib.policy.include den.aspects.marker);
+        den.aspects.iceberg.includes = [ den.aspects.iceberg.policies.peer-read ];
+        expr = marks config.flake.nixosConfigurations.iceberg.config.environment.etc;
+        expected = [ "mark-y" ];
+      }
+    );
 
     # A computed include list reading another host's registry entry.
-    computed-include =
-      transition:
-      denTest (
-        { den, config, ... }:
-        {
-          imports = [ (base transition) ];
-          den.aspects.iceberg.includes = lib.optional (reg den) den.aspects.marker;
-          expr = marks config.flake.nixosConfigurations.iceberg.config.environment.etc;
-          expected = [ "mark-y" ];
-        }
-      );
+    computed-include = denTest (
+      { den, config, ... }:
+      {
+        imports = [ base ];
+        den.aspects.iceberg.includes = lib.optional (reg den) den.aspects.marker;
+        expr = marks config.flake.nixosConfigurations.iceberg.config.environment.etc;
+        expected = [ "mark-y" ];
+      }
+    );
 
     # The registry read captured in an alias and forced in a class module.
-    aliased-in-class-module =
-      transition:
-      denTest (
-        { den, config, ... }:
-        let
-          q = den.hosts.x86_64-linux.igloo.hasAspect;
-        in
-        {
-          imports = [ (base transition) ];
-          den.aspects.iceberg.nixos.environment.etc."r-alias".text = lib.boolToString (q den.aspects.probeX);
-          expr = config.flake.nixosConfigurations.iceberg.config.environment.etc."r-alias".text;
-          expected = "true";
-        }
-      );
+    aliased-in-class-module = denTest (
+      { den, config, ... }:
+      let
+        q = den.hosts.x86_64-linux.igloo.hasAspect;
+      in
+      {
+        imports = [ base ];
+        den.aspects.iceberg.nixos.environment.etc."r-alias".text = lib.boolToString (q den.aspects.probeX);
+        expr = config.flake.nixosConfigurations.iceberg.config.environment.etc."r-alias".text;
+        expected = "true";
+      }
+    );
 
     # A thunk built by a policy during the walk and forced after it, in a
     # class module.
-    early-thunk-forced-late =
-      transition:
-      denTest (
-        { den, config, ... }:
-        {
-          imports = [ (base transition) ];
-          den.aspects.iceberg.policies.capture =
-            { host, ... }:
-            lib.optional (host.name == "iceberg") (
-              den.lib.policy.include {
-                nixos.environment.etc."r-early".text = lib.boolToString (reg den);
-              }
-            );
-          den.aspects.iceberg.includes = [ den.aspects.iceberg.policies.capture ];
-          expr = config.flake.nixosConfigurations.iceberg.config.environment.etc."r-early".text;
-          expected = "true";
-        }
-      );
+    early-thunk-forced-late = denTest (
+      { den, config, ... }:
+      {
+        imports = [ base ];
+        den.aspects.iceberg.policies.capture =
+          { host, ... }:
+          lib.optional (host.name == "iceberg") (
+            den.lib.policy.include {
+              nixos.environment.etc."r-early".text = lib.boolToString (reg den);
+            }
+          );
+        den.aspects.iceberg.includes = [ den.aspects.iceberg.policies.capture ];
+        expr = config.flake.nixosConfigurations.iceberg.config.environment.etc."r-early".text;
+        expected = "true";
+      }
+    );
   };
 in
 {
   flake.tests.hasaspect-registry-pins = lib.concatMapAttrs (n: mk: {
-    "test-end-state-${n}" = mk false;
-    "test-transition-${n}" = mk true;
+    "test-end-state-${n}" = mk;
   }) cells;
 
 }

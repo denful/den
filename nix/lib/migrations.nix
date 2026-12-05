@@ -2,14 +2,19 @@
 # then removes the migration and leaves its flag as a throwing stub for one
 # release. One date, read by every message and the docs.
 { config, ... }:
-{
+let
   removalDate = "2027-01-01";
+in
+{
+  inherit removalDate;
 
-  # The transition defaults (user-aspects and mutual-provider on every host)
-  # apply until the owner acknowledges the migration; den's own suite turns
-  # them off to test the end state.
+  # Every resolved entity passes through this, so a config that still sets an
+  # ended migration's flag is stopped with what to do.
   # `or`: den used as a library evaluates without these options.
-  transitionActive =
-    (config.den.internal.transitionDefaults or true)
-    && !(config.den.migrations.user-host-content.acknowledged or false);
+  checkEnded =
+    value:
+    if (config.den.migrations.user-host-content.acknowledged or null) != null then
+      throw "den: den.migrations.user-host-content.acknowledged: the #694 migration ended on ${removalDate}; remove this setting"
+    else
+      value;
 }

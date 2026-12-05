@@ -40,39 +40,6 @@ let
     else
       parent == ancestor || isAncestorOf scopeParent ancestor parent;
 
-  # The user-host-content migration (#694), until den.lib.migrations
-  # removalDate. While the transition defaults are on, a host warns once,
-  # listing the host-class content that reaches it only through them: what its
-  # nested entities' aspects write, which the end state leaves with them. Past
-  # the acknowledgement, or with the defaults off, that content is inert by
-  # design and nothing is reported.
-  checkLost =
-    hostName: class: lost0: modules:
-    let
-      # An import-tree root's identity keeps its store hash; readers don't.
-      lost = map (
-        e:
-        e // lib.optionalAttrs (e.aspect != null) { aspect = den.lib.argsName.withoutStoreHash e.aspect; }
-      ) lost0;
-    in
-    if !den.lib.migrations.transitionActive || lost == [ ] then
-      modules
-    else
-      lib.warn
-        (
-          "den: ${hostName} receives ${class} content only through den's transition default, which ends ${den.lib.migrations.removalDate}:\n"
-          + lib.concatMapStringsSep "\n" (
-            e:
-            "  - from ${e.entity} (${
-                if e.aspect == null then "unidentified content, scope ${e.scope}" else e.aspect
-              })"
-          ) lost
-          + "\nIf the host should have it, include the aspect on the host or add the battery explicitly: `den.schema.host.includes = [ den.batteries.user-aspects ];` for a user's own content, `den.schema.host.includes = [ den.batteries.mutual-provider ];` for `provides.to-hosts`. If it's meant to stay with the user, set `den.migrations.user-host-content.acknowledged = true;` to adopt the new behaviour now. See https://github.com/denful/den/discussions/750."
-        )
-        # The same list, readable from the host's config (`_module.args`), so a
-        # cell can pin what the warning lists; it sets no option.
-        (modules ++ [ { _module.args.denTransitionDefaultLost = lost; } ]);
-
   # Phase 1: Wrap collected class imports per-scope.
   # Deduplicates modules with identical keys across scopes: when a shared
   # aspect is included by both host and user, it emits class modules in
@@ -441,13 +408,7 @@ let
       let
         inherit (pm) proj materialized;
         inherit (proj) hostScopeId hostClass;
-        hostModules =
-          if proj.unbounded then
-            materialized.${hostClass} or [ ]
-          else
-            checkLost (spec.name or hostScopeId) hostClass (materialized.__lostAt hostClass) (
-              materialized.${hostClass} or [ ]
-            );
+        hostModules = materialized.${hostClass} or [ ];
       in
       if hostModules == [ ] then null else hostModules;
 
@@ -1416,16 +1377,7 @@ let
         ++ perHostEdges
         ++ bprimeEdges
       );
-      # The loss check covers host-class content only (spec §6): a custom class
-      # resolved at a host root is bounded too, but not checked.
-      rootIsHost = (self.__entityKind or null) == "host" && class == (ctx.host.class or null);
-      flatImports =
-        if rootIsHost then
-          checkLost (ctx.host.name or result.state.rootScopeId) class (materialized.__lostAt class) (
-            phase4.${class} or [ ]
-          )
-        else
-          phase4.${class} or [ ];
+      flatImports = phase4.${class} or [ ];
     in
     {
       # Terminal position for the unmatched-raw-ref-exclude diagnostic: both

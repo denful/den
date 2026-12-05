@@ -39,11 +39,10 @@ let
   group = g: user: { users.users.${user.userName}.extraGroups = [ g ]; };
   count = x: l: builtins.length (builtins.filter (y: y == x) l);
 
-  cells = ack: {
+  cells = {
     test-unique-option-once = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.includes = [
           den.batteries.define-user
@@ -57,7 +56,6 @@ let
     test-list-option-once = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.includes = [
           den.batteries.define-user
@@ -70,7 +68,6 @@ let
     test-two-users-once-each = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users = {
           tux = { };
           pingu = { };
@@ -93,7 +90,6 @@ let
     test-namesakes-both-land = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.includes = [
           den.batteries.define-user
@@ -114,7 +110,6 @@ let
     test-on-user-once = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.includes = [ den.batteries.define-user ];
         den.aspects.tux.includes = [ (inlinePolicy den "my-group" (group "probe")) ];
@@ -125,7 +120,6 @@ let
     test-user-shell-battery = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.includes = [
           den.batteries.define-user
@@ -140,7 +134,6 @@ let
     test-captured-user-once-each = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users = {
           tux = { };
           pingu = { };
@@ -198,7 +191,6 @@ let
         };
       in
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.includes = [
           den.batteries.define-user
@@ -227,7 +219,6 @@ let
     test-nested-once = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.includes = [
           den.batteries.define-user
@@ -252,7 +243,6 @@ let
     test-bare-include-once-each = denTest (
       { den, igloo, ... }:
       {
-        den.migrations.user-host-content.acknowledged = ack;
         den.hosts.x86_64-linux.igloo.users = {
           tux = { };
           pingu = { };
@@ -288,8 +278,5 @@ let
   };
 in
 {
-  flake.tests.den-default-inline-policy = {
-    transition = cells false;
-    acknowledged = cells true;
-  };
+  flake.tests.den-default-inline-policy = cells;
 }

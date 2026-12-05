@@ -32,7 +32,7 @@ in
           hmUser
           (nested den)
         ];
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [ den.batteries.user-aspects ];
         den.aspects.tux.includes = [ den.aspects.carrier ];
         den.aspects.dev.provides.to-users.includes = [ den.aspects.carrier ];
         den.aspects.igloo.includes = [ den.aspects.dev ];
@@ -47,7 +47,7 @@ in
           hmUser
           (nested den)
         ];
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [ den.batteries.user-aspects ];
         den.aspects.dev.provides.to-users.includes = [ den.aspects.carrier ];
         den.policies.hp = { host, user, ... }: [ (den.lib.policy.include den.aspects.carrier) ];
         den.aspects.igloo.includes = [
@@ -59,7 +59,7 @@ in
       }
     );
     # Registered on the host and carried late to both users through
-    # to-users, in the transition and the end state: once.
+    # to-users, with and without the host accepting its users: once.
     test-host-and-to-users-two-users = denTest (
       { den, igloo, ... }:
       {
@@ -67,7 +67,7 @@ in
           twoHm
           (nested den)
         ];
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [ den.batteries.user-aspects ];
         den.aspects.dev.provides.to-users.includes = [ den.aspects.carrier ];
         den.aspects.igloo.includes = [
           den.aspects.dev
@@ -77,7 +77,7 @@ in
         expected = 1;
       }
     );
-    test-host-and-to-users-two-users-end-state = denTest (
+    test-host-and-to-users-two-users-not-accepted = denTest (
       { den, igloo, ... }:
       {
         imports = [
@@ -129,7 +129,7 @@ in
           hmUser
           (nested den)
         ];
-        den.internal.transitionDefaults = lib.mkForce true;
+        den.schema.host.includes = [ den.batteries.user-aspects ];
         den.aspects.dev.provides.to-users.includes = [ den.aspects.carrier ];
         den.aspects.igloo.includes = [ den.aspects.dev ];
         expr = count igloo;

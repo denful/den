@@ -6,12 +6,6 @@ let
     hosts that should receive it:
 
        den.schema.host.includes = [ den.batteries.mutual-provider ];
-
-    Until ${den.lib.migrations.removalDate} it is also on by default, as a
-    transition default (see `den.migrations.user-host-content`). A host or
-    fleet opts out with an exclude, which covers the default too:
-
-       den.schema.host.excludes = [ den.batteries.mutual-provider ];
   '';
 
   # A host-scope policy: it publishes the host's acceptance as context, which
@@ -23,15 +17,6 @@ let
     lib.optional (!(ctx ? user) && !(ctx ? home) && host ? id_hash) (
       den.lib.policy.resolve { ${keyOf host} = true; }
     );
-
-  # The transition default, on every host until the removal date: its own
-  # policy, so an explicit include is told apart from it. Named below the
-  # battery's path, so excluding the battery excludes it by origin.
-  transitionDefault = {
-    __isPolicy = true;
-    name = "mutual-provider/transition-default";
-    fn = acceptWith den.lib.acceptance.mutualProviderDefaultKey;
-  };
 in
 {
   # The battery is the policy itself: it adds no aspect node of its own.
@@ -40,13 +25,7 @@ in
     name = "mutual-provider";
     inherit description;
     fn = acceptWith den.lib.acceptance.mutualProviderKey;
-    __transitionDefaultPolicy = transitionDefault;
     # Earlier configs called it with an argument (`den._.mutual-provider { }`).
     __functor = self: _: self;
   };
-
-  # On every entity kind, so a nested kind with its own class (a guest that is
-  # its own host) gets it too; it acts only where `host` is bound and `user`
-  # is not.
-  den.default.includes = lib.optional den.lib.migrations.transitionActive transitionDefault;
 }

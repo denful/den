@@ -40,18 +40,7 @@ in
         builtins.any (id: lib.hasSuffix "@${id}" loc || builtins.elem id chain) ids;
       extra = scope: ids: builtins.attrNames (lib.filterAttrs (underAny ids) (chains.${scope} or { }));
     in
-    {
-      # Routes stood down because a transition default carries their content.
-      __standDown = builtins.concatLists (
-        builtins.attrValues ((state.scopedStandDowns or (_: { })) null)
-      );
-      # Anonymous aspects' definition positions, by scope and location (F2).
-      __anonDefs = (state.scopedAnonDefs or (_: { })) null;
-      __standDownProvides = builtins.concatLists (
-        builtins.attrValues ((state.scopedStandDownProvides or (_: { })) null)
-      );
-    }
-    // lib.recursiveUpdate direct (
+    lib.recursiveUpdate direct (
       lib.mapAttrs (
         scope: byToken:
         lib.mapAttrs (token: ids: ((direct.${scope} or { }).${token} or [ ]) ++ extra scope ids) byToken
