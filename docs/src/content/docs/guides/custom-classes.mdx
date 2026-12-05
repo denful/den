@@ -150,6 +150,7 @@ Every entry in `den.classes.<name>` is a record of options, not just a marker:
 | `forwardTo` | `nullOr { class; path? }` | `null` | Default routing target for the `forward` battery: when a forward omits `intoClass`/`intoPath`, the class's `forwardTo.class` and `forwardTo.path` are used instead |
 | `parentPath` | `nullOr (name -> path)` | `null` | For classes whose members nest inside an enclosing config owner (e.g. home-manager inside a host): a function `name -> attrpath` locating a named member within that owner's config -- the same route the class's content is delivered to. `null` for root classes that own a top-level config (`nixos`, `darwin`, …) |
 | `parentArg` | `nullOr str` | `null` | For nested classes, the module argument by which a member reaches the enclosing config owner (home-manager exposes the host config as `osConfig`). `null` for root classes |
+| `receivesOs` | `bool` | `false` | Whether hosts of this class receive [`os` class](/reference/batteries/#os-class) content. `true` for `nixos` and `darwin`; set it on a custom OS class to opt in |
 
 `forwardTo` lets a class declare its destination once, so forwards only name
 the source:

@@ -344,7 +344,7 @@ so they are active without any explicit inclusion):
 
 | Policy | Source | Behavior |
 |---|---|---|
-| `os-to-host` | [`os` class](/reference/batteries/#os-class) | Route `os` class content to the host's class (`nixos`/`darwin`) in every host/user scope |
+| `os-to-host` | [`os` class](/reference/batteries/#os-class) | Route `os` class content to the host's class (`nixos`/`darwin`, or a class with `receivesOs`) in every host/user scope |
 | `user-to-host` | [`user` class](/reference/batteries/#user-class) | Route `user` class content to `users.users.<userName>`, injecting `osConfig` |
 | `host-to-hm-users` / `hm-user-detect` | [`homeManager` class](/reference/batteries/#homemanager-class) | Import the HM OS module; forward each HM user's `homeManager` class into `home-manager.users.<name>`. The `*-user-detect` policy covers users resolved by registry/policy rather than `host.users`. `hjem` and `maid` batteries register the same family (`host-to-hjem-users`, `host-to-maid-users`, …) |
 | `host-to-wsl-host` / `wsl-to-host` | [`wsl` class](/reference/batteries/#wsl-class) | Resolve the `wsl-host` entity when `host.wsl.enable` on a `nixos` host; route `wsl` class content to the host's OS at `wsl` |
