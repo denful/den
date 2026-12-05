@@ -201,6 +201,27 @@ let
       den.aspects.ns.a1.c.k = kp "l1";
       imports = [ { den.aspects.xx.yy = den.aspects.ns.a1.c; } ];
     };
+  # An original with an authored name, and an unrelated sibling whose name
+  # is the original's key: the sibling emits under the original's path.
+  renamed = {
+    den.aspects.a1.c.k = kp "source" // {
+      name = "renamed";
+    };
+    den.aspects.a1.c.other = kp "other" // {
+      name = "k";
+    };
+  };
+  siblingNamedK = {
+    den.aspects.a1.c.k = kp "source";
+    den.aspects.a1.c.other = kp "other" // {
+      name = "k";
+    };
+  };
+  classRef =
+    { den, ... }:
+    {
+      den.aspects.xx.yy.k.nixos = den.aspects.a1.c.k.nixos;
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -1960,6 +1981,105 @@ in
           "nac-l1"
           "nac-n1"
         ];
+
+    # Carried content takes the key its original node emits under, an
+    # authored name included, never the key of another node that happens
+    # to emit under the original's path.
+    test-renamed-original-sibling-then-carrier =
+      sortedCell [ renamed classRef ]
+        (den: [
+          den.aspects.a1.c.other
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    test-renamed-original-carrier-then-sibling =
+      sortedCell [ renamed classRef ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.other
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    test-renamed-original-included-too =
+      sortedCell [ renamed classRef ]
+        (den: [
+          den.aspects.a1.c.other
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.k
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    test-renamed-original-and-carrier = sortedCell [ renamed classRef ] (den: [
+      den.aspects.a1.c.k
+      den.aspects.xx.yy.k
+    ]) [ "nac-source" ];
+    # A sibling authored the original's own key as its name, so both emit
+    # under one key (as on main when both are included): carried content
+    # then takes a key of its own and applies beside the original.
+    test-sibling-named-as-original-then-carrier =
+      sortedCell [ siblingNamedK classRef ]
+        (den: [
+          den.aspects.a1.c.other
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    test-sibling-named-as-original-carrier-then-sibling =
+      sortedCell [ siblingNamedK classRef ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.other
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    test-module-keys-distinct-renamed = denTest (
+      {
+        den,
+        igloo,
+        config,
+        ...
+      }:
+      {
+        imports = [
+          { den.hosts.x86_64-linux.igloo.users.tux = { }; }
+          renamed
+          classRef
+        ];
+        den.aspects.igloo.includes = [
+          den.aspects.a1.c.other
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.k
+        ];
+        expr = {
+          kp = srt (ours igloo);
+          shared = lib.filterAttrs (_: n: n > 1) (keyCounts config);
+          own = builtins.attrNames (lib.filterAttrs (k: _: lib.hasPrefix "nixos@a1/c/" k) (keyCounts config));
+        };
+        expected = {
+          kp = [
+            "nac-other"
+            "nac-source"
+          ];
+          # the renamed original's own key, and its content carried into xx.yy.k
+          shared."nixos@a1/c/renamed" = 2;
+          own = [
+            "nixos@a1/c/k"
+            "nixos@a1/c/renamed"
+          ];
+        };
+      }
+    );
 
     # Delivery matches modules by their location: a mutual provider's
     # to-hosts reaching content through an alias delivers it.
