@@ -98,19 +98,59 @@ let
     {
       entry,
       isContextDependent,
+      owners,
     }:
     let
       nodeIdentity = entry.identity or "<anon>";
       isAnon = den.lib.aspects.fx.identity.isAnonIdentity nodeIdentity;
-      finalIdentity =
-        if isContextDependent then
-          nodeIdentity
-        else
-          den.lib.aspects.fx.identity.stripCtxSuffix nodeIdentity;
+      final = id: if isContextDependent then id else den.lib.aspects.fx.identity.stripCtxSuffix id;
+      finalIdentity = final nodeIdentity;
     in
     {
       inherit nodeIdentity isAnon finalIdentity;
+      # The identity the position a definition was first merged at keys it by (#814).
+      contentIdentity =
+        if entry ? contentNode then
+          final (contentNodeKey owners entry.contentNode + entry.contentTail)
+        else if entry ? contentIdentity then
+          final entry.contentIdentity
+        else
+          finalIdentity;
     };
+
+  # Which keys the nodes this walk emitted from take, by node position and by
+  # key. Read lazily: only carried content asks, and only nodes the walk
+  # reached are in it, so no other node is evaluated to answer.
+  inherit (den.lib.aspects.fx.identity) positionKey;
+  ownersOf =
+    scopedClassImportsRaw:
+    let
+      emitted = builtins.filter (e: e.__rawEntry or false && (e.nodePath or null) != null) (
+        lib.concatMap (lib.concatMap lib.id) (
+          map builtins.attrValues (builtins.attrValues scopedClassImportsRaw)
+        )
+      );
+      group =
+        keyOf: valOf: builtins.mapAttrs (_: es: lib.unique (map valOf es)) (builtins.groupBy keyOf emitted);
+    in
+    {
+      keysByPath = group (e: positionKey e.nodePath) (e: e.nodeKey);
+      pathsByKey = group (e: e.nodeKey) (e: positionKey e.nodePath);
+    };
+
+  # Carried content meets its original under the key the original node was
+  # emitted under, an authored `name` included, when the walk reached it
+  # and no other node it reached emits under that key. Otherwise it takes a
+  # key of its own, shared by every copy carried from that node, and applies
+  # beside the original: the safe side.
+  contentNodeKey =
+    owners: node:
+    let
+      at = positionKey node;
+      keys = if owners == null then [ ] else owners.keysByPath.${at} or [ ];
+      key = builtins.head keys;
+    in
+    if builtins.length keys == 1 && owners.pathsByKey.${key} == [ at ] then key else "<?>/" + at;
 
   # Apply location and key-based dedup wrapping to a module.
   wrapModule =
@@ -119,17 +159,37 @@ let
       finalModule,
       isAnon,
       finalIdentity,
+      contentIdentity,
+      contentClass,
     }:
     let
       finalLoc = "${class}@${finalIdentity}";
+      contentLoc = "${contentClass}@${contentIdentity}";
     in
     if isAnon then
       lib.setDefaultModuleLocation finalLoc finalModule
     else
       {
+        # Delivery reads this key as the module's location, so it stays positional.
         key = finalLoc;
         _file = finalLoc;
-        imports = [ finalModule ];
+        # Content an alias carries from another position is keyed, one level
+        # in, as that position keys it, so the module system applies it once.
+        imports = [ (if contentLoc == finalLoc then finalModule else withKey contentLoc finalModule) ];
+      };
+
+  # The module itself carrying `key`, at its own depth: the module system
+  # orders definitions by import depth, so a wrapper level would move them.
+  withKey =
+    key: m:
+    if lib.isFunction m then
+      lib.setFunctionArgs (args: withKey key (m args)) (lib.functionArgs m)
+    else if builtins.isAttrs m && !(m ? key) && (m._type or "module") == "module" then
+      m // { inherit key; }
+    else
+      {
+        inherit key;
+        imports = [ m ];
       };
 
   # A validator's location: its module's, with this suffix.
@@ -171,7 +231,7 @@ let
 
   # Process a single raw class entry through the wrapping pipeline.
   processEntry =
-    enrichedCtx: class: entry:
+    owners: enrichedCtx: class: entry:
     let
       enrichment = mergeEnrichment (applyPipeTargeting enrichedCtx entry) entry.ctx;
       inherit (enrichment) enrichmentKeys ctx;
@@ -191,10 +251,11 @@ let
         inherit ctx;
       };
       isContextDependent = result.wrapped || (entry.isContextDependent or false);
-      inherit (computeModuleIdentity { inherit entry isContextDependent; })
+      inherit (computeModuleIdentity { inherit entry isContextDependent owners; })
         nodeIdentity
         isAnon
         finalIdentity
+        contentIdentity
         ;
       wrappedMod = wrapModule {
         inherit
@@ -202,7 +263,10 @@ let
           finalModule
           isAnon
           finalIdentity
+          contentIdentity
           ;
+        # The class key the definition was written under, which may not be this one.
+        contentClass = entry.contentClass or class;
       };
       validatorMod = buildValidatorModule { inherit class nodeIdentity result; };
     in
@@ -213,8 +277,10 @@ let
 
   # Post-pipeline wrapping pass: wrap raw class entries using wrapClassModule
   # with the full enriched context. Non-raw entries pass through unchanged.
-  wrapCollectedClasses =
-    enrichedCtx: classImports:
+  # `owners`: ownersOf over every scope of the walk, or null, which gives
+  # carried content keys of its own.
+  wrapCollectedClassesWith =
+    owners: enrichedCtx: classImports:
     lib.mapAttrs (
       class: entries:
       lib.concatMap (
@@ -224,10 +290,16 @@ let
         else if !(entry.__rawEntry or false) then
           [ entry ]
         else
-          processEntry enrichedCtx class entry
+          processEntry owners enrichedCtx class entry
       ) entries
     ) classImports;
+  wrapCollectedClasses = wrapCollectedClassesWith null;
 in
 {
-  inherit wrapCollectedClasses validatorSuffix;
+  inherit
+    wrapCollectedClasses
+    wrapCollectedClassesWith
+    ownersOf
+    validatorSuffix
+    ;
 }
