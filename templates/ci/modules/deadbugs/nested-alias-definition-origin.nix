@@ -1,10 +1,13 @@
 # #814: a nested-key alias (`den.aspects.xx.yy = den.aspects.a1.c`) is its own
 # node, so hasAspect, excludes and policy see `xx.yy.k` and `a1.c.k` as two
 # positions. The class content under it is a1.c's own definitions, carried: each
-# definition keeps the position it was first merged at, and is applied once
-# however many positions reach it. Definitions written at the alias are the
-# alias's own and stay, whichever path is included first. Reached through both,
-# a carried definition is applied where its original position puts it.
+# definition keeps the position it was first merged at, and reached through
+# both positions is applied once, where its original position puts it. Inside a
+# parent fanned per user, alias and original both included apply shared content
+# twice, as before this change. Definitions written at the alias are the
+# alias's own and stay, whichever path is included first. Where a carried
+# definition cannot safely meet its original (a namespace, or another node
+# emitting under the original's key), it applies beside it: twice, never lost.
 #
 # Root-level aliases (`den.aspects.xx = den.aspects.a1.c`) carry the original's
 # identity and are pinned here unchanged; moving them to the same rule is
@@ -2043,6 +2046,72 @@ in
           "nac-other"
           "nac-source"
         ];
+    # Settling a carried key reads only nodes the walk reached: an unselected
+    # sibling is never evaluated, not even its name.
+    test-unselected-sibling-not-evaluated = cell [
+      {
+        den.aspects.a1.c.k.nixos.boot.kernelParams = [ "nac-carried" ];
+        den.aspects.a1.c.unused.name = abort "unselected sibling was evaluated";
+      }
+      classRef
+    ] (den: [ den.aspects.xx.yy.k ]) kps [ "nac-carried" ];
+    test-unselected-sibling-not-evaluated-with-original =
+      cell
+        [
+          {
+            den.aspects.a1.c.k.nixos.boot.kernelParams = [ "nac-carried" ];
+            den.aspects.a1.c.unused.name = abort "unselected sibling was evaluated";
+          }
+          classRef
+        ]
+        (den: [
+          den.aspects.xx.yy.k
+          den.aspects.a1.c.k
+        ])
+        kps
+        [ "nac-carried" ];
+    # With the original and that sibling both included, the two collide by
+    # themselves (as on main); the carried copy keeps its own key, so the
+    # original's content still lands.
+    test-sibling-named-as-original-all-three =
+      sortedCell [ siblingNamedK classRef ]
+        (den: [
+          den.aspects.a1.c.other
+          den.aspects.a1.c.k
+          den.aspects.xx.yy.k
+        ])
+        [
+          "nac-other"
+          "nac-source"
+        ];
+    # The same across scopes: the sibling, reached in a user's scope, emits
+    # under the original's key, so the carried copy keeps a key of its own
+    # and the original's content applies twice, as on main. (The sibling's
+    # own content is not delivered to the host here on main either.)
+    test-sibling-named-as-original-across-scopes = denTest (
+      { den, igloo, ... }:
+      {
+        imports = [
+          {
+            den.hosts.x86_64-linux.igloo.users.tux = { };
+            den.schema.host.includes = [ den.batteries.mutual-provider ];
+          }
+          siblingNamedK
+          classRef
+        ];
+        den.aspects.relay.provides.to-hosts.includes = [ den.aspects.a1.c.other ];
+        den.aspects.tux.includes = [ den.aspects.relay ];
+        den.aspects.igloo.includes = [
+          den.aspects.a1.c.k
+          den.aspects.xx.yy.k
+        ];
+        expr = srt (ours igloo);
+        expected = [
+          "nac-source"
+          "nac-source"
+        ];
+      }
+    );
     test-module-keys-distinct-renamed = denTest (
       {
         den,

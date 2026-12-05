@@ -6,7 +6,11 @@
   ...
 }:
 let
-  inherit (import ./wrap-classes.nix { inherit lib den; }) wrapCollectedClasses;
+  inherit (import ./wrap-classes.nix { inherit lib den; })
+    wrapCollectedClasses
+    wrapCollectedClassesWith
+    ownersOf
+    ;
   inherit (import ./assemble-pipes.nix { inherit lib den; }) assemblePipes;
   inherit (import ./spawn-node.nix { inherit lib den; }) mkSpawnNode;
   inherit (import ./edge-trace.nix { inherit lib den; })
@@ -81,8 +85,10 @@ let
   wrapPerScope =
     ctx: scopeContexts: scopedClassImportsRaw:
     let
+      owners = ownersOf scopedClassImportsRaw;
       wrappedPerScope = lib.mapAttrs (
-        scopeId: scopeClasses: wrapCollectedClasses (scopeContexts.${scopeId} or ctx) scopeClasses
+        scopeId: scopeClasses:
+        wrapCollectedClassesWith owners (scopeContexts.${scopeId} or ctx) scopeClasses
       ) scopedClassImportsRaw;
       # Per class, concatenate every scope's modules (scope attr-name order)
       # and dedup by key first-occurrence-wins. Equivalent to the old per-class

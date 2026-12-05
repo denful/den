@@ -140,6 +140,10 @@ let
       defPos ? null,
       contentIdentity ? null,
       contentClass ? class,
+      contentNode ? null,
+      contentTail ? null,
+      nodeKey ? null,
+      nodePath ? null,
     }:
     fx.send "emit-class" (
       {
@@ -157,48 +161,12 @@ let
       // lib.optionalAttrs (sharedFanOutFor != null) { inherit sharedFanOutFor; }
       // lib.optionalAttrs (defPos != null) { inherit defPos; }
       // lib.optionalAttrs (contentIdentity != null) { inherit contentIdentity contentClass; }
+      // lib.optionalAttrs (contentNode != null) { inherit contentNode contentTail; }
+      # Which node emitted this, read only to settle carried content's keys.
+      // {
+        inherit nodeKey nodePath;
+      }
     );
-
-  # The key the node at `path` in den.aspects emits under, which is what its
-  # carried content must take to meet it: its identity, an authored `name`
-  # included. Null when that cannot be told, or when a sibling authored the
-  # same name and so emits under the same key: carried content then takes
-  # a key of its own (applied twice, the safe side) rather than a node's.
-  originNodeKey =
-    path:
-    let
-      parentPath = lib.init path;
-      key = lib.last path;
-      aspects = den.aspects or { };
-      parent = lib.attrByPath parentPath null aspects;
-      node = lib.attrByPath path null aspects;
-      # A sibling that fails to evaluate cannot be included, so it emits nothing.
-      nameOf =
-        v:
-        let
-          r = builtins.tryEval (
-            if builtins.isAttrs v && v ? name && builtins.isString v.name then v.name else null
-          );
-        in
-        if r.success then r.value else null;
-      authored = nameOf node;
-      name = if authored != null && den.lib.aspects.isMeaningfulName authored then authored else key;
-      sameName = builtins.any (s: s != key && !(lib.hasPrefix "__" s) && nameOf parent.${s} == name) (
-        builtins.attrNames parent
-      );
-    in
-    if
-      node == null
-      || !(builtins.elem (node.meta.aspect-chain or null) [
-        null
-        parentPath
-      ])
-      || parent == null
-      || sameName
-    then
-      null
-    else
-      identity.pathKey (parentPath ++ [ name ]);
 
   # A class key's definitions, split by the position each was first merged at
   # (types.nix `__origin`). A definition an alias carries from another position
@@ -267,6 +235,7 @@ let
         {
           value = raw;
           contentBase = null;
+          contentNode = null;
           contentClass = k;
         }
       ];
@@ -312,16 +281,11 @@ let
           # A carried group is keyed as its origin's node keys it: that node's
           # identity under the class key it was written at. The node's own
           # group is keyed by position, which is how it keys itself.
-          contentBase =
-            if origin == own then
-              null
-            else if qualifier != "" then
-              qualifier + identity.pathKey (lib.init origin)
-            else
-              let
-                nodeKey = originNodeKey (lib.init origin);
-              in
-              if nodeKey == null then "<?>/" + identity.pathKey (lib.init origin) else nodeKey;
+          contentBase = if origin == own then null else qualifier + identity.pathKey (lib.init origin);
+          # Unqualified, the key is settled once the walk is done: the key the
+          # original node emits under if it was reached, a key of its own if it
+          # was not or another node emits under the same key (wrap-classes.nix).
+          contentNode = if origin == own || qualifier != "" then null else lib.init origin;
           contentClass = lib.last origin;
         }
       ) (lib.unique (map groupOf distinct.cvs));
@@ -391,7 +355,7 @@ let
                   inherit module;
                   position =
                     if g.contentBase == null then ordinal j n else "[${toString (ownCount + acc.carried + j)}]";
-                  contentBase = g.contentBase;
+                  inherit (g) contentBase contentNode;
                   contentOrdinal = ordinal j n;
                   inherit (g) contentClass;
                 }) g.modules;
@@ -410,6 +374,7 @@ let
           module,
           position,
           contentBase,
+          contentNode,
           contentOrdinal,
           contentClass,
         }:
@@ -440,6 +405,10 @@ let
               identity = baseIdFor + suffix;
               contentIdentity =
                 if contentBase == null then null else place ctxDep contentBase contentOrdinal + suffix;
+              inherit contentNode;
+              contentTail = place ctxDep "" contentOrdinal + suffix;
+              nodeKey = base;
+              nodePath = aspect.__aspectChain or (identity.ownChain aspect ++ [ (aspect.name or "<anon>") ]);
               inherit contentClass;
               inherit
                 module
