@@ -465,28 +465,26 @@
 
     # --- 10. isAnon dedup key logic ---
 
+    # One named aspect referenced twice in one parent is emitted once. Two
+    # separately written literals sharing a name are two aspects and throw
+    # (deadbugs/aspect-name-collision.nix).
     test-named-aspects-dedup = denTest (
       { den, igloo, ... }:
+      let
+        shared = {
+          name = "shared-tools";
+          nixos.boot.kernelParams = [ "shared-tools-marker" ];
+        };
+      in
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.igloo.includes = [
+          shared
+          shared
+        ];
 
-        # Same named aspect included twice — should dedup via module key.
-        den.aspects.igloo = {
-          includes = [
-            {
-              name = "shared-tools";
-              nixos.environment.systemPackages = [ "pkg-from-shared" ];
-            }
-            {
-              name = "shared-tools";
-              nixos.environment.systemPackages = [ "pkg-from-shared" ];
-            }
-          ];
-        };
-
-        # If dedup works, no "already declared" error. Just check it evaluates.
-        expr = builtins.isAttrs igloo;
-        expected = true;
+        expr = builtins.filter (p: p == "shared-tools-marker") igloo.boot.kernelParams;
+        expected = [ "shared-tools-marker" ];
       }
     );
 
