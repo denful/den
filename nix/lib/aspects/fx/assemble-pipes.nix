@@ -703,9 +703,14 @@ let
           let
             e = builtins.head effs;
             rest = builtins.tail effs;
-            key = "${e.pipeName}/${e.__pipePolicyName or "<anon>"}@${e.sourceScopeId or ""}/${
-              toString (e.__pipeFiring or null)
-            }#${toString (e.__pipeIndex or null)}";
+            # A tuple, so no name can spell another key.
+            key = builtins.toJSON [
+              e.pipeName
+              (e.__pipePolicyName or null)
+              (e.sourceScopeId or null)
+              (e.__pipeFiring or null)
+              (e.__pipeIndex or null)
+            ];
           in
           if seen ? ${key} then go seen rest else [ e ] ++ go (seen // { ${key} = true; }) rest;
     in

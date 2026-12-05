@@ -331,5 +331,53 @@ in
         den.default.includes = [ den.policies.sp-bc ];
       }
     );
+
+    # The key is a tuple, not a joined string: a policy name spelling another
+    # firing's key (`<policy>@<scope>/<kind>`) does not collide with it.
+    test-policy-name-spells-another-key = cell [ "a" "b" ] (
+      { den, ... }@args:
+      {
+        imports = [ (secondKind args) ];
+        den.policies.review-q =
+          { host, user, ... }@ctx: lib.optional (kindOf ctx == "sp-kind") (only den (expose den) "a");
+        den.policies."review-q@host=igloo,system=x86_64-linux,user=tux/sp-kind" =
+          { host, user, ... }@ctx: lib.optional (kindOf ctx == "user") (only den (expose den) "b");
+        den.default.includes = [
+          den.policies.review-q
+          den.policies."review-q@host=igloo,system=x86_64-linux,user=tux/sp-kind"
+        ];
+      }
+    );
+
+    # Delimiters in pipe and policy names: pipe `sp-items` from policy
+    # `x/y@s#0`, and pipe `sp-items/x` from policy `y@s#0`, read the same
+    # joined with `/`. The host renames `sp-items/x` to `sp-got` to read it.
+    test-delimiters-in-names = cell [ "a" "b" ] (
+      { den, ... }:
+      {
+        den.quirks."sp-items/x".description = "items, again";
+        den.quirks.sp-got.description = "sp-items/x, renamed";
+        den.aspects.tux."sp-items/x" = [ { n = "b"; } ];
+        den.aspects.igloo.includes = [
+          {
+            nixos =
+              { sp-got, ... }:
+              {
+                boot.kernelParams = map (i: "sp-pipe-${i.n}") sp-got;
+              };
+          }
+        ];
+        den.policies.sp-rename =
+          { host, ... }: [ (den.lib.policy.pipe.from "sp-items/x" [ (den.lib.policy.pipe.as "sp-got") ]) ];
+        den.schema.host.includes = [ den.policies.sp-rename ];
+        den.policies."x/y@s#0" = { host, user, ... }: [ (only den (expose den) "a") ];
+        den.policies."y@s#0" =
+          { host, user, ... }: [ (den.lib.policy.pipe.from "sp-items/x" [ (expose den) ]) ];
+        den.default.includes = [
+          den.policies."x/y@s#0"
+          den.policies."y@s#0"
+        ];
+      }
+    );
   };
 }
