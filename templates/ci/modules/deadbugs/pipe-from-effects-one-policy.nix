@@ -229,8 +229,9 @@ in
       }
     );
 
-    # Two firings at one scope (`user`, then `sp-kind`), same output: each
-    # firing delivers.
+    # Two firings at one scope (`user`, then `sp-kind`), same output. In the
+    # three cells below each item arrives twice: that is the ruled per-firing
+    # behaviour, each firing delivering its own output.
     test-expose-policy-reached-twice = cell [ "a" "a" "b" "b" ] (
       { den, ... }@args:
       {
@@ -266,7 +267,9 @@ in
     );
 
     # Two firings whose outputs differ: an effect only the `sp-kind` firing
-    # returns, placed first, shifts the indices of the shared one.
+    # returns, placed first, shifts the indices of the shared one. In the three
+    # cells below the shared item arrives twice: that is the ruled per-firing
+    # behaviour, each firing delivering its own output.
     test-kind-prefix = cell [ "a" "b" "b" ] (
       { den, ... }@args:
       {

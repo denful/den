@@ -689,9 +689,10 @@ let
   # output: (pipeName, policyName, scope, entity kind, index). A scope dispatches
   # once per entity kind, so a policy firing there under two kinds is two
   # firings and keeps both outputs; only the same firing registered again
-  # collapses. Used by the expose (collectAllExposed) and broadcast
-  # (collectAllBroadcast) passes, which both fan a scope's routing effects out
-  # once.
+  # collapses. No such replay of one firing is known in den, so this guard
+  # currently removes nothing. Used by the expose (collectAllExposed) and
+  # broadcast (collectAllBroadcast) passes, which both fan a scope's routing
+  # effects out once.
   dedupEffectsByPolicy =
     let
       go =
