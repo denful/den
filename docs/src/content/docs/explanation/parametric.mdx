@@ -143,6 +143,35 @@ host-scope class module is not a descendant — it binds statically from the
 scope via class-level injection, per [Class Modules](/explanation/class-modules/).)
 </Aside>
 
+<Aside type="caution" title="Per-user children of a fanned aspect">
+The fanned `{ user, ... }:` parent's own body can use its `user` argument
+directly. A child it **includes** that depends on `user` must be a
+`{ user, ... }:` child of its own, registered or inline. Each user then gets
+exactly its own copy.
+
+```nix
+den.aspects.igloo.includes = [ den.aspects.per-user ];
+den.aspects.per-user = { user, ... }: {
+  # The parent's own content: its `user` argument is fine here.
+  nixos.users.users.${user.name}.extraGroups = [ "wheel" ];
+  includes = [
+    den.aspects.groups                # registered `{ user, ... }:` child
+    ({ user, ... }: {                 # inline `{ user, ... }:` child
+      nixos.users.users.${user.name}.extraGroups = [ "video" ];
+    })
+  ];
+};
+den.aspects.groups = { user, ... }: {
+  nixos.users.users.${user.name}.extraGroups = [ "audio" ];
+};
+```
+
+Known limitation: an included child that only closes over the parent's
+`user`, such as `{ nixos.users.users.${user.name}.extraGroups = [ "video" ]; }`
+inside the parent's function, collapses to the first user's copy and the other users get
+nothing. Until this is fixed, write the child as a `{ user, ... }:` function.
+</Aside>
+
 <Aside type="caution" title="Avoid anonymous functions in includes">
 Use named aspects instead of inline anonymous functions. Named aspects produce
 better error traces and are easier to debug with the [diagram library](/explanation/diagrams/).

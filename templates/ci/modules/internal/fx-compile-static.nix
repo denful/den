@@ -377,7 +377,8 @@
       }
     );
 
-    # Parametric internal keys are stripped before processing.
+    # Parametric internal keys are stripped before processing, except the
+    # resolved args, which emit-classes reads to key fanned content.
     test-strips-parametric-keys = denTest (
       { den, ... }:
       let
@@ -462,8 +463,14 @@
         resolved = builtins.head result.value;
       in
       {
-        expr = (resolved ? __fn) || (resolved ? __args) || (resolved ? __parametricDepth);
-        expected = false;
+        expr = {
+          stripped = (resolved ? __fn) || (resolved ? __args) || (resolved ? __parametricDepth);
+          resolvedArgs = resolved.__parametricResolvedArgs or null;
+        };
+        expected = {
+          stripped = false;
+          resolvedArgs = [ "host" ];
+        };
       }
     );
 

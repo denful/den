@@ -13,13 +13,19 @@ let
 
   inherit (den.lib.aspects.fx.aspect) ctxFromHandlers;
 
+  # Content is per-instance when the aspect is a fan instance itself, or when
+  # its function took an entity a fan instance above it bound (a `{ user }:`
+  # child of a fanned `{ user }:` parent): every instance emits at the same
+  # scope, and only the {ctxId} suffix keeps them apart. An arg the instance
+  # did not bind (`host` under a user fan) is the same for every instance, so
+  # that content still collapses to one.
   isContextDep =
-    aspect: ctx:
+    aspect: _ctx:
     let
       resolvedArgs = aspect.__parametricResolvedArgs or [ ];
+      bound = den.lib.aspects.fx.identity.ctxBindings "/{${aspect.__ctxId or ""}}";
     in
-    (resolvedArgs != [ ] && builtins.any (ak: ctx ? ${ak}) resolvedArgs)
-    || (aspect.meta.contextDependent or false);
+    builtins.any (ak: bound ? ${ak}) resolvedArgs || (aspect.meta.contextDependent or false);
 
   # Entity kinds a class-content module NAMES as function args AND that are
   # present in the emitting scope's context. Such content is per-instance of

@@ -157,6 +157,8 @@ The same release lets a host choose what it receives (`admits`), lets a policy n
 - **Nested aspects merge the same way at any depth.** Two definitions of the same class key on an aspect three or more levels deep used to keep only the last one when either was a function module. Nested aspects now merge like top-level ones, so conflicting class content gives the usual "conflicting definition values" error at every depth ([#812](https://github.com/denful/den/pull/812)).
 - **Aliasing a nested aspect into a root aspect works at any depth.** `den.aspects.zz = den.aspects.a1.a2.c` no longer fails with infinite recursion. Copying a sub-attrset of nested class content (`….nixos.environment`) now fails as it already did at the top level; reuse the whole class value instead ([#813](https://github.com/denful/den/pull/813)).
 
+- **Per-user content under a fanned aspect reaches the right user.** A `{ user, ... }:` child of a `{ user, ... }:` aspect included by a host gave every user the first user's content, and content whose class module also takes `host` reached every user's home. Each user now gets exactly its own. A child that only closes over the parent's `user` still collapses to one user's copy; write it as a `{ user, ... }:` child (see [Per-user children of a fanned aspect](/explanation/parametric/)).
+
 ## Upgrading in one jump
 
 1. **Update your flake inputs.** Point `den` at the latest release (`github:denful/den`), and drop `flake-aspects` if you still have it.
