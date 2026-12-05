@@ -62,6 +62,15 @@ den.aspects.my-host = {
 };
 ```
 
+A custom OS class opts in with `receivesOs`, so its hosts get `os` content too. It is off by default because most `os` content is NixOS or nix-darwin options, which a custom class may not have.
+
+```nix
+den.classes.systemManager = {
+  description = "system-manager configuration";
+  receivesOs = true;
+};
+```
+
 <Aside title="Source" icon="github">
 [`modules/aspects/batteries/os-class.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/os-class.nix)
 </Aside>

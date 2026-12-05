@@ -88,6 +88,16 @@ let
         type = lib.types.nullOr lib.types.str;
         default = null;
       };
+      options.receivesOs = lib.mkOption {
+        description = ''
+          Whether a host of this class receives `os` class content. On for
+          `nixos` and `darwin`. Off for every other class, since most `os`
+          content is NixOS or nix-darwin options; a custom OS class (e.g.
+          system-manager) sets it to opt in.
+        '';
+        type = lib.types.bool;
+        default = false;
+      };
     }
   );
 
