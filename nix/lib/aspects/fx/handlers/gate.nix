@@ -22,7 +22,11 @@ let
         resume =
           # Step 1: dedup check
           fx.bind (fx.send "check-dedup" aspect) (
-            { isDuplicate, dedupKey }:
+            {
+              isDuplicate,
+              dedupKey,
+              conflict ? null,
+            }:
             if isDuplicate then
               fx.pure {
                 blocked = true;
@@ -83,6 +87,8 @@ let
                           }
                         )
                     )
+                  else if conflict != null then
+                    throw conflict
                   else
                     # pass-through
                     fx.pure (

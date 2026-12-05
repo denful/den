@@ -42,6 +42,27 @@ let
     name = "nc-dup";
     nixos = kp "nc-from-hw";
   };
+  my = {
+    name = "nc-mx";
+    nixos = kp "nc-from-my";
+  };
+  excludedB =
+    order:
+    cell (
+      { den, ... }:
+      {
+        den.aspects.nc-ra = {
+          name = "nc-r";
+          nixos = kp "nc-from-ra";
+        };
+        den.aspects.nc-rb = {
+          name = "nc-r";
+          nixos = kp "nc-from-rb";
+        };
+        den.aspects.igloo.includes = order den;
+        den.aspects.igloo.excludes = [ den.aspects.nc-rb ];
+      }
+    );
   # Two separately written literals, identical bodies: two declarations.
   l1 = {
     name = "nc-tools";
@@ -222,6 +243,34 @@ in
         ];
       }
     ) (throws (collision "igloo/nc-tools" (named l2) (named l1)));
+
+    # An excluded aspect makes no claim, whichever is included first.
+    test-excluded-claimant-no-throw = excludedB (den: [
+      den.aspects.nc-ra
+      den.aspects.nc-rb
+    ]) (gives [ "nc-from-ra" ]);
+
+    test-excluded-claimant-reversed-no-throw = excludedB (den: [
+      den.aspects.nc-rb
+      den.aspects.nc-ra
+    ]) (gives [ "nc-from-ra" ]);
+
+    # A nested `name` defined twice is reported at the definition that wins,
+    # not at a lower-priority one listed after it.
+    test-nested-overridden-name-reports-winner = cell (
+      { den, ... }:
+      {
+        imports = [
+          { den.aspects.nc-m.y = my; }
+          { den.aspects.nc-m.y.name = lib.mkDefault "nc-mx"; }
+        ];
+        den.aspects.nc-m.nc-mx.nixos = kp "nc-from-mx";
+        den.aspects.igloo.includes = [
+          den.aspects.nc-m.nc-mx
+          den.aspects.nc-m.y
+        ];
+      }
+    ) (throws (collision "nc-m/nc-mx" "the attribute nc-m/nc-mx (no explicit name)" (named my)));
 
     # One declaration reached directly, twice, through a parent, and through a
     # top-level and a nested alias, stays one aspect.

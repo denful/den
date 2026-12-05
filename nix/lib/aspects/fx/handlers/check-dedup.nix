@@ -32,9 +32,22 @@ in
         namedDefs = builtins.filter (cv: builtins.isAttrs cv.value && cv.value ? name) (
           child.__contentValues or [ ]
         );
+        # The definition whose `name` wins by priority, as wrapperToAspect picks it.
+        winningDef = lib.last (
+          lib.filterOverrides (
+            map (
+              cv:
+              cv
+              // {
+                value = cv.value.name;
+                authored = cv.value;
+              }
+            ) namedDefs
+          )
+        );
         namePos =
           let
-            p = if namedDefs == [ ] then null else builtins.unsafeGetAttrPos "name" (lib.last namedDefs).value;
+            p = if namedDefs == [ ] then null else builtins.unsafeGetAttrPos "name" winningDef.authored;
           in
           child.meta.__defPos
             or (if p == null then null else "${toString p.file}:${toString p.line}:${toString p.column}");
@@ -49,14 +62,16 @@ in
         prior = seen.${dedupKey};
         # shortcut: one position written as a factory body is one claim, so two
         # factory calls stay first-wins; telling them apart needs their bodies.
-        isDuplicate =
-          if dedupKey != null && seen ? ${dedupKey} then
-            if prior.pos != claim.pos then
-              throw "den: two different aspects claim the identity `${rawDedupKey}` in scope ${scope}: ${prior.where}, and ${claim.where}. Give one of them a different `name`."
-            else
-              true
+        isRepeat = dedupKey != null && seen ? ${dedupKey};
+        isDuplicate = isRepeat && prior.pos == claim.pos;
+        # A different declaration is reported, not dropped. The gate throws it
+        # only once the constraint check lets this aspect through, so an
+        # excluded claimant neither registers nor throws, in either order.
+        conflict =
+          if isRepeat && !isDuplicate then
+            "den: two different aspects claim the identity `${rawDedupKey}` in scope ${scope}: ${prior.where}, and ${claim.where}. Give one of them a different `name`."
           else
-            false;
+            null;
         # A repeat under a cross-provider include is not walked again, which
         # would apply its effects twice; it is recorded so the delivery reads
         # what its first walk emitted (handlers/provenance.nix).
@@ -77,11 +92,15 @@ in
             s // { scopedProvenanceAspects = builtins.seq (builtins.attrNames updated) (_: updated); };
       in
       {
-        resume = { inherit isDuplicate dedupKey; };
+        resume = {
+          inherit isDuplicate conflict;
+          # A conflicting claim is not registered, so there is nothing to unregister.
+          dedupKey = if isRepeat then null else dedupKey;
+        };
         state =
           if isDuplicate then
             recordDeduped state
-          else if dedupKey == null then
+          else if dedupKey == null || isRepeat then
             state
           else
             state
