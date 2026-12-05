@@ -8,12 +8,14 @@ let
       i,
       sid ? "s-tux",
       receiver ? null,
+      path ? [ ],
+      target ? "s-igloo",
     }:
     {
       __providePolicyName = "p";
       __provideIndex = i;
       class = "nixos";
-      path = [ ];
+      inherit path target;
       sourceScopeId = sid;
       module = m;
     }
@@ -29,7 +31,7 @@ let
     .${sid};
   dedup =
     den: specs:
-    map (s: s.module) (den.lib.aspects.fx.edges.provides.dedupProvides entityOf (_: "s-igloo") specs);
+    map (s: s.module) (den.lib.aspects.fx.edges.provides.dedupProvides entityOf (s: s.target) specs);
   cell =
     specs: expected:
     denTest (
@@ -99,6 +101,54 @@ in
         [
           "x"
           "x"
+        ];
+    # Fields that contain a delimiter stay apart: a path segment that spells
+    # another provide's index, entity and target.
+    test-delimiter-in-path-kept =
+      cell
+        [
+          (spec (
+            recv
+            // {
+              m = "a";
+              i = 0;
+              path = [ "x" ];
+              target = "T#1";
+            }
+          ))
+          (spec {
+            m = "b";
+            i = 1;
+            path = [ "x#0@tux>T" ];
+          })
+        ]
+        [
+          "a"
+          "b"
+        ];
+    # Option paths such as systemd template units carry `@`.
+    test-at-in-path-segment =
+      cell
+        (
+          let
+            f = map (x: spec (recv // x)) [
+              {
+                m = "a";
+                i = 0;
+                path = [ "getty@tty1" ];
+              }
+              {
+                m = "b";
+                i = 1;
+                path = [ "getty@tty2" ];
+              }
+            ];
+          in
+          f ++ f
+        )
+        [
+          "a"
+          "b"
         ];
   };
 }

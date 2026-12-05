@@ -33,7 +33,9 @@ let
   inherit (import ./edge.nix { inherit lib; }) mkEdge collected rootTarget;
   inherit (import ../scope-walk.nix { inherit lib; }) dedupByKey;
 
-  # Dedup provides by composite key (policyName/class/path#index). Null-keyed
+  # Dedup provides by composite key (policyName, class, path, index), as a JSON
+  # tuple so a field holding a delimiter (`getty@tty1`) cannot alias another
+  # key. Null-keyed
   # specs (no __providePolicyName) are always kept. First-occurrence wins.
   # The index is the provide's place among one firing's provides, so a policy
   # returning several into one class and path keeps them all. It means nothing
@@ -49,16 +51,25 @@ let
       s:
       let
         pn = s.__providePolicyName or null;
-        base = "${pn}/${s.class}/${lib.concatStringsSep "/" (s.path or [ ])}#${
-          toString (s.__provideIndex or "")
-        }";
+        receiverPart =
+          if (s.receiver or null) != null then
+            [
+              (entityOf s.sourceScopeId)
+              (targetOf s)
+            ]
+          else
+            null;
       in
       if pn == null then
         null
-      else if (s.receiver or null) != null then
-        "${base}@${entityOf s.sourceScopeId}>${targetOf s}"
       else
-        base
+        builtins.toJSON [
+          pn
+          s.class
+          (s.path or [ ])
+          (s.__provideIndex or null)
+          receiverPart
+        ]
     );
 
   # ===== materialization (ported from resolve.nix:applyProvides) ==========
