@@ -234,6 +234,22 @@ let
       den.aspects.a1."c/k" = kp "other";
       den.aspects.xx.yy.k.nixos = den.aspects.a1.c.k.nixos;
     };
+  listMod = tag: { boot.kernelParams = [ "nac-${tag}" ]; };
+  listExtended = [
+    {
+      den.aspects.a1.c.k.nixos = [
+        (listMod "a")
+        (listMod "b")
+      ];
+    }
+    nestedAlias
+    {
+      den.aspects.xx.yy.k.nixos = [
+        (listMod "x")
+        (listMod "y")
+      ];
+    }
+  ];
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -2208,6 +2224,56 @@ in
         };
       }
     );
+
+    # List-valued class keys: list definitions of a nested key concatenate
+    # into one bare list, so the definitions are read from the node; the
+    # inherited modules apply once, the alias's own are kept, in the same
+    # order as for attrset content.
+    test-list-extended-orig-first = cell listExtended ab kps [
+      "nac-y"
+      "nac-x"
+      "nac-b"
+      "nac-a"
+    ];
+    test-list-extended-alias-first = cell listExtended ba kps [
+      "nac-b"
+      "nac-a"
+      "nac-y"
+      "nac-x"
+    ];
+    test-list-extended-alias-only = cell listExtended (den: [ den.aspects.xx.yy.k ]) kps [
+      "nac-y"
+      "nac-x"
+      "nac-b"
+      "nac-a"
+    ];
+    test-list-extended-independent-control =
+      cell
+        [
+          {
+            den.aspects.a1.c.k.nixos = [
+              (listMod "a")
+              (listMod "b")
+            ];
+          }
+          {
+            den.aspects.solo.nixos = [
+              (listMod "x")
+              (listMod "y")
+            ];
+          }
+        ]
+        (den: [
+          den.aspects.a1.c.k
+          den.aspects.solo
+        ])
+        kps
+        [
+          "nac-y"
+          "nac-x"
+          "nac-b"
+          "nac-a"
+        ];
 
     # Delivery matches modules by their location: a mutual provider's
     # to-hosts reaching content through an alias delivers it.

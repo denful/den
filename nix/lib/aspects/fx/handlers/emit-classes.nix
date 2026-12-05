@@ -189,8 +189,26 @@ let
         aspect.__contentValues or [ ]
       );
       holder = builtins.head holders;
+      # List definitions of a nested key are concatenated into one bare list
+      # (types.nix mergeByKey), which keeps no definitions of its own: each is
+      # still the one node definition holding it.
+      listDefs =
+        builtins.length holders > 1
+        && builtins.all (h: h ? __origin && builtins.isList h.value.${k}) holders;
       cvs =
-        if builtins.length holders == 1 && holder ? __origin && !(isWrapper holder.value.${k}) then
+        if listDefs then
+          map (
+            h:
+            {
+              value = h.value.${k};
+              __origin = h.__origin ++ [ k ];
+            }
+            // builtins.intersectAttrs {
+              __originNs = null;
+              __originOrd = null;
+            } h
+          ) holders
+        else if builtins.length holders == 1 && holder ? __origin && !(isWrapper holder.value.${k}) then
           [
             {
               value = raw;
@@ -274,7 +292,9 @@ let
         in
         {
           value =
-            if builtins.length ofOrigin < builtins.length cvs then
+            if listDefs then
+              lib.concatMap (cv: cv.value) ofOrigin
+            else if builtins.length ofOrigin < builtins.length cvs then
               raw // { __contentValues = ofOrigin; }
             else
               raw;
