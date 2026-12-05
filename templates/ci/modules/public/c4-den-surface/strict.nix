@@ -64,6 +64,19 @@
       }
     );
 
+    test-strict-mode-aspect-class-key = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+
+        den.schema.aspect = den.lib.strict;
+        den.aspects.igloo.nixos.networking.hostName = "strict-igloo";
+
+        expr = igloo.networking.hostName;
+        expected = "strict-igloo";
+      }
+    );
+
     test-strict-mode-flake = denTest (
       { den, config, ... }:
       {
@@ -139,6 +152,42 @@
             type = "ThrownError";
             msg = "STRICT MODE: \"arbitrary\" is not declared on aspect .instance at den.aspects.test,";
           };
+        }
+      );
+
+      # #632: a registered class key is not an undeclared key.
+      test-aspect-class-key = denTest (
+        {
+          inputs,
+          den,
+          igloo,
+          ...
+        }:
+        {
+          # A strict flake schema is closed, so its outputs are declared explicitly.
+          imports = [
+            inputs.den.flakeModules.strict
+            inputs.den.flakeOutputs.nixosConfigurations
+          ];
+
+          den.hosts.x86_64-linux.igloo.users.tux = { };
+          den.aspects.igloo.nixos.networking.hostName = "strict-igloo";
+
+          expr = igloo.networking.hostName;
+          expected = "strict-igloo";
+        }
+      );
+
+      test-aspect-quirk-key = denTest (
+        { inputs, den, ... }:
+        {
+          imports = [ inputs.den.flakeModules.strict ];
+
+          den.quirks.prefs.description = "User preferences";
+          den.aspects.test.prefs = [ { editor = "vim"; } ];
+
+          expr = builtins.seq den.aspects.test.prefs true;
+          expected = true;
         }
       );
 
