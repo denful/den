@@ -67,6 +67,30 @@ in
 {
   flake.tests.pipe-from-effects-one-policy = {
 
+    test-review-delimiter = cell [ "a" "b" ] (
+      { den, ... }:
+      let
+        scope = "host=igloo,system=x86_64-linux,user=tux";
+        kind = "sp-kind@${scope}/user";
+        secondName = "review-q@${scope}/sp-kind";
+      in
+      {
+        den.policies.review-resolve =
+          { host, ... }:
+          map (user: den.lib.policy.resolve.to kind { inherit user; }) (builtins.attrValues host.users);
+        den.schema.${kind}.includes = [ ];
+        den.schema.host.includes = [ den.policies.review-resolve ];
+        den.policies.review-q =
+          { host, user, ... }@ctx: lib.optional (kindOf ctx == kind) (only den (expose den) "a");
+        den.policies.${secondName} =
+          { host, user, ... }@ctx: lib.optional (kindOf ctx == "user") (only den (expose den) "b");
+        den.default.includes = [
+          den.policies.review-q
+          den.policies.${secondName}
+        ];
+      }
+    );
+
     # One firing, two effects.
     test-two-exposes-one-policy = cell [ "a" "b" ] (
       { den, ... }:
@@ -332,8 +356,9 @@ in
       }
     );
 
-    # The key is a tuple, not a joined string: a policy name spelling another
-    # firing's key (`<policy>@<scope>/<kind>`) does not collide with it.
+    # A policy name spelling another firing's key (`<policy>@<scope>/<kind>`)
+    # alone does not collide even with a joined-string key: the collision needs
+    # the delimiter inside the kind as well (test-review-delimiter above).
     test-policy-name-spells-another-key = cell [ "a" "b" ] (
       { den, ... }@args:
       {
