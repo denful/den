@@ -115,12 +115,15 @@ let
           }
         else
           e;
+      # The wrapper is walked by name, so each include of one firing is named
+      # by its place in the firing's output: two includes under one name
+      # collapsed to the first. A replay of the same firing names them alike.
       wrapped =
-        e:
+        i: e:
         e
         // {
           value = {
-            name = "${provenanceMarker}${token}";
+            name = "${provenanceMarker}${token}[${toString i}]";
             includes = [ e.value ];
           };
           # Outermost: a provider inside the delivered include stays innermost.
@@ -151,7 +154,7 @@ let
       }
     else
       {
-        effects = map (e: if isInclude e then wrapped e else aimed e) effects;
+        effects = lib.imap0 (i: e: if isInclude e then wrapped i e else aimed e) effects;
         registrantPart = delivery;
       };
 
