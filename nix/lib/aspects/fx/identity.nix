@@ -49,27 +49,32 @@ let
   # handlers/bind.nix fans a descendant-arg aspect by appending `@<kind>=<name>`
   # per bound child and emits EVERY instance at the same scope, so the {ctxId}
   # suffix is the only record of which entity an instance belongs to. Identities
-  # with no suffix (unfanned content) bind nothing and yield { }.
+  # with no suffix (unfanned content) bind nothing and yield { }. Every `{…}`
+  # group is read: content naming an entity kind appends its own
+  # `/{<kind>=<name>,…}` (emit-classes.nix entityIdSuffix) after the fan's.
   ctxBindings =
     id:
     let
-      parts = lib.splitString "/{" id;
+      group = part: lib.head (lib.splitString "}" part);
+      pairs =
+        g:
+        let
+          at = lib.splitString "@" g;
+        in
+        if builtins.length at > 1 then builtins.tail at else lib.splitString "," g;
     in
-    if builtins.length parts < 2 then
-      { }
-    else
-      builtins.listToAttrs (
-        builtins.concatMap (
-          pair:
-          let
-            kv = lib.splitString "=" pair;
-          in
-          lib.optional (builtins.length kv == 2) {
-            name = builtins.head kv;
-            value = lib.elemAt kv 1;
-          }
-        ) (builtins.tail (lib.splitString "@" (lib.removeSuffix "}" (lib.last parts))))
-      );
+    builtins.listToAttrs (
+      builtins.concatMap (
+        pair:
+        let
+          kv = lib.splitString "=" pair;
+        in
+        lib.optional (builtins.length kv == 2) {
+          name = builtins.head kv;
+          value = lib.elemAt kv 1;
+        }
+      ) (builtins.concatMap (part: pairs (group part)) (builtins.tail (lib.splitString "/{" id)))
+    );
 
   tombstone = resolved: extra: {
     name = "~${resolved.name or "<anon>"}";

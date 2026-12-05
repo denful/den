@@ -16,11 +16,12 @@ let
     registerConstraints
     ;
 
+  # `__parametricResolvedArgs` stays: emit-classes reads it to key content
+  # that consumed a fan instance's binding per instance.
   parametricInternalKeys = [
     "__fn"
     "__args"
     "__parametricDepth"
-    "__parametricResolvedArgs"
   ];
 
 in
