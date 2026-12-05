@@ -34,7 +34,7 @@ let
       guard = { options, ... }: options ? programs.bash;
     };
   sorted = lib.sort (a: b: a < b);
-  ours = builtins.filter (g: builtins.match "(nm|cl|mx)-.*" g != null);
+  ours = builtins.filter (g: builtins.match "(nm|cl|mx|rv)-.*" g != null);
   read = igloo: name: {
     nixos = sorted (ours igloo.users.users.${name}.extraGroups);
     home = sorted (ours (lib.attrNames igloo.home-manager.users.${name}.programs.bash.shellAliases));
@@ -109,9 +109,83 @@ let
         expected = [ expected ];
       }
     );
+  # Inside one user's fan branch, an aspect applied to the OTHER user: the
+  # explicit binding is innermost, so the content belongs to that user.
+  explicit =
+    { forward }:
+    denTest (
+      { den, igloo, ... }:
+      {
+        den.default.includes = lib.optional forward (
+          { class, aspect-chain }:
+          den._.forward {
+            each = lib.singleton class;
+            fromClass = _: "reviewclass";
+            intoClass = _: "homeManager";
+            intoPath = _: [
+              "programs"
+              "bash"
+            ];
+            fromAspect = _: lib.last aspect-chain;
+            guard = { options, ... }: options ? programs.bash;
+          }
+        );
+        den.hosts.x86_64-linux.igloo.users = {
+          tux = { };
+          pingu = { };
+        };
+        den.aspects.review =
+          { user, ... }:
+          {
+            reviewclass =
+              { user, ... }:
+              {
+                shellAliases.review = user.name;
+              };
+            nixos =
+              { user, ... }:
+              {
+                users.users.${user.name}.extraGroups = [ "rv-${user.name}" ];
+              };
+          };
+        den.aspects.par =
+          { host, user, ... }:
+          {
+            includes = lib.optional (user.name == "tux") (den.aspects.review { user = host.users.pingu; });
+          };
+        # Unrelated shared content, so the forward always collects something.
+        den.aspects.igloo.reviewclass.shellAliases.shared = "s";
+        den.aspects.igloo.includes = [ den.aspects.par ];
+        expr =
+          if forward then
+            {
+              tux = igloo.home-manager.users.tux.programs.bash.shellAliases.review or null;
+              pingu = igloo.home-manager.users.pingu.programs.bash.shellAliases.review or null;
+            }
+          else
+            {
+              tux = ours igloo.users.users.tux.extraGroups or [ ];
+              pingu = ours igloo.users.users.pingu.extraGroups or [ ];
+            };
+        expected =
+          if forward then
+            {
+              tux = null;
+              pingu = "pingu";
+            }
+          else
+            {
+              tux = [ ];
+              pingu = [ "rv-pingu" ];
+            };
+      }
+    );
 in
 {
   flake.tests.fan-per-user-cross-binding = {
+    test-explicit-other-user-forwarded = explicit { forward = true; };
+    # Control: the same explicit binding, no forward.
+    test-explicit-other-user = explicit { forward = false; };
     test-named = cell {
       tags = [ "nm" ];
       children = den: [ den.aspects.named ];

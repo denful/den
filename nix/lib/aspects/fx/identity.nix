@@ -52,6 +52,8 @@ let
   # with no suffix (unfanned content) bind nothing and yield { }. Every `{…}`
   # group is read: content naming an entity kind appends its own
   # `/{<kind>=<name>,…}` (emit-classes.nix entityIdSuffix) after the fan's.
+  # Where two groups bind one kind, the later (innermost) one wins: an aspect
+  # applied to another user inside one user's fan branch belongs to that user.
   ctxBindings =
     id:
     let
@@ -63,17 +65,20 @@ let
         in
         if builtins.length at > 1 then builtins.tail at else lib.splitString "," g;
     in
+    # listToAttrs keeps the first of a repeated name, so reverse for last-wins.
     builtins.listToAttrs (
-      builtins.concatMap (
-        pair:
-        let
-          kv = lib.splitString "=" pair;
-        in
-        lib.optional (builtins.length kv == 2) {
-          name = builtins.head kv;
-          value = lib.elemAt kv 1;
-        }
-      ) (builtins.concatMap (part: pairs (group part)) (builtins.tail (lib.splitString "/{" id)))
+      lib.reverseList (
+        builtins.concatMap (
+          pair:
+          let
+            kv = lib.splitString "=" pair;
+          in
+          lib.optional (builtins.length kv == 2) {
+            name = builtins.head kv;
+            value = lib.elemAt kv 1;
+          }
+        ) (builtins.concatMap (part: pairs (group part)) (builtins.tail (lib.splitString "/{" id)))
+      )
     );
 
   tombstone = resolved: extra: {
