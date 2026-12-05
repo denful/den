@@ -87,12 +87,39 @@ let
     "nm"
     "mx"
   ];
+  # A child taking only args the user fan did not bind is the same for every
+  # user: exactly one copy, read through a list option so a repeat shows.
+  once =
+    child: expected:
+    denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users = {
+          tux = { };
+          pingu = { };
+        };
+        den.aspects.child = child;
+        den.aspects.par =
+          { user, ... }:
+          {
+            includes = [ den.aspects.child ];
+          };
+        den.aspects.igloo.includes = [ den.aspects.par ];
+        expr = builtins.filter (lib.hasPrefix "once-") igloo.boot.kernelParams;
+        expected = [ expected ];
+      }
+    );
 in
 {
   flake.tests.fan-per-user-cross-binding = {
     test-named = cell {
       tags = [ "nm" ];
       children = den: [ den.aspects.named ];
+    };
+    # The same child written inline, as a `{ user, ... }:` function.
+    test-inline-user-child = cell {
+      tags = [ "nm" ];
+      children = _: [ ({ user, ... }: payload "nm" user) ];
     };
     test-mixed = cell {
       tags = [ "mx" ];
@@ -113,6 +140,18 @@ in
         den.aspects.named
       ];
     };
+    test-host-child-once = once (
+      { host, ... }:
+      {
+        nixos.boot.kernelParams = [ "once-${host.name}" ];
+      }
+    ) "once-igloo";
+    test-class-child-once = once (
+      { class, ... }:
+      {
+        nixos.boot.kernelParams = [ "once-${class}" ];
+      }
+    ) "once-nixos";
     # Controls: the same children with no fanned parent.
     test-no-fan = cell {
       tags = [ "nm" ];
