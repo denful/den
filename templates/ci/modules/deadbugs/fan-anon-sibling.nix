@@ -68,6 +68,59 @@ let
         inherit expected;
       }
     );
+  # Two parents whose authored names contain `/{`, each with a first anonymous
+  # child registering its own host policy. A name's `/{` is the author's, not
+  # a binding: each child stays under its own parent.
+  braced =
+    fan:
+    denTest (
+      { den, igloo, ... }:
+      let
+        anonWithPolicy = tag: {
+          includes = [
+            {
+              __isPolicy = true;
+              name = "fas-policy-${tag}";
+              fn =
+                { host, ... }:
+                [
+                  (den.lib.policy.include {
+                    name = "fas-review-${tag}";
+                    nixos.boot.kernelParams = [ "fas-review-${tag}" ];
+                  })
+                ];
+            }
+          ];
+        };
+        role = tag: {
+          name = "roles/{${tag}}";
+          includes =
+            if fan then
+              [
+                (
+                  { user, ... }:
+                  {
+                    includes = [ (anonWithPolicy tag) ];
+                  }
+                )
+              ]
+            else
+              [ (anonWithPolicy tag) ];
+        };
+      in
+      {
+        den.hosts.x86_64-linux.igloo.users = pt;
+        den.aspects.igloo.includes = [
+          (role "one")
+          (role "two")
+        ];
+        expr = lib.sort lib.lessThan (kp igloo);
+        expected = [
+          "fas-review-one"
+          "fas-review-two"
+        ];
+      }
+    );
   noGroups = users: lib.mapAttrs (_: _: [ ]) users;
   # The merged list reverses definition order, with or without a fan.
   static2 = users: kps: {
@@ -199,6 +252,8 @@ in
         "fas-c"
       ];
     };
+    test-braced-parent-names = braced false;
+    test-braced-parent-names-fanned = braced true;
     test-named-sibling = cell {
       order = [
         "named"
