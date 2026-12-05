@@ -55,6 +55,7 @@ let
     in
     {
       inherit (r) policyName;
+      firing = r.firing or null;
       schemaEffects = builtins.filter (c: c.schema != null) resolveClassified;
       mergedEnrichment = builtins.foldl' (acc: c: acc // c.enrichment) { } (
         builtins.filter (c: c.enrichment != null) resolveClassified
@@ -151,8 +152,19 @@ let
           }
         ) r.provideEffects
       ) classified;
+      # Firing and index identify a pipe effect (assemble-pipes.nix
+      # dedupEffectsByPolicy).
       pipeEffects = builtins.concatMap (
-        r: map (pe: pe // { __pipePolicyName = r.policyName; }) r.pipeEffects
+        r:
+        lib.imap0 (
+          i: pe:
+          pe
+          // {
+            __pipePolicyName = r.policyName;
+            __pipeFiring = r.firing;
+            __pipeIndex = i;
+          }
+        ) r.pipeEffects
       ) classified;
       spawnEffects = builtins.concatMap (
         r: map (se: se // { __spawnPolicyName = r.policyName; }) r.spawnEffects

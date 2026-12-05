@@ -437,6 +437,9 @@ let
       in
       {
         policyName = entry.name;
+        # The entity kind this firing was dispatched under, at the scope it
+        # registers its effects in: a policy fires once per kind at a scope.
+        firing = ctx.__entityKind or null;
         # R3's host-class part of a registrant's own bare include is its own
         # content, not a delivery (§11a R7), so only the author's effects are
         # checked against admits.

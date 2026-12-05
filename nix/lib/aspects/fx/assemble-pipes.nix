@@ -685,10 +685,14 @@ let
     in
     if bStage == null then null else bStage.fn;
 
-  # Dedup pipe effects by (pipeName, policyName). A policy may fire for several
-  # entity kinds in one scope, producing duplicate effects for a single routing
-  # — used by the expose (collectAllExposed) and broadcast (collectAllBroadcast)
-  # passes, which both fan a scope's routing effects out once.
+  # Dedup pipe effects by the firing that emitted them and their place in its
+  # output: (pipeName, policyName, scope, entity kind, index). A scope dispatches
+  # once per entity kind, so a policy firing there under two kinds is two
+  # firings and keeps both outputs; only the same firing registered again
+  # collapses. No such replay of one firing is known in den, so this guard
+  # currently removes nothing. Used by the expose (collectAllExposed) and
+  # broadcast (collectAllBroadcast) passes, which both fan a scope's routing
+  # effects out once.
   dedupEffectsByPolicy =
     let
       go =
@@ -699,7 +703,14 @@ let
           let
             e = builtins.head effs;
             rest = builtins.tail effs;
-            key = "${e.pipeName}/${e.__pipePolicyName or "<anon>"}";
+            # A tuple, so no name can spell another key.
+            key = builtins.toJSON [
+              e.pipeName
+              (e.__pipePolicyName or null)
+              (e.sourceScopeId or null)
+              (e.__pipeFiring or null)
+              (e.__pipeIndex or null)
+            ];
           in
           if seen ? ${key} then go seen rest else [ e ] ++ go (seen // { ${key} = true; }) rest;
     in
