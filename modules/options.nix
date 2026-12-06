@@ -253,8 +253,8 @@ in
     let
       landing = den.__fleet.fleet.landing;
       key = den.lib.aspects.__landingKey;
-      # id_hash carries its kind, so only a host or home root can match; any other
-      # record's system or class is the user's own option, never a platform.
+      # id_hash carries its kind, so only an instantiated root can match; den declares
+      # system and class on hosts and homes, and any other record's are its own options.
       isRoot = x: den.__fleet.fleet.roots ? ${x.id_hash or ""};
       direct = if isRoot e then landing.${key e} or null else null;
       owners =

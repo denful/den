@@ -1206,7 +1206,7 @@ let
           subtree = d.pm.proj.subtreeScopeIds;
         }
       ) deliveriesByKey;
-      # The id_hash of every landing root. Only a root's system and class are den's own options.
+      # The id_hash of every instantiated root: the only records the landing index keys.
       fleetRoots = lib.genAttrs (map (ds: (builtins.head ds).spec.id_hash) (
         builtins.attrValues deliveriesByKey
       )) (_: true);

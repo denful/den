@@ -168,6 +168,110 @@ let
       ];
     }).config.home-manager.users.pingu.home.file."r".text;
 
+  # #804's same-named igloo on two systems, each landing its own marker, with tux
+  # carrying a `system` submodule.
+  perSystem =
+    xHas:
+    { den, ... }:
+    {
+      imports = [ (base "systemAttrs") ];
+      den.default.includes = [
+        {
+          nixos =
+            { host, ... }:
+            {
+              environment.etc."r".text =
+                "${b (host.hasAspect den.aspects.mx)}${b (host.hasAspect den.aspects.ma)}";
+            };
+          homeManager =
+            { user, ... }:
+            {
+              home.file."r".text = "${b (user.hasAspect den.aspects.mx)}${b (user.hasAspect den.aspects.ma)}";
+            };
+        }
+      ];
+      den.hosts.x86_64-linux.igloo.users.tux = { };
+      den.hosts.aarch64-linux.igloo = {
+        intoAttr = [
+          "nixosConfigurations"
+          "igloo-arm"
+        ];
+        users.tux = { };
+      };
+      den.aspects.mx = {
+        nixos.environment.etc."mark-x".text = "x";
+        homeManager.home.file."mark-x".text = "x";
+      };
+      den.aspects.ma = {
+        nixos.environment.etc."mark-a".text = "a";
+        homeManager.home.file."mark-a".text = "a";
+      };
+      den.schema.host.includes = [
+        (
+          { host, ... }:
+          {
+            includes = [ (if (host.system == "x86_64-linux") == xHas then den.aspects.mx else den.aspects.ma) ];
+          }
+        )
+      ];
+      den.schema.user.includes = [
+        (
+          { host, user, ... }:
+          {
+            includes = [ (if (host.system == "x86_64-linux") == xHas then den.aspects.mx else den.aspects.ma) ];
+          }
+        )
+      ];
+    };
+  perSystemCell =
+    xHas:
+    denTest (
+      { den, config, ... }:
+      let
+        row =
+          sys: n:
+          let
+            c = config.flake.nixosConfigurations.${n}.config;
+            etc = c.environment.etc;
+            hm = c.home-manager.users.tux.home.file;
+            h = den.hosts.${sys}.igloo;
+            lateTux =
+              r:
+              b (
+                den.lib.__hasLandedAspect {
+                  entity = h.users.tux;
+                  within.host = h;
+                } r
+              );
+          in
+          {
+            hostLands = "${b (etc ? "mark-x")}${b (etc ? "mark-a")}";
+            hostCtx = lib.concatStringsSep "," (lib.unique (lib.splitString "\n" etc."r".text));
+            tuxLands = "${b (hm ? "mark-x")}${b (hm ? "mark-a")}";
+            tuxCtx = hm."r".text;
+            tuxLate = "${lateTux den.aspects.mx}${lateTux den.aspects.ma}";
+          };
+        all = v: {
+          hostLands = v;
+          hostCtx = v;
+          tuxLands = v;
+          tuxCtx = v;
+          tuxLate = v;
+        };
+      in
+      {
+        imports = [ (perSystem xHas) ];
+        expr = {
+          x86 = row "x86_64-linux" "igloo";
+          arm = row "aarch64-linux" "igloo-arm";
+        };
+        expected = {
+          x86 = all (if xHas then "Tf" else "fT");
+          arm = all (if xHas then "fT" else "Tf");
+        };
+      }
+    );
+
   rootCell =
     opt: userName:
     denTest (
@@ -210,7 +314,8 @@ let
 
   # The answers with no user option at all.
   rootControl = "TffT";
-  # A host only nested: neither it nor its user is in the landing index.
+  # A host only nested: neither it nor its user is in the landing index. This pins
+  # the current fallback answer, which misses mh though it lands, not the right one.
   guestControl = "fTfT";
   # A nested host that is also a root (same id_hash): it reads that root's entry.
   guestRootIdControl = "TffT";
@@ -225,6 +330,9 @@ in
     # A user named like its host is still not the host: id_hash carries the kind.
     test-user-named-as-host-control = namedAsHostCell "none";
     test-user-named-as-host-system-attrs = namedAsHostCell "systemAttrs";
+
+    test-per-system-user-system-attrs-x = perSystemCell true;
+    test-per-system-user-system-attrs-a = perSystemCell false;
 
     test-guest-control = guestCell "none" "guesty" false guestControl;
     test-guest-user-system-attrs = guestCell "systemAttrs" "guesty" false guestControl;
