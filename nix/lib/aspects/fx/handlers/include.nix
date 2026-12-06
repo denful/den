@@ -17,6 +17,28 @@ let
         };
       };
 
+    # Hold a dedupKey while a substitute's replacement is walked: any arrival
+    # under it is a repeat, so a replacement with the substituted identity is
+    # not substituted again. Released with include-unseen afterwards.
+    "include-hold" =
+      { param, state }:
+      let
+        seen = (state.includeSeen or (_: { })) null;
+      in
+      {
+        resume = null;
+        state = state // {
+          includeSeen =
+            _:
+            seen
+            // {
+              ${param} = {
+                held = true;
+              };
+            };
+        };
+      };
+
     # Thin wrapper: wraps raw child as single-element list and delegates
     # to emitIncludes which handles wrapping, classification, and dispatch.
     "emit-include" =
