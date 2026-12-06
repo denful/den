@@ -114,6 +114,10 @@ Home schema:
 | `*` | from `den.schema.home` | Any option defined by base module |
 | `*` |  | Any other free-form attribute |
 
+### A home's `user`
+
+A home named `<user>@<host>`, where `<host>` is declared on the home's system and lists the user, takes that host's user. Any other home gets a user built from `den.users.<user>` through the `den.schema.user` type; see [Standalone homes](/guides/user-registry/#standalone-homes).
+
 ## Base Modules
 
 `den.schema.{host,user,home}` provides shared configuration applied to all entities of each kind.

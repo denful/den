@@ -138,6 +138,35 @@ den.hosts.x86_64-linux.igloo.users =
 
 Every user whose registry `groups` contain `"wheel"` is listed on `igloo`, and receives its registry definitions there as any listed user does. What the filter sees is the registry's own view of each user, described in [Reading `den.users`](#reading-denusers), not any host's.
 
+## Standalone homes
+
+A [standalone home](/guides/standalone-home-manager/) gets its `user` from the registry too, unless the home is bound to a host that has the user. The home's name decides which:
+
+- `<user>@<host>`, where `<host>` is declared on the home's system and lists the user: that host's user, unchanged. The home sees the host's values, the registry's definitions as that host receives them, and the host user's `classes`.
+- Any other home, a plain `<user>` home included even when some host lists the user: a user built from `den.users.<user>` alone, through the same `den.schema.user` type a host's user has.
+
+```nix
+den.schema.user.imports = [
+  { options.shell = lib.mkOption { type = lib.types.str; default = "bash"; }; }
+];
+den.users.tux.shell = lib.mkDefault "zsh";
+den.hosts.x86_64-linux.igloo.users.tux.shell = "fish";
+
+den.homes.x86_64-linux.tux = { };           # user.shell = "zsh"
+den.homes.x86_64-linux."tux@igloo" = { };   # user.shell = "fish": igloo's user
+den.homes.x86_64-linux.alice = { };         # user.shell = "bash": the schema default
+```
+
+Since the home's user is typed like a host's, schema defaults apply, and one include that reads `user.<field>` works for host users and homes alike. The registry's priorities apply as on a host, and two registry values that disagree at one priority are an error.
+
+A user built from the registry alone differs from a host's user in a few ways:
+
+- no host's own values reach it, and the home adds the user neither to a host nor to `den.users`;
+- its `classes` is `[ home.class ]`, whatever the registry sets, and its `aspect` is the home's own;
+- its `host` is the declared host for a `<user>@<host>` home whose host doesn't list the user, a `{ name; system; }` stand-in when `<host>` isn't declared, and `null` for a plain home.
+
+A registry entry written as a function of `host` can't read a plain home's `null` host. A declared field that needs `host` fails when it is read, and a free-form one makes the whole user fail, since den merges free-form fields together. Guard with `host.name or null`, or declare the field in `den.schema.user`.
+
 ## Reading `den.users`
 
 `den.users.<name>.<field>` is the field as the registry's own definitions resolve it, with no host involved:

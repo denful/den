@@ -22,6 +22,8 @@ let
   # Entity instances are gen-schema instances: mkInstanceType injects name,
   # strict/freeform, _module.args.<kind>, and schema-owned id_hash (identity).
   schemaLib = den.lib.schema;
+  inherit (import ./host.nix top) userType;
+  inherit (import ./user.nix { inherit lib den; }) registryFile stripHosts;
 
   innerType = lib.types.attrsOf homeSystemType;
 
@@ -98,18 +100,33 @@ let
             # class block is dropped — silently, since the lib.warn it attaches
             # rides on the discarded module and is never forced.
             #
-            # A declared host still wins, so a real user keeps its full record
-            # (classes, aspect, host). The synthetic one is identity-only; OS
+            # A declared host that lists the user still wins, so that user keeps
+            # its full host record (classes, aspect, host) unchanged. Otherwise
+            # the home's user is a typed user instance of the `den.users`
+            # registry's definitions alone: schema fields and defaults as a host
+            # user sees them, no host's own values, and the home's class. OS
             # batteries do not act on it because they gate on `host ? class`,
             # which no standalone home satisfies.
             userCtx =
               if userByName != null then
                 userByName
               else
-                {
-                  name = userName;
-                  userName = userName;
+                ((lib.types.attrsOf (userType hostCtx)).merge
+                  [ "den" "users" ]
+                  [
+                    {
+                      file = registryFile;
+                      # mkOptionDefault: present with no registry entry, yet never outranks a whole-entry mkDefault.
+                      value.${userName} = lib.mkMerge (
+                        [ (lib.mkOptionDefault { }) ] ++ map stripHosts (den.__userRegistry.defs.${userName} or [ ])
+                      );
+                    }
+                  ]
+                ).${userName}
+                // {
                   classes = [ config.class ];
+                  # The home's own lookup: the same candidates, and no host aspect to nest from.
+                  inherit (config) aspect;
                 };
 
             homeManagerConfiguration =
