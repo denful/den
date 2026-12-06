@@ -22,7 +22,16 @@ rather than `.config.flake`, so you build it with `-A flake.nixosConfigurations.
 <Aside>
 This guide takes the `configuration.nix` and `hardware-configuration.nix` that the NixOS installer
 wrote for you, and moves them into Den without rewriting either file. Each stage below is a complete
-setup that builds; the next one changes a few lines of it, and says what that change buys you.
+setup; the next one changes a few lines of it, and says what that change buys you. The stages were
+checked by evaluating each one to its system derivation, by dry-building Stages 0, 1 and 6 with the
+`nixos-rebuild` commands they show, and by building Stage 6's Home Manager activation package. None
+was switched to or activated on a real machine, so build yours and look at the result before you
+switch to it.
+
+The examples call your machine `igloo`, your user `tux`, and assume an `x86_64-linux` machine.
+Use your own `networking.hostName` for `igloo`, your own username for `tux`, and your machine's
+system for `x86_64-linux` in `den.hosts.x86_64-linux` and `den.homes.x86_64-linux`;
+`nix-instantiate --eval -E builtins.currentSystem` prints it (for example `"aarch64-linux"`).
 
 This guide assumes you have familiarity with:
 - [`configuration.nix`](https://nlewo.github.io/nixos-manual-sphinx/configuration/configuration.xml.html)
@@ -34,6 +43,20 @@ because that is the stable Nix way, and this guide follows the same path; see
 use (`npins`, `with-inputs`, `import-tree`) are introduced one at a time, in two optional stages
 from Stage 3 on.
 </Aside>
+
+### Before you start
+
+Stages 0 to 2 read nixpkgs from the `<nixpkgs>` entry of your Nix search path, `NIX_PATH`, which a
+default NixOS install points at the system's channel. Check that it resolves:
+
+```console
+nix-instantiate --find-file nixpkgs
+```
+
+It should print a store path. If it fails with `file 'nixpkgs' was not found in the Nix search path`,
+your system has no channel, which usually means it is managed by a flake (for example with
+`nix.channel.enable = false`). In that case follow [From Flake to Den](/guides/from-flake-to-den/)
+instead.
 
 ### Stage 0. Start from what you have
 
@@ -62,8 +85,7 @@ Before Den is involved, check that this directory builds the system you're runni
 nixos-rebuild build -I nixos-config=./configuration.nix
 ```
 
-This is the baseline every later stage is compared against. The guide calls your machine `igloo`;
-wherever it says `igloo`, use your own `networking.hostName`.
+This is the baseline every later stage is compared against.
 
 ### Stage 1. The smallest Den
 
@@ -168,7 +190,7 @@ Build with the same command as Stage 1.
 
 ### Stage 3 (optional tools). Pin Den and nixpkgs
 
-This stage and the next are optional: they add tools, not Den features, and Stage 2 already builds
+This stage and the next are optional: they add tools, not Den features, and Stage 2 already produces
 your system. You can stop at Stage 2's `default.nix`; this guide doesn't cover the later stages
 without these two, since Stages 5 and 6 are printed for the entry point Stage 4 ends with.
 
@@ -235,7 +257,7 @@ with-inputs outputs
 ```
 
 This is the entry point Den's templates use, and the last change you'll need to make to it for
-this guide. It builds the same system as Stage 3, since `modules/` holds only `den.nix` so far.
+this guide. It produces the same system derivation as Stage 3, since `modules/` holds only `den.nix` so far.
 
 Every file `import-tree` loads is a Den module, not a NixOS module, which is why
 `configuration.nix` and `hardware-configuration.nix` stay outside `modules/`. If you'd rather keep
@@ -463,28 +485,44 @@ machine. Writing `tux`'s settings into each host would copy them three times; th
 
   den.default.includes = [ den.batteries.hostname ];
 
-  den.aspects.igloo.nixos.imports = [ ../configuration.nix ];
+  den.aspects.igloo.nixos =
+    { pkgs, ... }:
+    {
+      imports = [ ../configuration.nix ];
+      environment.systemPackages = [ pkgs.hello ];
+    };
   den.aspects.iceberg.nixos.imports = [ ../hosts/iceberg/configuration.nix ];
 
-  den.aspects.tux.includes = [
-    den.batteries.define-user
-    den.batteries.primary-user
-    (
-      { user, ... }:
+  den.aspects.tux = {
+    includes = [
+      den.batteries.define-user
+      den.batteries.primary-user
+      (
+        { user, ... }:
+        {
+          homeManager =
+            { pkgs, ... }:
+            {
+              home.packages = [ pkgs.${user.editor} ];
+            };
+        }
+      )
+    ];
+    homeManager =
+      { pkgs, ... }:
       {
-        homeManager =
-          { pkgs, ... }:
-          {
-            home.packages = [ pkgs.${user.editor} ];
-          };
-      }
-    )
-  ];
+        home.packages = [ pkgs.htop ];
+      };
+  };
 }
 ```
 
+Everything from Stage 5 is still there: `pkgs.hello` on `igloo`, and `htop` and the two user
+batteries for `tux`. One thing moved: `den.batteries.hostname` went from `igloo`'s includes to
+`den.default.includes`, so it applies to every host, each with its own name.
+
 `editor` is a field of your own, declared in `den.schema.user` with a default of `"nano"`; the last
-include turns it into a package. Declaring it gives every user a value, type-checks it, and makes it
+include in `den.aspects.tux` turns it into a package. Declaring it gives every user a value, type-checks it, and makes it
 available the same way on a host's user and on a standalone home's. Each host's `tux` receives the
 registry's definitions next to the host's own, and Nix's priorities decide between them:
 
@@ -501,8 +539,7 @@ stops with a `conflicting definition values` error. Fix it with `lib.mkDefault` 
 with `lib.mkForce` on the one host that must win. [How registry and host definitions combine](/guides/user-registry/#how-registry-and-host-definitions-combine)
 has the whole table.
 
-`den.batteries.hostname` moved to `den.default.includes`, so it applies to every host, each with its
-own name. The two hosts build as before, one attribute each:
+The two hosts build as before, one attribute each:
 
 ```console
 nixos-rebuild build --file . -A nixosConfigurations.igloo
@@ -529,15 +566,11 @@ while `homeConfigurations.tux` is a configuration Den has already evaluated. Wit
 
 If you'd rather give `igloo` a directory too, move both of its files together, so the relative
 `./hardware-configuration.nix` import inside `configuration.nix` still finds its neighbour, and
-change the import path in `modules/den.nix` to match:
+change `../configuration.nix` in `den.aspects.igloo` to `../hosts/igloo/configuration.nix`:
 
 ```console
 mkdir -p hosts/igloo
 mv configuration.nix hardware-configuration.nix hosts/igloo/
-```
-
-```nix
-den.aspects.igloo.nixos.imports = [ ../hosts/igloo/configuration.nix ];
 ```
 
 See [Standalone Homes](/guides/standalone-home-manager/) for host-bound homes such as `tux@igloo`,

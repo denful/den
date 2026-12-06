@@ -31,21 +31,33 @@
 
   den.default.includes = [ den.batteries.hostname ];
 
-  den.aspects.igloo.nixos.imports = [ ../configuration.nix ];
+  den.aspects.igloo.nixos =
+    { pkgs, ... }:
+    {
+      imports = [ ../configuration.nix ];
+      environment.systemPackages = [ pkgs.hello ];
+    };
   den.aspects.iceberg.nixos.imports = [ ../hosts/iceberg/configuration.nix ];
 
-  den.aspects.tux.includes = [
-    den.batteries.define-user
-    den.batteries.primary-user
-    (
-      { user, ... }:
+  den.aspects.tux = {
+    includes = [
+      den.batteries.define-user
+      den.batteries.primary-user
+      (
+        { user, ... }:
+        {
+          homeManager =
+            { pkgs, ... }:
+            {
+              home.packages = [ pkgs.${user.editor} ];
+            };
+        }
+      )
+    ];
+    homeManager =
+      { pkgs, ... }:
       {
-        homeManager =
-          { pkgs, ... }:
-          {
-            home.packages = [ pkgs.${user.editor} ];
-          };
-      }
-    )
-  ];
+        home.packages = [ pkgs.htop ];
+      };
+  };
 }
