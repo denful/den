@@ -1,17 +1,57 @@
-# The stages of docs/src/content/docs/guides/from-zero-to-den.mdx. Each cell takes the reader's
-# two files from ./_from-zero-to-den unchanged. The entry points (`default.nix` with npins,
-# with-inputs and import-tree) are outside what a cell can run; the modules they load are here.
-{ denTest, lib, ... }:
+# The stages of docs/src/content/docs/guides/from-zero-to-den.mdx. ./_from-zero-to-den is the
+# reader's directory: the two installer files, unchanged, a second machine's under hosts/iceberg,
+# and Stage 6's modules/den.nix as the guide prints it.
+{
+  denTest,
+  inputs,
+  lib,
+  ...
+}:
 let
-  configuration = ./_from-zero-to-den/configuration.nix;
-  # True when some definition of `opt` comes from the file named `name`.
-  definedIn = name: opt: builtins.any (lib.hasSuffix "/_from-zero-to-den/${name}") opt.files;
-  # Enough of a NixOS host to build its config, for hosts without the reader's files.
-  bootable = {
-    boot.loader.grub.enable = false;
-    fileSystems."/" = {
-      device = "/dev/null";
-      fsType = "ext4";
+  dir = ./_from-zero-to-den;
+  configuration = dir + "/configuration.nix";
+  # True when some definition of `opt` comes from `file`, relative to the reader's directory.
+  definedIn = file: opt: builtins.any (lib.hasSuffix "/_from-zero-to-den/${file}") opt.files;
+  # `system = null`: pure evaluation has no `builtins.currentSystem`; see minimal-entry-point.nix.
+  evalConfig =
+    args: import (inputs.nixpkgs + "/nixos/lib/eval-config.nix") (args // { system = null; });
+  # The guide's default.nix once `inputs` exist. The guide gets them from with-inputs over npins
+  # pins; here the CI flake's inputs stand in. Returns the whole evaluation; the guide's file
+  # returns its `.config.flake`.
+  entry =
+    modules:
+    inputs.nixpkgs.lib.evalModules {
+      inherit modules;
+      specialArgs.inputs = inputs;
+    };
+  # Stage 1's modules/den.nix, with the channel's eval-config.nix taken from the nixpkgs input.
+  stage1 =
+    (entry [
+      (
+        { inputs, ... }:
+        {
+          imports = [ inputs.den.flakeModule ];
+          den.hosts.x86_64-linux.igloo.instantiate = evalConfig;
+          den.aspects.igloo.nixos.imports = [ configuration ];
+        }
+      )
+    ]).config;
+  # Stage 6, loaded by import-tree as in Stages 4 to 6.
+  stage6 = (entry [ (inputs.import-tree (dir + "/modules")) ]).config;
+  editorOf =
+    cfg:
+    lib.findFirst (
+      n:
+      lib.elem n [
+        "vim"
+        "helix"
+        "nano"
+      ]
+    ) null (map (p: p.pname or "") cfg.home.packages);
+  editorOption = {
+    options.editor = lib.mkOption {
+      type = lib.types.str;
+      default = "nano";
     };
   };
   conflict = {
@@ -22,49 +62,104 @@ in
 {
   flake.tests.docs-from-zero-to-den = {
 
-    # "The smallest Den": both files are imported, and only into the host that imports them.
-    test-two-files-imported-and-selected = denTest (
-      { den, config, ... }:
+    # Stage 0 against Stage 1: Den with no helpers builds the derivation the plain
+    # `nix-instantiate '<nixpkgs/nixos>' -A system` builds.
+    test-baseline-same-system = {
+      expr =
+        stage1.flake.nixosConfigurations.igloo.config.system.build.toplevel.drvPath
+        == (evalConfig { modules = [ configuration ]; }).config.system.build.toplevel.drvPath;
+      expected = true;
+    };
+
+    test-baseline-imports-both-files =
       let
-        cfg = host: config.flake.nixosConfigurations.${host};
+        igloo = stage1.flake.nixosConfigurations.igloo;
       in
       {
-        den.hosts.x86_64-linux = {
-          igloo = { };
-          iceberg = { };
-        };
-        den.aspects.igloo.nixos.imports = [ configuration ];
-        den.aspects.iceberg.nixos = bootable;
         expr = {
-          configuration = definedIn "configuration.nix" (cfg "igloo").options.networking.hostName;
-          hardware = definedIn "hardware-configuration.nix" (cfg "igloo").options.fileSystems;
-          root = (cfg "igloo").config.fileSystems."/".device;
-          iceberg-configuration = definedIn "configuration.nix" (cfg "iceberg").options.networking.hostName;
-          iceberg-hardware = definedIn "hardware-configuration.nix" (cfg "iceberg").options.fileSystems;
-          iceberg-root = (cfg "iceberg").config.fileSystems."/".device;
+          configuration = definedIn "configuration.nix" igloo.options.networking.hostName;
+          hardware = definedIn "hardware-configuration.nix" igloo.options.fileSystems;
+          root = igloo.config.fileSystems."/".device;
         };
         expected = {
           configuration = true;
           hardware = true;
           root = "/dev/disk/by-uuid/0f3a7c2e-igloo-root";
-          iceberg-configuration = false;
-          iceberg-hardware = false;
-          iceberg-root = "/dev/null";
         };
-      }
-    );
+      };
 
-    test-smallest-den-builds = denTest (
-      { den, igloo, ... }:
+    # Every attribute path the guide tells you to build, read from both entry-point forms:
+    # `.config.flake` (the guide's default.nix, a flake's outputs) and `.config` (templates/noflake).
+    test-selectors =
+      let
+        flakeForm = stage6.flake;
+        noflakeForm = stage6;
+      in
       {
-        den.hosts.x86_64-linux.igloo = { };
-        den.aspects.igloo.nixos.imports = [ configuration ];
-        expr = lib.hasSuffix "-nixos-system-igloo-${igloo.system.nixos.label}.drv" igloo.system.build.toplevel.drvPath;
-        expected = true;
+        expr = {
+          igloo = flakeForm.nixosConfigurations.igloo.config.networking.hostName;
+          iceberg = flakeForm.nixosConfigurations.iceberg.config.networking.hostName;
+          toplevel = lib.isDerivation flakeForm.nixosConfigurations.igloo.config.system.build.toplevel;
+          home = lib.isDerivation flakeForm.homeConfigurations.tux.activationPackage;
+          noflake-igloo = noflakeForm.flake.nixosConfigurations.igloo.config.networking.hostName;
+          noflake-top-level = noflakeForm ? nixosConfigurations;
+        };
+        expected = {
+          igloo = "igloo";
+          iceberg = "iceberg";
+          toplevel = true;
+          home = true;
+          noflake-igloo = "igloo";
+          noflake-top-level = false;
+        };
+      };
+
+    # Stage 6: each host imports only its own two files.
+    test-second-host-files-selected =
+      let
+        os = host: stage6.flake.nixosConfigurations.${host}.options;
+      in
+      {
+        expr = {
+          igloo = definedIn "hardware-configuration.nix" (os "igloo").fileSystems;
+          iceberg-own = definedIn "hosts/iceberg/hardware-configuration.nix" (os "iceberg").fileSystems;
+          iceberg-igloo-files =
+            definedIn "configuration.nix" (os "iceberg").networking.hostName
+            || definedIn "hardware-configuration.nix" (os "iceberg").fileSystems;
+        };
+        expected = {
+          igloo = true;
+          iceberg-own = true;
+          iceberg-igloo-files = false;
+        };
+      };
+
+    # Stage 6: registry default, host override, and the standalone home built from the registry.
+    test-second-host-editors = {
+      expr = {
+        igloo = editorOf stage6.flake.nixosConfigurations.igloo.config.home-manager.users.tux;
+        iceberg = editorOf stage6.flake.nixosConfigurations.iceberg.config.home-manager.users.tux;
+        home = editorOf stage6.flake.homeConfigurations.tux.config;
+      };
+      expected = {
+        igloo = "vim";
+        iceberg = "helix";
+        home = "vim";
+      };
+    };
+
+    test-second-host-plain-both-conflicts = denTest (
+      { den, ... }:
+      {
+        den.schema.user.imports = [ editorOption ];
+        den.users.tux.editor = "vim";
+        den.hosts.x86_64-linux.iceberg.users.tux.editor = "helix";
+        expr = den.hosts.x86_64-linux.iceberg.users.tux.editor;
+        expectedError = conflict;
       }
     );
 
-    # "Den's first helpers": the batteries agree with what configuration.nix already sets.
+    # Stage 2: the batteries agree with what configuration.nix already sets.
     test-helpers-merge-with-configuration = denTest (
       { den, igloo, ... }:
       {
@@ -99,7 +194,8 @@ in
       }
     );
 
-    # A Den host named differently from configuration.nix's hostName conflicts with the battery.
+    # Stage 2: a Den host named differently from configuration.nix's hostName conflicts with the
+    # battery.
     test-hostname-mismatch-conflicts = denTest (
       { den, config, ... }:
       {
@@ -113,7 +209,7 @@ in
       }
     );
 
-    # "Home Manager and your user".
+    # Stage 5.
     test-home-manager = denTest (
       { den, igloo, ... }:
       {
@@ -141,66 +237,6 @@ in
           wheel = true;
           htop = true;
         };
-      }
-    );
-
-    # "A second host and a standalone home": one den.users entry, one host override, one home.
-    test-second-host-and-home = denTest (
-      { den, config, ... }:
-      let
-        editorOn =
-          cfg:
-          builtins.head (
-            builtins.filter (n: n == "vim" || n == "helix") (map (p: p.pname or "") cfg.home.packages)
-          );
-        hmOf = host: config.flake.nixosConfigurations.${host}.config.home-manager.users.tux;
-      in
-      {
-        den.users.tux.editor = lib.mkDefault "vim";
-        den.hosts.x86_64-linux = {
-          igloo.users.tux = { };
-          iceberg.users.tux.editor = "helix";
-        };
-        den.homes.x86_64-linux.tux = { };
-        den.default.includes = [ den.batteries.hostname ];
-        den.aspects.igloo.nixos.imports = [ configuration ];
-        den.aspects.iceberg.nixos = bootable;
-        den.aspects.tux.includes = [
-          den.batteries.define-user
-          den.batteries.primary-user
-          (
-            { user, ... }:
-            {
-              homeManager =
-                { pkgs, ... }:
-                {
-                  home.packages = [ pkgs.${user.editor} ];
-                };
-            }
-          )
-        ];
-        expr = {
-          igloo = editorOn (hmOf "igloo");
-          iceberg = editorOn (hmOf "iceberg");
-          home = editorOn config.flake.homeConfigurations.tux.config;
-          iceberg-host = config.flake.nixosConfigurations.iceberg.config.networking.hostName;
-        };
-        expected = {
-          igloo = "vim";
-          iceberg = "helix";
-          home = "vim";
-          iceberg-host = "iceberg";
-        };
-      }
-    );
-
-    test-second-host-plain-both-conflicts = denTest (
-      { den, ... }:
-      {
-        den.users.tux.editor = "vim";
-        den.hosts.x86_64-linux.iceberg.users.tux.editor = "helix";
-        expr = den.hosts.x86_64-linux.iceberg.users.tux.editor;
-        expectedError = conflict;
       }
     );
   };

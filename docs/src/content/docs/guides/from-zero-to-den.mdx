@@ -409,27 +409,38 @@ sudo nixos-rebuild switch --file . -A nixosConfigurations.igloo
 
 ### Stage 6. A second host and a standalone home
 
-When a second machine, `iceberg`, joins, give each machine's two files a directory of its own.
-Move `igloo`'s files together, so the relative `./hardware-configuration.nix` import inside
-`configuration.nix` still finds its neighbour, and copy `iceberg`'s two files from that machine's
-`/etc/nixos` the same way:
+When a second machine, `iceberg`, joins, copy its two files from that machine's `/etc/nixos`, unchanged, into a directory of its own. `igloo`'s files stay where they are:
 
 ```console
-mkdir -p hosts/igloo hosts/iceberg
-mv configuration.nix hardware-configuration.nix hosts/igloo/
+mkdir -p hosts/iceberg
+scp iceberg:/etc/nixos/{configuration,hardware-configuration}.nix hosts/iceberg/
 ```
 
 `tux` logs into both machines, and also uses Home Manager on its own, without NixOS, on some third
 machine. Writing `tux`'s settings into each host would copy them three times; the
-[Shared Users](/guides/user-registry/) registry, `den.users`, holds them once:
+[Shared Users](/guides/user-registry/) registry, `den.users`, holds them once. Replace
+`modules/den.nix`:
 
-```nix "den.users.tux" "lib.mkDefault \"vim\"" "editor = \"helix\"" "den.homes" "user.editor"
+```nix "den.schema.user.imports" "options.editor" "den.users.tux" "lib.mkDefault \"vim\"" "editor = \"helix\"" "den.homes" "user.editor"
 # modules/den.nix
-{ inputs, den, lib, ... }:
+{
+  inputs,
+  den,
+  lib,
+  ...
+}:
 {
   imports = [ inputs.den.flakeModule ];
 
   den.schema.user.classes = lib.mkDefault [ "homeManager" ];
+  den.schema.user.imports = [
+    {
+      options.editor = lib.mkOption {
+        type = lib.types.str;
+        default = "nano";
+      };
+    }
+  ];
 
   den.default.homeManager.home.stateVersion = lib.mkDefault "25.11";
 
@@ -444,7 +455,7 @@ machine. Writing `tux`'s settings into each host would copy them three times; th
 
   den.default.includes = [ den.batteries.hostname ];
 
-  den.aspects.igloo.nixos.imports = [ ../hosts/igloo/configuration.nix ];
+  den.aspects.igloo.nixos.imports = [ ../configuration.nix ];
   den.aspects.iceberg.nixos.imports = [ ../hosts/iceberg/configuration.nix ];
 
   den.aspects.tux.includes = [
@@ -464,11 +475,13 @@ machine. Writing `tux`'s settings into each host would copy them three times; th
 }
 ```
 
-`editor` is a field of your own; Den doesn't know what it means, and the last include turns it into
-a package. Each host's `tux` receives the registry's definitions next to the host's own, and Nix's
-priorities decide between them:
+`editor` is a field of your own, declared in `den.schema.user` with a default of `"nano"`; the last
+include turns it into a package. Declaring it gives every user a value, type-checks it, and makes it
+available the same way on a host's user and on a standalone home's. Each host's `tux` receives the
+registry's definitions next to the host's own, and Nix's priorities decide between them:
 
-- `igloo` sets nothing, so the registry's `lib.mkDefault "vim"` stands, and `tux` gets `vim` there.
+- `igloo` sets nothing, so the registry's `lib.mkDefault "vim"` beats the declared default, and
+  `tux` gets `vim` there.
 - `iceberg` sets `editor = "helix"` plainly, which beats `lib.mkDefault`, so `tux` gets `helix`
   there, and only there.
 - The standalone home `den.homes.x86_64-linux.tux` belongs to no host, so its `tux` is built from
@@ -488,12 +501,35 @@ nixos-rebuild build --file . -A nixosConfigurations.igloo
 nixos-rebuild build --file . -A nixosConfigurations.iceberg
 ```
 
-The standalone home is under `homeConfigurations.tux`. Build its activation script and run it, as
-`tux`, on the machine it is for:
+The standalone home is under `homeConfigurations.tux`. Build its activation package first, and
+look at what it contains (`result/home-files` holds the files it links into your home directory):
 
 ```console
 nix-build -A homeConfigurations.tux.activationPackage
+```
+
+then, as `tux` on the machine the home is for, activate it:
+
+```console
 ./result/activate
+```
+
+The `home-manager` command can't take this path without flakes: `home-manager switch -f . -A …`
+looks up a single top-level attribute of the file and treats its value as a Home Manager module,
+while `homeConfigurations.tux` is a configuration Den has already evaluated. With a flake,
+`home-manager switch --flake .#tux` does select it.
+
+If you'd rather give `igloo` a directory too, move both of its files together, so the relative
+`./hardware-configuration.nix` import inside `configuration.nix` still finds its neighbour, and
+change the import path in `modules/den.nix` to match:
+
+```console
+mkdir -p hosts/igloo
+mv configuration.nix hardware-configuration.nix hosts/igloo/
+```
+
+```nix
+den.aspects.igloo.nixos.imports = [ ../hosts/igloo/configuration.nix ];
 ```
 
 See [Standalone Homes](/guides/standalone-home-manager/) for host-bound homes such as `tux@igloo`,
