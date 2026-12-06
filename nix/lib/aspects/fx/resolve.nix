@@ -1176,9 +1176,9 @@ let
       # what a kind doesn't hash (a host's system and class), so deliveries sharing
       # an id split by the system and class they were instantiated with. Those are
       # compared and never put in a key or a message: a custom kind's may be of
-      # any type. `keyOf` finds a record's delivery by id_hash; only where that id
-      # has more than one does it read the record's system and classes, and it
-      # refuses unless exactly one matches.
+      # any type. `keyOf` finds a record's delivery by id_hash, then requires it be
+      # that root's declaration; where roots share the id it needs exactly one
+      # match and refuses otherwise.
       rootFields = s: {
         system = s.system or null;
         class = s.class or null;
@@ -1208,16 +1208,24 @@ let
             e:
             let
               gs = groups.${e.id_hash or ""} or [ ];
-              own = lib.concatMap (c: builtins.filter (g: g.class == c && g.system == (e.system or null)) gs) (
-                e.classes or [ (e.class or null) ]
-              );
+              # A host carries den's own declaration key, which names exactly one
+              # declaration; a record of another kind must equal a root's system.
+              declared =
+                g:
+                if e ? __declKey then
+                  builtins.any (d: (d.spec.__declKey or null) == e.__declKey) g.ds
+                else
+                  g.system == (e.system or null);
+              # Class only tells apart roots that share the id.
+              classed = g: builtins.length gs == 1 || builtins.elem g.class (e.classes or [ (e.class or null) ]);
+              own = builtins.filter (g: declared g && classed g) gs;
             in
             if gs == [ ] then
               null
-            else if builtins.length gs == 1 then
-              (builtins.head gs).key
             else if builtins.length own == 1 then
               (builtins.head own).key
+            else if own == [ ] && builtins.length gs == 1 then
+              null
             else
               throw "den: a record matches ${toString (builtins.length own)} of the ${toString (builtins.length gs)} instantiated roots sharing its id_hash by system and class, so the fleet landing index cannot tell which one it is";
         };
@@ -1269,6 +1277,7 @@ let
                 walkedScopeId = sid;
                 sourceScopeId = parent;
                 inherit (h) id_hash name system;
+                __declKey = h.__declKey or null;
                 class = h.class or "nixos";
               };
             in

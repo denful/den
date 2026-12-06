@@ -353,8 +353,10 @@ let
         };
       };
     };
-  boxFixture =
-    opt: systems:
+  boxFixture = opt: systems: boxFixtureBuilt systems opt systems;
+  # `built` lists the systems whose box is instantiated; the others are only walked.
+  boxFixtureBuilt =
+    built: opt: systems:
     { den, config, ... }:
     let
       inherit (den.lib.policy) resolve instantiate;
@@ -423,23 +425,28 @@ let
         parts.pt = { };
         policies.system-to-boxes =
           { system, ... }:
-          lib.concatMap (bx: [
-            (resolve.to.withIncludes "box" [
-              (if system == "x86_64-linux" then den.aspects.mx else den.aspects.ma)
-            ] { box = bx; })
-            (instantiate (
-              bx
-              // {
-                class = "boxc";
-                intoAttr = [
-                  "boxes"
-                  system
-                  bx.name
-                ];
-                instantiate = { modules, ... }: (lib.evalModules { modules = modules ++ [ out ]; }).config;
-              }
-            ))
-          ]) (builtins.attrValues (config.den.boxes.${system} or { }));
+          lib.concatMap (
+            bx:
+            [
+              (resolve.to.withIncludes "box" [
+                (if system == "x86_64-linux" then den.aspects.mx else den.aspects.ma)
+              ] { box = bx; })
+            ]
+            ++ lib.optional (builtins.elem system built) (
+              instantiate (
+                bx
+                // {
+                  class = "boxc";
+                  intoAttr = [
+                    "boxes"
+                    system
+                    bx.name
+                  ];
+                  instantiate = { modules, ... }: (lib.evalModules { modules = modules ++ [ out ]; }).config;
+                }
+              )
+            )
+          ) (builtins.attrValues (config.den.boxes.${system} or { }));
         policies.box-to-parts =
           { box, ... }:
           map (part: resolve.to "part" { inherit part; }) (builtins.attrValues config.den.parts);
@@ -588,6 +595,53 @@ let
         expected = {
           inContext = "Tf";
           late = "Tf";
+        };
+      }
+    );
+
+  # igloo on both systems, only `built`'s instantiated; `first` is declared first.
+  # The other igloo shares the id_hash but is not a root, and must not read it.
+  unbuiltPairCell =
+    built: first:
+    denTest (
+      { den, config, ... }:
+      let
+        other = if built == "x86_64-linux" then "aarch64-linux" else "x86_64-linux";
+        late =
+          sys:
+          builtins.tryEval (den.lib.__hasLandedAspect { entity = den.hosts.${sys}.igloo; } den.aspects.mk);
+        decl = sys: { den.hosts.${sys}.igloo.intoAttr = lib.mkIf (sys != built) [ ]; };
+      in
+      {
+        imports = [
+          (decl first)
+          (decl (if first == "x86_64-linux" then "aarch64-linux" else "x86_64-linux"))
+        ];
+        den.aspects.mk.nixos.environment.etc."mark-k".text = "k";
+        den.aspects.igloo.includes = [ den.aspects.mk ];
+        den.aspects.igloo.nixos =
+          { host, ... }:
+          {
+            environment.etc."r".text = b (host.hasAspect den.aspects.mk);
+          };
+        expr = {
+          sameId = den.hosts.${built}.igloo.id_hash == den.hosts.${other}.igloo.id_hash;
+          inContext =
+            (lib.head (builtins.attrValues config.flake.nixosConfigurations)).config.environment.etc."r".text;
+          built = late built;
+          unbuilt = late other;
+        };
+        expected = {
+          sameId = true;
+          inContext = "T";
+          built = {
+            success = true;
+            value = true;
+          };
+          unbuilt = {
+            success = false;
+            value = false;
+          };
         };
       }
     );
@@ -744,6 +798,46 @@ in
         expectedError = {
           type = "ThrownError";
           msg = "den: a record matches 2 of the 2 instantiated roots sharing its id_hash by system and class";
+        };
+      }
+    );
+
+    # A same-named host on another system that is not instantiated is not the root.
+    test-unbuilt-pair-x86-built-x86-first = unbuiltPairCell "x86_64-linux" "x86_64-linux";
+    test-unbuilt-pair-x86-built-arm-first = unbuiltPairCell "x86_64-linux" "aarch64-linux";
+    test-unbuilt-pair-arm-built-arm-first = unbuiltPairCell "aarch64-linux" "aarch64-linux";
+    test-unbuilt-pair-arm-built-x86-first = unbuiltPairCell "aarch64-linux" "x86_64-linux";
+
+    # The custom analog: same-named boxes whose submodule `system`s differ, only
+    # the x86 one instantiated.
+    test-unbuilt-box-not-the-root = denTest (
+      { den, ... }:
+      let
+        late =
+          sys: builtins.tryEval (den.lib.__hasLandedAspect { entity = den.boxes.${sys}.bx; } den.aspects.mb);
+      in
+      {
+        imports = [
+          (boxFixtureBuilt [ "x86_64-linux" ] "systemAttrs" [
+            "x86_64-linux"
+            "aarch64-linux"
+          ])
+        ];
+        expr = {
+          sameId = den.boxes.x86_64-linux.bx.id_hash == den.boxes.aarch64-linux.bx.id_hash;
+          built = late "x86_64-linux";
+          unbuilt = late "aarch64-linux";
+        };
+        expected = {
+          sameId = true;
+          built = {
+            success = true;
+            value = true;
+          };
+          unbuilt = {
+            success = false;
+            value = false;
+          };
         };
       }
     );
