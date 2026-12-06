@@ -1175,17 +1175,18 @@ let
       # Deliveries by the root they build. id_hash names the root but leaves out
       # what a kind doesn't hash (a host's system and class), so deliveries sharing
       # an id split by the system and class they were instantiated with. Those are
-      # compared and never put in a key: a custom kind's may be of any type.
-      # `keyOf` finds a record's delivery by id_hash, then by its system and one of
-      # its classes; a record no delivery builds has no key, and none of its
-      # fields is read.
+      # compared and never put in a key or a message: a custom kind's may be of
+      # any type. `keyOf` finds a record's delivery by id_hash; only where that id
+      # has more than one does it read the record's system and classes, and it
+      # refuses unless exactly one matches.
+      rootFields = s: {
+        system = s.system or null;
+        class = s.class or null;
+      };
       indexByRoot =
         ds:
         let
-          fieldsOf = s: {
-            system = s.system or null;
-            class = s.class or null;
-          };
+          fieldsOf = rootFields;
           byId = builtins.groupBy (d: d.spec.id_hash) ds;
           groupsOf =
             id: idDs:
@@ -1211,10 +1212,17 @@ let
                 e.classes or [ (e.class or null) ]
               );
             in
-            if gs == [ ] || own == [ ] then null else (builtins.head own).key;
+            if gs == [ ] then
+              null
+            else if builtins.length gs == 1 then
+              (builtins.head gs).key
+            else if builtins.length own == 1 then
+              (builtins.head own).key
+            else
+              throw "den: a record matches ${toString (builtins.length own)} of the ${toString (builtins.length gs)} instantiated roots sharing its id_hash by system and class, so the fleet landing index cannot tell which one it is";
         };
       # Each instantiated root entity's deliveries.
-      rootDeliveries = indexByRoot (
+      rootList = (
         lib.concatMap (
           k:
           let
@@ -1224,6 +1232,7 @@ let
           lib.optional (pm != null && spec ? id_hash) { inherit pm spec; }
         ) (builtins.attrNames perHostByKey)
       );
+      rootDeliveries = indexByRoot rootList;
       # A key two scopes deliver throws, naming both, only when it is read.
       onlyDelivery =
         ds:
@@ -1249,7 +1258,7 @@ let
       ) rootDeliveries.byKey;
       # Hosts walked under the parent kind but not placed: mainModule's only, not the landing index's.
       hostParentKind = den.schema.host.parent or null;
-      resolveOnlyDeliveries = indexByRoot (
+      resolveOnlyList = (
         lib.concatMap
           (
             sid:
@@ -1285,22 +1294,24 @@ let
             )
           )
       );
-      # An instantiated entry wins; modules null where it fell back to the host-rooted resolve.
+      # An instantiated entry wins its system and class; modules null where it fell
+      # back to the host-rooted resolve.
+      allDeliveries = indexByRoot (
+        rootList
+        ++ builtins.filter (
+          w:
+          !builtins.any (
+            r: r.spec.id_hash == w.spec.id_hash && rootFields r.spec == rootFields w.spec
+          ) rootList
+        ) resolveOnlyList
+      );
       fleetDeliveryOf =
         e:
         let
-          inst = rootDeliveries.keyOf e;
-          walked = resolveOnlyDeliveries.keyOf e;
-          ds =
-            if inst != null then
-              rootDeliveries.byKey.${inst}
-            else if walked != null then
-              resolveOnlyDeliveries.byKey.${walked}
-            else
-              null;
-          d = onlyDelivery ds;
+          k = allDeliveries.keyOf e;
+          d = onlyDelivery allDeliveries.byKey.${k};
         in
-        if ds == null then
+        if k == null then
           null
         else
           {

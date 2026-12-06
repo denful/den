@@ -515,6 +515,83 @@ let
       aarch64-linux = row "TffT";
     };
 
+  # One host record instantiated twice on one system: its own nixos build and a
+  # `probe` spec built from it, declared in either order.
+  twoClassFixture =
+    probeFirst:
+    { den, ... }:
+    let
+      inherit (den.lib.policy) resolve instantiate;
+      h = den.hosts.x86_64-linux.igloo;
+      own = instantiate h;
+      probe = instantiate (
+        h
+        // {
+          class = "probe";
+          instantiate = { modules, ... }: modules;
+          intoAttr = [
+            "probeOut"
+            "igloo"
+          ];
+        }
+      );
+    in
+    {
+      den.classes.probe.description = "probe";
+      den.hosts.x86_64-linux.igloo = { };
+      den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+      den.policies.test-dual =
+        { system, ... }:
+        lib.optionals (system == "x86_64-linux") (
+          [ (resolve.to "host" { host = h; }) ]
+          ++ (
+            if probeFirst then
+              [
+                probe
+                own
+              ]
+            else
+              [
+                own
+                probe
+              ]
+          )
+        );
+      den.schema.flake-system.includes = [ den.policies.test-dual ];
+      den.aspects.mk.nixos.environment.etc."mark-k".text = "k";
+      den.aspects.mp.probe.x = 1;
+      den.aspects.igloo.includes = [
+        den.aspects.mk
+        den.aspects.mp
+      ];
+      den.aspects.igloo.nixos =
+        { host, ... }:
+        {
+          environment.etc."r".text =
+            "${b (host.hasAspect den.aspects.mk)}${b (host.hasAspect den.aspects.mp)}";
+        };
+    };
+  # Each reader picks the nixos delivery by class.
+  twoClassCell =
+    probeFirst:
+    denTest (
+      { den, igloo, ... }:
+      let
+        late = r: b (den.lib.__hasLandedAspect { entity = den.hosts.x86_64-linux.igloo; } r);
+      in
+      {
+        imports = [ (twoClassFixture probeFirst) ];
+        expr = {
+          inContext = igloo.environment.etc."r".text;
+          late = "${late den.aspects.mk}${late den.aspects.mp}";
+        };
+        expected = {
+          inContext = "Tf";
+          late = "Tf";
+        };
+      }
+    );
+
   # The answers with no user option at all.
   rootControl = "TffT";
   # A host only nested: neither it nor its user is in the landing index. This pins
@@ -611,6 +688,69 @@ in
         expected = null;
       }
     );
+
+    # A root whose id_hash is unique is found by id alone: none of its fields is read.
+    test-unique-root-fields-unread = denTest (
+      { den, ... }:
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        expr =
+          den.__fleet.fleet.keyOf (
+            den.hosts.x86_64-linux.igloo
+            // {
+              system = throw "system read";
+              class = throw "class read";
+              classes = throw "classes read";
+            }
+          ) != null;
+        expected = true;
+      }
+    );
+
+    # Roots sharing an id are told apart by system and class; a record matching
+    # none of them, or more than one, is refused without naming its values.
+    test-shared-id-unmatched-refused = denTest (
+      { den, ... }:
+      {
+        imports = [
+          (boxFixture "systemAttrs" [
+            "x86_64-linux"
+            "aarch64-linux"
+          ])
+        ];
+        expr = den.lib.__hasLandedAspect {
+          entity = den.boxes.x86_64-linux.bx // {
+            system.arch = "z";
+          };
+        } den.aspects.mb;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: a record matches 0 of the 2 instantiated roots sharing its id_hash by system and class";
+        };
+      }
+    );
+    test-shared-id-ambiguous-refused = denTest (
+      { den, ... }:
+      {
+        imports = [ (twoClassFixture false) ];
+        expr = den.lib.__hasLandedAspect {
+          entity = den.hosts.x86_64-linux.igloo // {
+            classes = [
+              "nixos"
+              "probe"
+            ];
+          };
+        } den.aspects.mk;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: a record matches 2 of the 2 instantiated roots sharing its id_hash by system and class";
+        };
+      }
+    );
+
+    # One record in two classes on one system, in both declaration orders.
+    test-two-classes-own-first = twoClassCell false;
+    test-two-classes-probe-first = twoClassCell true;
 
     # A host's mainModule under an ancestor kind reads the delivery index, which
     # holds the custom root too.
