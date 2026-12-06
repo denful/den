@@ -1172,8 +1172,73 @@ let
           ) { } subtree;
         };
 
-      # Each instantiated root entity's deliveries, grouped by den.lib.aspects.__landingKey of its spec.
-      deliveriesByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
+      # Deliveries by the root they build. id_hash names the root but leaves out
+      # what a kind doesn't hash (a host's system and class), so deliveries sharing
+      # an id split by the system and class they were instantiated with. Those are
+      # compared and never put in a key or a message: a custom kind's may be of
+      # any type. `keyOf` finds a record's delivery by id_hash, then requires it be
+      # that root's declaration; where roots share the id it needs exactly one
+      # match and refuses otherwise.
+      rootFields = s: {
+        system = s.system or null;
+        class = s.class or null;
+      };
+      indexByRoot =
+        ds:
+        let
+          fieldsOf = rootFields;
+          byId = builtins.groupBy (d: d.spec.id_hash) ds;
+          groupsOf =
+            id: idDs:
+            lib.imap0 (
+              i: f:
+              f
+              // {
+                key = "${id}\n${toString i}";
+                ds = builtins.filter (d: fieldsOf d.spec == f) idDs;
+              }
+            ) (lib.unique (map (d: fieldsOf d.spec) idDs));
+          groups = builtins.mapAttrs groupsOf byId;
+        in
+        {
+          byKey = builtins.listToAttrs (
+            map (g: lib.nameValuePair g.key g.ds) (lib.concatLists (builtins.attrValues groups))
+          );
+          keyOf =
+            e:
+            let
+              id = e.id_hash or "";
+              gs = groups.${id} or [ ];
+              # A host or home declaration carries den's read-only `__declKey`, its
+              # registry system and name. Where the record or a root has one, only an
+              # equal key proves the record is that root; a host-kind id never
+              # proves anything without it. Any other record must match the root's
+              # system, compared only as strings.
+              declared =
+                g:
+                if lib.hasPrefix "host:" id || e ? __declKey || builtins.any (d: d.spec ? __declKey) g.ds then
+                  e ? __declKey && builtins.any (d: same (d.spec.__declKey or null) e.__declKey) g.ds
+                else
+                  sameStr g.system (e.system or null);
+              sameStr = a: b: (a == null && b == null) || (builtins.isString a && builtins.isString b && a == b);
+              # Compared inside a set: a bare function equals itself on Lix only.
+              same = a: b: { v = a; } == { v = b; };
+              # Class only tells apart roots that share the id.
+              classed =
+                g: builtins.length gs == 1 || builtins.any (same g.class) (e.classes or [ (e.class or null) ]);
+              own = builtins.filter (g: declared g && classed g) gs;
+            in
+            if gs == [ ] then
+              null
+            else if builtins.length own == 1 then
+              (builtins.head own).key
+            else if own == [ ] && builtins.length gs == 1 then
+              null
+            else
+              throw "den: a record matches ${toString (builtins.length own)} of the ${toString (builtins.length gs)} instantiated roots sharing its id_hash by system and class, so the fleet landing index cannot tell which one it is";
+        };
+      # Each instantiated root entity's deliveries.
+      rootList = (
         lib.concatMap (
           k:
           let
@@ -1183,6 +1248,7 @@ let
           lib.optional (pm != null && spec ? id_hash) { inherit pm spec; }
         ) (builtins.attrNames perHostByKey)
       );
+      rootDeliveries = indexByRoot rootList;
       # A key two scopes deliver throws, naming both, only when it is read.
       onlyDelivery =
         ds:
@@ -1190,7 +1256,7 @@ let
           d = builtins.head ds;
         in
         if builtins.length ds > 1 then
-          throw "den: two scopes deliver ${d.spec.name or "?"} (${d.spec.system or "?"}, ${d.spec.class or "?"}) to the fleet landing index: ${
+          throw "den: two scopes deliver ${d.spec.name or "?"} to the fleet landing index: ${
             lib.concatMapStringsSep " and " (x: x.pm.proj.hostScopeId) ds
           }"
         else
@@ -1205,22 +1271,24 @@ let
           inherit (d.pm) materialized;
           subtree = d.pm.proj.subtreeScopeIds;
         }
-      ) deliveriesByKey;
+      ) rootDeliveries.byKey;
       # Hosts walked under the parent kind but not placed: mainModule's only, not the landing index's.
       hostParentKind = den.schema.host.parent or null;
-      resolveOnlyByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
+      resolveOnlyList = (
         lib.concatMap
           (
             sid:
             let
               parent = scopeParent.${sid} or null;
               h = (scopeContexts.${sid} or { }).host or null;
+              # The record's own declaration key, so the walked host is found only by it.
               spec = {
                 walkedScopeId = sid;
                 sourceScopeId = parent;
                 inherit (h) id_hash name system;
                 class = h.class or "nixos";
-              };
+              }
+              // lib.optionalAttrs (h ? __declKey) { inherit (h) __declKey; };
             in
             lib.optional
               (
@@ -1244,16 +1312,29 @@ let
             )
           )
       );
-      # An instantiated entry wins its key; modules null where it fell back to the host-rooted resolve.
-      fleetDelivery = builtins.mapAttrs (
-        _: ds:
+      # An instantiated entry wins its system and class; modules null where it fell
+      # back to the host-rooted resolve.
+      allDeliveries = indexByRoot (
+        rootList
+        ++ builtins.filter (
+          w:
+          !builtins.any (
+            r: r.spec.id_hash == w.spec.id_hash && rootFields r.spec == rootFields w.spec
+          ) rootList
+        ) resolveOnlyList
+      );
+      fleetDeliveryOf =
+        e:
         let
-          d = onlyDelivery ds;
+          k = allDeliveries.keyOf e;
+          d = onlyDelivery allDeliveries.byKey.${k};
         in
-        {
-          modules = deliveredModulesOf d.spec d.pm;
-        }
-      ) (resolveOnlyByKey // deliveriesByKey);
+        if k == null then
+          null
+        else
+          {
+            modules = deliveredModulesOf d.spec d.pm;
+          };
 
       # TODO(#694): remove with the `isolated` alias. Every entity scope now
       # bounds its ancestors' merge, so the flag only matters for a scope of an
@@ -1447,7 +1528,8 @@ let
       # instantiates, with the include chains its locations map through.
       fleet = {
         landing = fleetLanding;
-        delivery = fleetDelivery;
+        inherit (rootDeliveries) keyOf;
+        deliveryOf = fleetDeliveryOf;
         chains = (result.state.scopedLocChains or (_: { })) null;
       };
       # The production edge object (see productionEdgeTrace above).

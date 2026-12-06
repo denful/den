@@ -249,32 +249,41 @@ in
   # `den.lib.__hasLandedAspect
   # { entity; within ? { }; } ref` is true when ref's content, or that of an
   # aspect it includes, lands in the entity's own evaluation in its primary
-  # class (`.forClass c ref` for another class). `within` names the bindings
-  # above a non-root entity (`{ inherit host; }` for a user). Reads what the
+  # class (`.forClass c ref` for another class). It holds for every entity
+  # kind: an entity the flake instantiates answers from its own landing, any
+  # other from the instantiated entity above it, which `within` names
+  # (`{ inherit host; }` for a user). Reads what the
   # fleet builds, so call it from class modules or after the walk, never from
   # a policy or an includes list.
   config.den.lib.__landingOf =
     sctx: e:
     let
-      landing = den.__fleet.fleet.landing;
-      key = den.lib.aspects.__landingKey;
-      direct = landing.${key e} or null;
-      owners =
-        builtins.filter
-          (
-            o:
-            builtins.isAttrs o && o ? id_hash && ((landing.${key o} or { }).below or { }) ? ${e.id_hash or ""}
-          )
-          (
-            map (k: sctx.${k}) (
-              builtins.filter (k: builtins.elem k (den.schema._kindNames or [ ])) (builtins.attrNames sctx)
-            )
-          );
+      inherit (den.__fleet.fleet) landing keyOf;
+      # Only an instantiated root, of any kind, has an entry of its own; every
+      # other entity answers through the root above it.
+      entryOf =
+        x:
+        let
+          k = keyOf x;
+        in
+        if k == null then null else landing.${k};
+      belowOf =
+        x:
+        let
+          l = entryOf x;
+        in
+        if l == null then { } else l.below or { };
+      direct = entryOf e;
+      owners = builtins.filter (o: builtins.isAttrs o && belowOf o ? ${e.id_hash or ""}) (
+        map (k: sctx.${k}) (
+          builtins.filter (k: builtins.elem k (den.schema._kindNames or [ ])) (builtins.attrNames sctx)
+        )
+      );
     in
     if direct != null then
       direct
     else if owners != [ ] then
-      landing.${key (lib.head owners)}.below.${e.id_hash}
+      (belowOf (lib.head owners)).${e.id_hash}
     else
       null;
   config.den.lib.__hasLandedAspect =

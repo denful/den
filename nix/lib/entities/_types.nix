@@ -181,7 +181,10 @@ let
         imports = den.lib.aspects.__mainModuleImports {
           gated = (den.schema.host.parent or null) != null;
           delivered =
-            (den.__fleet.fleet.delivery.${den.lib.aspects.__landingKey config} or { }).modules or null;
+            let
+              d = den.__fleet.fleet.deliveryOf config;
+            in
+            if d == null then null else d.modules;
           rooted = config.__resolveResult.imports;
         };
       };

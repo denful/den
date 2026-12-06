@@ -663,7 +663,7 @@ in
           };
         expr = {
           inherit (mac) class;
-          delivered = den.__fleet.fleet.delivery ? ${den.lib.aspects.__landingKey mac};
+          delivered = den.__fleet.fleet.deliveryOf mac != null;
         };
         expected = {
           class = "darwin";
