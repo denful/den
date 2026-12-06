@@ -238,6 +238,46 @@ den.hosts.x86_64-linux.igloo.users.tux = { };
 An option a config declares under `den.users` keeps its own type and value
 and is never a user; a host listing a user with that option's name is an error.
 
+### `den.users.<name>.hosts`
+
+Type: `listOf (str | condition | predicate | function)`. Default: unset (the
+user is assigned to no host from its own side).
+
+Assigns the user to every host that any entry matches, as if the host listed
+`users.<name> = { };` at the lowest priority. Read from the entry's
+attribute-set definitions, never from a function-form one, and not delivered
+to the host's user.
+
+| Entry | Matches |
+|-------|---------|
+| `"<host>"` | The one declared host of that name; an unknown name, or one declared on two systems, is an error |
+| `den.lib.cond.*` term | When the condition holds over `{ host, user }`; see [`den.lib.cond`](/reference/lib/#denlibcond) |
+| `den.lib.cond.predicate "<name>"` | When `den.predicates.<name> { host, user }` returns `true` |
+| `{ host, user, ... }: bool` | When it returns `true`; warns once per user (see [`den.migrations.anonymous-predicates.suppressWarnings`](#denmigrationsanonymous-predicatessuppresswarnings)) |
+
+See [Assigning a user from its own side](/guides/user-registry/#assigning-a-user-from-its-own-side-hosts).
+
+## `den.predicates`
+
+Type: `attrsOf (uniq raw)`. Default: `{ }`.
+
+Named predicates for `den.users.<name>.hosts`, called through
+`den.lib.cond.predicate "<name>"`. Each is a function
+`{ host, user, ... }: bool`, where `host` is the host being decided and `user`
+the registry's data for the user. A result that isn't a bool is an error.
+
+```nix
+den.predicates.isProd = { host, ... }: (host.environment or null) == "prod";
+den.users.alice.hosts = [ (den.lib.cond.predicate "isProd") ];
+```
+
+## `den.migrations.anonymous-predicates.suppressWarnings`
+
+Type: `bool`. Default: `false`.
+
+Silences the warning den prints, once per user, for an inline function in
+`den.users.<name>.hosts`. It never silences an error.
+
 ## `den.homes`
 
 Type: `attrsOf homeSystemType`
