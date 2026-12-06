@@ -99,21 +99,29 @@ let
       entry,
       isContextDependent,
       owners,
+      pipeTargeted,
     }:
     let
       nodeIdentity = entry.identity or "<anon>";
       isAnon = den.lib.aspects.fx.identity.isAnonIdentity nodeIdentity;
       final = id: if isContextDependent then id else den.lib.aspects.fx.identity.stripCtxSuffix id;
       finalIdentity = final nodeIdentity;
+      # A carried copy evaluated with bindings of its own position (pipe
+      # values targeted at its node, its node's collision policy) is not its
+      # original's evaluation, nor another position's: it is keyed by its
+      # position too. Only which nodes are targeted is read, never a value.
+      bound =
+        pipeTargeted ? ${baseIdentityFromEntry nodeIdentity} || (entry.aspectPolicy or null) != null;
+      boundTag = lib.optionalString bound "<@${positionKey entry.nodePath}>";
     in
     {
       inherit nodeIdentity isAnon finalIdentity;
       # The identity the position a definition was first merged at keys it by (#814).
       contentIdentity =
         if entry ? contentNode then
-          final (contentNodeKey owners entry.contentNode + entry.contentTail)
+          final (contentNodeKey owners pipeTargeted bound entry.contentNode + boundTag + entry.contentTail)
         else if entry ? contentIdentity then
-          final entry.contentIdentity
+          final (entry.contentBase + boundTag + entry.contentTail)
         else
           finalIdentity;
     };
@@ -145,6 +153,7 @@ let
         }) (builtins.filter (e: e.slotted or false) emitted)
       );
       pathsByKey = group (e: e.nodeKey) (e: positionKey e.nodePath);
+      policiesByPath = group (e: positionKey e.nodePath) (e: e.aspectPolicy or null);
     };
 
   # Carried content meets its original under the key the original node was
@@ -153,13 +162,21 @@ let
   # key of its own, shared by every copy carried from that node, and applies
   # beside the original: the safe side.
   contentNodeKey =
-    owners: node:
+    owners: pipeTargeted: bound: node:
     let
       at = positionKey node;
       keys = if owners == null then [ ] else owners.keysByPath.${at} or [ ];
       key = builtins.head keys;
     in
-    if builtins.length keys == 1 && owners.pathsByKey.${key} == [ at ] && !(owners.slotted ? ${at}) then
+    if
+      !bound
+      && builtins.length keys == 1
+      && owners.pathsByKey.${key} == [ at ]
+      && !(owners.slotted ? ${at})
+      # The original evaluates with its own bindings when it has any.
+      && !(pipeTargeted ? ${key})
+      && owners.policiesByPath.${at} == [ null ]
+    then
       key
     else
       "<?>/" + at;
@@ -263,7 +280,11 @@ let
         inherit ctx;
       };
       isContextDependent = result.wrapped || (entry.isContextDependent or false);
-      inherit (computeModuleIdentity { inherit entry isContextDependent owners; })
+      inherit
+        (computeModuleIdentity {
+          inherit entry isContextDependent owners;
+          pipeTargeted = enrichedCtx.__pipeTargeted or { };
+        })
         nodeIdentity
         isAnon
         finalIdentity

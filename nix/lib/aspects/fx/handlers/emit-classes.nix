@@ -142,6 +142,7 @@ let
       contentClass ? class,
       contentNode ? null,
       contentTail ? null,
+      contentBase ? null,
       nodeKey ? null,
       nodePath ? null,
       slotted ? false,
@@ -161,7 +162,14 @@ let
       }
       // lib.optionalAttrs (sharedFanOutFor != null) { inherit sharedFanOutFor; }
       // lib.optionalAttrs (defPos != null) { inherit defPos; }
-      // lib.optionalAttrs (contentIdentity != null) { inherit contentIdentity contentClass; }
+      // lib.optionalAttrs (contentIdentity != null) {
+        inherit
+          contentIdentity
+          contentClass
+          contentTail
+          contentBase
+          ;
+      }
       // lib.optionalAttrs (contentNode != null) { inherit contentNode contentTail; }
       # Which node emitted this, read only to settle carried content's keys.
       // {
@@ -487,6 +495,7 @@ let
               identity = baseIdFor + suffix;
               contentIdentity =
                 if contentBase == null then null else place ctxDep contentBase contentOrdinal + suffix;
+              inherit contentBase;
               inherit contentNode;
               contentTail = place ctxDep "" contentOrdinal + suffix;
               nodeKey = base;

@@ -286,6 +286,35 @@ let
         }
       ];
     };
+  targetedPipe =
+    { den, ... }:
+    {
+      den.quirks.items.description = "Items";
+      den.aspects.producer.items = [
+        "a"
+        "b"
+      ];
+      den.aspects.special.nixos =
+        { items, ... }:
+        {
+          boot.kernelParams = map (item: "nac-${item}") items;
+        };
+      den.aspects.xx.yy.nixos = den.aspects.special.nixos;
+      den.policies.o814-pipes =
+        { host, ... }:
+        let
+          inherit (den.lib.policy) pipe;
+        in
+        [
+          (pipe.from "items" [ (pipe.append "c") ])
+          (pipe.from "items" [
+            (pipe.filter (_: false))
+            (pipe.append "special-only")
+            (pipe.to [ den.aspects.special ])
+          ])
+        ];
+      den.default.includes = [ den.policies.o814-pipes ];
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -2415,6 +2444,34 @@ in
           "nac-extension"
           "nac-source-pingu"
           "nac-source-tux"
+        ];
+    # A carried class value evaluated with pipe values targeted at its
+    # original only is a different evaluation from the original's: both apply.
+    test-targeted-pipe-original-first =
+      sortedCell [ targetedPipe ]
+        (den: [
+          den.aspects.producer
+          den.aspects.special
+          den.aspects.xx.yy
+        ])
+        [
+          "nac-a"
+          "nac-b"
+          "nac-c"
+          "nac-special-only"
+        ];
+    test-targeted-pipe-alias-first =
+      sortedCell [ targetedPipe ]
+        (den: [
+          den.aspects.producer
+          den.aspects.xx.yy
+          den.aspects.special
+        ])
+        [
+          "nac-a"
+          "nac-b"
+          "nac-c"
+          "nac-special-only"
         ];
     # A node whose modules are all carried still lands as itself.
     test-late-hasaspect-all-carried =
