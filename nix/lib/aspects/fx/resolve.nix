@@ -88,7 +88,8 @@ let
       owners = ownersOf scopedClassImportsRaw;
       wrappedPerScope = lib.mapAttrs (
         scopeId: scopeClasses:
-        wrapCollectedClassesWith owners (scopeContexts.${scopeId} or ctx) scopeClasses
+        wrapCollectedClassesWith (owners // { scope = scopeId; }) (scopeContexts.${scopeId} or ctx
+        ) scopeClasses
       ) scopedClassImportsRaw;
       # Per class, concatenate every scope's modules (scope attr-name order)
       # and dedup by key first-occurrence-wins. Equivalent to the old per-class

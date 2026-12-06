@@ -315,6 +315,18 @@ let
         ];
       den.default.includes = [ den.policies.o814-pipes ];
     };
+  # `special` at the host scope; tux delivers a nested class alias of it to
+  # the host from its own scope.
+  crossScope =
+    { den, ... }:
+    {
+      den.hosts.x86_64-linux.igloo.users.tux = { };
+      den.aspects.xx.yy.nixos = den.aspects.special.nixos;
+      den.aspects.igloo.includes = [ den.aspects.special ];
+      den.schema.host.includes = [ den.batteries.mutual-provider ];
+      den.aspects.relay.provides.to-hosts.includes = [ den.aspects.xx.yy ];
+      den.aspects.tux.includes = [ den.aspects.relay ];
+    };
   usersTwo = {
     den.hosts.x86_64-linux.igloo.users.pingu = { };
   };
@@ -2473,6 +2485,64 @@ in
           "nac-c"
           "nac-special-only"
         ];
+    # Across scopes a carried copy keeps a key of its own: pipe targeting is
+    # scope-local, so here the host's targeted values reach only `special`,
+    # and the copy tux delivers keeps tux's.
+    test-cross-scope-targeted-original = denTest (
+      { den, igloo, ... }:
+      {
+        imports = [ crossScope ];
+        den.quirks.items.description = "Items";
+        den.aspects.producer.items = [
+          "a"
+          "b"
+        ];
+        den.aspects.tux.items = [
+          "a"
+          "b"
+          "c"
+        ];
+        den.aspects.special.nixos =
+          { items, ... }:
+          {
+            boot.kernelParams = map (item: "nac-${item}") items;
+          };
+        den.aspects.igloo.includes = [ den.aspects.producer ];
+        den.policies.o814-host-pipes =
+          { host, ... }@ctx:
+          let
+            inherit (den.lib.policy) pipe;
+          in
+          lib.optionals ((ctx.__entityKind or null) == "host") [
+            (pipe.from "items" [
+              (pipe.filter (_: false))
+              (pipe.append "special-only")
+              (pipe.to [ den.aspects.special ])
+            ])
+          ];
+        den.default.includes = [ den.policies.o814-host-pipes ];
+        expr = srt (ours igloo);
+        expected = [
+          "nac-a"
+          "nac-b"
+          "nac-c"
+          "nac-special-only"
+        ];
+      }
+    );
+    # The same without pipes: the copy applies beside the original, as main.
+    test-cross-scope-control = denTest (
+      { den, igloo, ... }:
+      {
+        imports = [ crossScope ];
+        den.aspects.special = kp "special";
+        expr = srt (ours igloo);
+        expected = [
+          "nac-special"
+          "nac-special"
+        ];
+      }
+    );
     # A node whose modules are all carried still lands as itself.
     test-late-hasaspect-all-carried =
       cell

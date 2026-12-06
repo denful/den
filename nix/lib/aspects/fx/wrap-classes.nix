@@ -133,16 +133,24 @@ let
   ownersOf =
     scopedClassImportsRaw:
     let
-      emitted = builtins.filter (e: e.__rawEntry or false && (e.nodePath or null) != null) (
-        lib.concatMap (lib.concatMap lib.id) (
-          map builtins.attrValues (builtins.attrValues scopedClassImportsRaw)
-        )
-      );
-      group =
-        keyOf: valOf: builtins.mapAttrs (_: es: lib.unique (map valOf es)) (builtins.groupBy keyOf emitted);
+      emittedIn =
+        scopeClasses:
+        builtins.filter (e: e.__rawEntry or false && (e.nodePath or null) != null) (
+          lib.concatMap lib.id (builtins.attrValues scopeClasses)
+        );
+      emitted = lib.concatMap emittedIn (builtins.attrValues scopedClassImportsRaw);
+      groupOver =
+        es: keyOf: valOf:
+        builtins.mapAttrs (_: g: lib.unique (map valOf g)) (builtins.groupBy keyOf es);
+      group = groupOver emitted;
     in
     {
-      keysByPath = group (e: positionKey e.nodePath) (e: e.nodeKey);
+      # Bindings such as pipe targeting are scope-local, so a carried copy
+      # meets only an original emitted in its own scope (`scope`, set by the
+      # caller); across scopes it keeps a key of its own, as main does.
+      keysByPathByScope = builtins.mapAttrs (
+        _: scopeClasses: groupOver (emittedIn scopeClasses) (e: positionKey e.nodePath) (e: e.nodeKey)
+      ) scopedClassImportsRaw;
       # Nodes that carried content and emit one module per definition: their
       # own modules sit in the slots they have among all their definitions,
       # which a carried copy of them cannot know.
@@ -165,7 +173,8 @@ let
     owners: pipeTargeted: bound: node:
     let
       at = positionKey node;
-      keys = if owners == null then [ ] else owners.keysByPath.${at} or [ ];
+      keys =
+        if owners == null then [ ] else (owners.keysByPathByScope.${owners.scope} or { }).${at} or [ ];
       key = builtins.head keys;
     in
     if
