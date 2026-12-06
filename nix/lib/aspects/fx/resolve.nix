@@ -1207,15 +1207,20 @@ let
           keyOf =
             e:
             let
-              gs = groups.${e.id_hash or ""} or [ ];
-              # A host carries den's own declaration key, which names exactly one
-              # declaration; a record of another kind must equal a root's system.
+              id = e.id_hash or "";
+              gs = groups.${id} or [ ];
+              # A host or home declaration carries den's read-only `__declKey`, its
+              # registry system and name. Where the record or a root has one, only an
+              # equal key proves the record is that root; a host-kind id never
+              # proves anything without it. Any other record must match the root's
+              # system, compared only as strings.
               declared =
                 g:
-                if e ? __declKey then
-                  builtins.any (d: (d.spec.__declKey or null) == e.__declKey) g.ds
+                if lib.hasPrefix "host:" id || e ? __declKey || builtins.any (d: d.spec ? __declKey) g.ds then
+                  e ? __declKey && builtins.any (d: (d.spec.__declKey or null) == e.__declKey) g.ds
                 else
-                  g.system == (e.system or null);
+                  sameStr g.system (e.system or null);
+              sameStr = a: b: (a == null && b == null) || (builtins.isString a && builtins.isString b && a == b);
               # Class only tells apart roots that share the id.
               classed = g: builtins.length gs == 1 || builtins.elem g.class (e.classes or [ (e.class or null) ]);
               own = builtins.filter (g: declared g && classed g) gs;
@@ -1273,13 +1278,14 @@ let
             let
               parent = scopeParent.${sid} or null;
               h = (scopeContexts.${sid} or { }).host or null;
+              # The record's own declaration key, so the walked host is found only by it.
               spec = {
                 walkedScopeId = sid;
                 sourceScopeId = parent;
                 inherit (h) id_hash name system;
-                __declKey = h.__declKey or null;
                 class = h.class or "nixos";
-              };
+              }
+              // lib.optionalAttrs (h ? __declKey) { inherit (h) __declKey; };
             in
             lib.optional
               (

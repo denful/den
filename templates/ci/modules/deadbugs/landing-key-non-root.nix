@@ -507,6 +507,33 @@ let
         expected = lib.genAttrs systems (sys: boxControl.${sys});
       }
     );
+  # Submodule-`system` boxes: `built` are instantiated (and land), `unbuilt` are
+  # only declared; every late read is refused, and all share one id_hash.
+  boxRefusedCell =
+    built: unbuilt:
+    denTest (
+      { den, config, ... }:
+      let
+        all = built ++ unbuilt;
+        late =
+          sys:
+          (builtins.tryEval (den.lib.__hasLandedAspect { entity = den.boxes.${sys}.bx; } den.aspects.mb))
+          .success;
+      in
+      {
+        imports = [ (boxFixtureBuilt built "systemAttrs" all) ];
+        expr = {
+          lands = map (sys: (boxRow den config sys).lands) built;
+          late = map late all;
+          sameId = builtins.length (lib.unique (map (sys: den.boxes.${sys}.bx.id_hash) all));
+        };
+        expected = {
+          lands = map (sys: boxControl.${sys}.lands) built;
+          late = map (_: false) all;
+          sameId = 1;
+        };
+      }
+    );
   # Every box reader equals what lands; the part answers about its own mp.
   boxControl =
     let
@@ -646,6 +673,192 @@ let
       }
     );
 
+  # One box record walked under two zones of one system and instantiated in a
+  # different class under each: `zs` maps zone to its class and marker. With
+  # `twoClasses` the record itself declares both classes.
+  zoneBoxFixture =
+    zs: twoClasses:
+    { den, config, ... }:
+    let
+      inherit (den.lib.policy) resolve instantiate;
+      out =
+        { lib, ... }:
+        {
+          options.marks = lib.mkOption {
+            type = lib.types.attrsOf lib.types.str;
+            default = { };
+          };
+        };
+    in
+    {
+      options.den.zboxes = lib.mkOption {
+        type = lib.types.attrsOf (den.lib.schema.mkInstanceType { } den.schema.zbox);
+        default = { };
+      };
+      config.den = {
+        classes.boxc.description = "c";
+        classes.boxd.description = "d";
+        schema.zone.isEntity = true;
+        schema.zbox = {
+          isEntity = true;
+          parent = "zone";
+          inherits = [ den.schema.conf ];
+          options = {
+            class = lib.mkOption {
+              type = lib.types.str;
+              default = "boxc";
+            };
+          }
+          // lib.optionalAttrs twoClasses {
+            classes = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [
+                "boxc"
+                "boxd"
+              ];
+            };
+          };
+        };
+        zboxes.bx = { };
+        policies.sys-to-zones =
+          { system, ... }:
+          lib.optionals (system == "x86_64-linux") (
+            map (z: resolve.to "zone" { zone.name = z; }) (builtins.attrNames zs)
+          );
+        policies.zone-to-box =
+          { zone, ... }:
+          let
+            z = zs.${zone.name};
+            bx = config.den.zboxes.bx;
+          in
+          [
+            (resolve.to.withIncludes "zbox" [ den.aspects.${z.m} ] { zbox = bx; })
+            (instantiate (
+              bx
+              // {
+                inherit (z) class;
+                intoAttr = [
+                  "zboxes"
+                  zone.name
+                ];
+                instantiate = { modules, ... }: (lib.evalModules { modules = modules ++ [ out ]; }).config;
+              }
+            ))
+          ];
+        schema.flake-system.includes = [ den.policies.sys-to-zones ];
+        schema.zone.includes = [ den.policies.zone-to-box ];
+        aspects = {
+          mx.boxc.marks.x = "x";
+          mx.boxd.marks.x = "x";
+          ma.boxc.marks.a = "a";
+          ma.boxd.marks.a = "a";
+        };
+      };
+    };
+  # "<has mx><has ma>"
+  xa =
+    den: h:
+    lib.concatMapStrings (a: b (h den.aspects.${a})) [
+      "mx"
+      "ma"
+    ];
+  zoneLands =
+    config: z:
+    lib.concatMapStrings (m: b (config.flake.zboxes.${z}.marks ? ${m})) [
+      "x"
+      "a"
+    ];
+  # The boxc delivery is read for the record's class, in either zone order.
+  zoneBoxCell =
+    boxcZone: boxdZone:
+    denTest (
+      { den, config, ... }:
+      {
+        imports = [
+          (zoneBoxFixture {
+            ${boxcZone} = {
+              class = "boxc";
+              m = "mx";
+            };
+            ${boxdZone} = {
+              class = "boxd";
+              m = "ma";
+            };
+          } false)
+        ];
+        expr = {
+          boxc = zoneLands config boxcZone;
+          boxd = zoneLands config boxdZone;
+          late = xa den (den.lib.__hasLandedAspect { entity = den.zboxes.bx; });
+        };
+        expected = {
+          boxc = "Tf";
+          boxd = "fT";
+          late = "Tf";
+        };
+      }
+    );
+
+  # igloo on both systems under `host.parent = "zone"`; the zone walks and
+  # instantiates only `built`'s. Each igloo's mainModule, evaluated, holds only
+  # its own system's marker.
+  mainModulePairCell =
+    built:
+    denTest (
+      { den, ... }:
+      let
+        inherit (den.lib.policy) resolve instantiate;
+        marks =
+          sys:
+          let
+            h = den.hosts.${sys}.igloo;
+            etc =
+              (h.instantiate {
+                modules = [
+                  h.mainModule
+                  { nixpkgs.hostPlatform = h.system; }
+                ];
+              }).config.environment.etc;
+          in
+          "${b (etc ? "mark-x")}${b (etc ? "mark-a")}";
+      in
+      {
+        den.schema.zone.isEntity = true;
+        den.schema.host.parent = "zone";
+        den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+        den.policies.test-zone =
+          { system, ... }: lib.optional (system == built) (resolve.to "zone" { zone.name = "z"; });
+        den.policies.test-zone-hosts =
+          { zone, ... }:
+          [
+            (resolve.to "host" { host = den.hosts.${built}.igloo; })
+            (instantiate den.hosts.${built}.igloo)
+          ];
+        den.schema.flake-system.includes = [ den.policies.test-zone ];
+        den.schema.zone.includes = [ den.policies.test-zone-hosts ];
+        den.hosts.x86_64-linux.igloo.intoAttr = lib.mkIf (built != "x86_64-linux") [ ];
+        den.hosts.aarch64-linux.igloo.intoAttr = lib.mkIf (built != "aarch64-linux") [ ];
+        den.aspects.mx.nixos.environment.etc."mark-x".text = "x";
+        den.aspects.ma.nixos.environment.etc."mark-a".text = "a";
+        den.schema.host.includes = [
+          (
+            { host, ... }:
+            {
+              includes = [ (if host.system == "x86_64-linux" then den.aspects.mx else den.aspects.ma) ];
+            }
+          )
+        ];
+        expr = {
+          x86 = marks "x86_64-linux";
+          arm = marks "aarch64-linux";
+        };
+        expected = {
+          x86 = "Tf";
+          arm = "fT";
+        };
+      }
+    );
+
   # The answers with no user option at all.
   rootControl = "TffT";
   # A host only nested: neither it nor its user is in the landing index. This pins
@@ -677,21 +890,26 @@ in
 
     # A root of a custom kind declaring its own `system` or `class`.
     test-custom-root-control = boxCell "none" [ "x86_64-linux" ];
-    test-custom-root-system-attrs = boxCell "systemAttrs" [ "x86_64-linux" ];
+    # A submodule `system` is not a typed field, so it proves no membership: the
+    # late read is refused, as main refused it (by a coercion error).
+    test-custom-root-system-attrs = boxRefusedCell [ "x86_64-linux" ] [ ];
     test-custom-root-system-str = boxCell "systemStr" [ "x86_64-linux" ];
     test-custom-root-class-attrs = boxCell "classAttrs" [ "x86_64-linux" ];
 
-    # Same-named boxes on two systems. A string `system` is hashed into the id;
-    # a submodule one is not, so the two share an id_hash and each must still
-    # answer about its own landing.
+    # Same-named boxes on two systems. A string `system` is hashed into the id,
+    # so each answers about its own landing. A submodule one is not: the two share
+    # an id_hash that no typed field tells apart, so both are refused.
     test-custom-root-two-systems-str = boxCell "systemStr" [
       "x86_64-linux"
       "aarch64-linux"
     ];
-    test-custom-root-two-systems-attrs = boxCell "systemAttrs" [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    test-custom-root-two-systems-attrs =
+      boxRefusedCell
+        [
+          "x86_64-linux"
+          "aarch64-linux"
+        ]
+        [ ];
     # With nothing to tell them apart, the read is refused by name.
     test-custom-root-two-systems-same-refused = denTest (
       { den, ... }:
@@ -709,7 +927,7 @@ in
         };
       }
     );
-    # Equal submodule `system`s too, and the refusal names the box.
+    # Equal submodule `system`s: one root, which the record can't prove it is.
     test-custom-root-two-systems-same-attrs-refused = denTest (
       { den, ... }:
       {
@@ -723,7 +941,7 @@ in
         expr = den.lib.__hasLandedAspect { entity = den.boxes.x86_64-linux.bx; } den.aspects.mb;
         expectedError = {
           type = "ThrownError";
-          msg = "den: two scopes deliver bx";
+          msg = "is not an entity the flake instantiates";
         };
       }
     );
@@ -808,36 +1026,99 @@ in
     test-unbuilt-pair-arm-built-arm-first = unbuiltPairCell "aarch64-linux" "aarch64-linux";
     test-unbuilt-pair-arm-built-x86-first = unbuiltPairCell "aarch64-linux" "x86_64-linux";
 
-    # The custom analog: same-named boxes whose submodule `system`s differ, only
-    # the x86 one instantiated.
-    test-unbuilt-box-not-the-root = denTest (
+    # The x86 igloo overrides its `system` to aarch64 and is instantiated; the
+    # aarch64 igloo is not. Same id_hash and the same `system` string: only the
+    # declaration key tells the un-instantiated one apart.
+    test-unbuilt-pair-system-override = denTest (
       { den, ... }:
       let
         late =
-          sys: builtins.tryEval (den.lib.__hasLandedAspect { entity = den.boxes.${sys}.bx; } den.aspects.mb);
+          sys:
+          (builtins.tryEval (den.lib.__hasLandedAspect { entity = den.hosts.${sys}.igloo; } den.aspects.mk))
+          .success;
       in
       {
-        imports = [
-          (boxFixtureBuilt [ "x86_64-linux" ] "systemAttrs" [
-            "x86_64-linux"
-            "aarch64-linux"
-          ])
-        ];
+        den.hosts.x86_64-linux.igloo.system = "aarch64-linux";
+        den.hosts.aarch64-linux.igloo.intoAttr = [ ];
+        den.aspects.mk.nixos.environment.etc."mark-k".text = "k";
+        den.aspects.igloo.includes = [ den.aspects.mk ];
         expr = {
-          sameId = den.boxes.x86_64-linux.bx.id_hash == den.boxes.aarch64-linux.bx.id_hash;
+          sameId = den.hosts.x86_64-linux.igloo.id_hash == den.hosts.aarch64-linux.igloo.id_hash;
+          sameSystem = den.hosts.x86_64-linux.igloo.system == den.hosts.aarch64-linux.igloo.system;
           built = late "x86_64-linux";
           unbuilt = late "aarch64-linux";
         };
         expected = {
           sameId = true;
-          built = {
-            success = true;
-            value = true;
-          };
-          unbuilt = {
-            success = false;
-            value = false;
-          };
+          sameSystem = true;
+          built = true;
+          unbuilt = false;
+        };
+      }
+    );
+
+    # The custom analog: same-named boxes whose submodule `system`s differ, only
+    # the x86 one instantiated. Neither proves membership, so the un-instantiated
+    # one is refused, never answered from the x86 root.
+    test-unbuilt-box-not-the-root = boxRefusedCell [ "x86_64-linux" ] [ "aarch64-linux" ];
+
+    # One record walked under two zones and instantiated in a different class
+    # under each, in both zone orders: the reader takes its own class's delivery.
+    test-zone-box-boxc-first = zoneBoxCell "za" "zb";
+    test-zone-box-boxd-first = zoneBoxCell "zb" "za";
+    # A record declaring both classes matches both deliveries, which came from
+    # different walks: refused, not answered from one of them.
+    test-zone-box-two-class-record-refused = denTest (
+      { den, ... }:
+      {
+        imports = [
+          (zoneBoxFixture {
+            za = {
+              class = "boxc";
+              m = "mx";
+            };
+            zb = {
+              class = "boxd";
+              m = "ma";
+            };
+          } true)
+        ];
+        expr = den.lib.__hasLandedAspect { entity = den.zboxes.bx; } den.aspects.mx;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: a record matches 2 of the 2 instantiated roots sharing its id_hash by system and class";
+        };
+      }
+    );
+
+    # A host's mainModule under an ancestor kind takes only its own delivery: the
+    # same-named igloo the zone doesn't walk keeps its own modules.
+    test-mainmodule-pair-x86-built = mainModulePairCell "x86_64-linux";
+    test-mainmodule-pair-arm-built = mainModulePairCell "aarch64-linux";
+
+    # A standalone home `tux@igloo` on aarch64 stands in a `{ name; system; }`
+    # host for the igloo it doesn't declare; it is not the x86 igloo root.
+    test-home-host-stand-in-not-root = denTest (
+      { den, ... }:
+      let
+        stand = den.homes.aarch64-linux."tux@igloo".host;
+      in
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        den.homes.aarch64-linux."tux@igloo" = { };
+        den.aspects.igloo.nixos.environment.etc."m".text = "m";
+        expr = {
+          key = den.__fleet.fleet.keyOf stand;
+          # Even carrying the root's id_hash, it has no declaration key.
+          forgedId = den.__fleet.fleet.keyOf (stand // { inherit (den.hosts.x86_64-linux.igloo) id_hash; });
+          late = (builtins.tryEval (den.lib.__hasLandedAspect { entity = stand; } den.aspects.igloo)).success;
+          rootKeyed = den.__fleet.fleet.keyOf den.hosts.x86_64-linux.igloo != null;
+        };
+        expected = {
+          key = null;
+          forgedId = null;
+          late = false;
+          rootKeyed = true;
         };
       }
     );
