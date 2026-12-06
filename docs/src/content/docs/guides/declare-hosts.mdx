@@ -75,6 +75,18 @@ Each user has:
 | `*` | from `den.schema.user` | Any option defined by base module |
 | `*` |  | Any other free-form attribute |
 
+### Shared users: `den.users`
+
+A user on several hosts can be declared once, in `den.users.<name>`, and each host that lists it receives those definitions beside its own:
+
+```nix
+den.users.tux.shell = lib.mkDefault "zsh";
+den.hosts.x86_64-linux.igloo.users.tux = { };                # zsh
+den.hosts.x86_64-linux.iceberg.users.tux.shell = "fish";     # fish
+```
+
+See [Shared Users](/guides/user-registry/) for how the two sides combine and what reading `den.users` returns.
+
 ## Standalone Homes
 
 For systems without root access or for home-manager-only setups:

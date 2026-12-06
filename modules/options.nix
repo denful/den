@@ -112,8 +112,13 @@ let
   );
 in
 {
+  # The registry reads declarations' raw definitions from inside `den`.
+  imports = [
+    { options.den = lib.mkOption { type = lib.types.submodule types.userRegistryModule; }; }
+  ];
   options.den.hosts = types.hostsOption;
   options.den.homes = types.homesOption;
+  options.den.users = types.usersOption;
   options.den.schema = schemaLib.mkSchemaOption {
     collections = {
       # includes / excludes are policy over aspects, not the kind's shape: their
