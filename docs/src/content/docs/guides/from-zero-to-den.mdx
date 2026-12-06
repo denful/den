@@ -31,7 +31,8 @@ This guide assumes you have familiarity with:
 It does **not** assume Nix flakes. The NixOS installer creates `/etc/nixos/configuration.nix`
 because that is the stable Nix way, and this guide follows the same path; see
 [From Flake to Den](/guides/from-flake-to-den/) if you already use flakes. The tools Den's templates
-use (`npins`, `with-inputs`, `import-tree`) are introduced one at a time, from Stage 3 on.
+use (`npins`, `with-inputs`, `import-tree`) are introduced one at a time, in two optional stages
+from Stage 3 on.
 </Aside>
 
 ### Stage 0. Start from what you have
@@ -165,7 +166,11 @@ detail.
 
 Build with the same command as Stage 1.
 
-### Stage 3. Pin Den and nixpkgs
+### Stage 3 (optional tools). Pin Den and nixpkgs
+
+This stage and the next are optional: they add tools, not Den features, and Stage 2 already builds
+your system. You can stop at Stage 2's `default.nix`; this guide doesn't cover the later stages
+without these two, since Stages 5 and 6 are printed for the entry point Stage 4 ends with.
 
 Stages 1 and 2 take Den from a `fetchTarball` URL and nixpkgs from your channel, so a
 `nix-channel --update` changes your system without a change to your files. [`npins`](https://github.com/andir/npins)
@@ -204,7 +209,7 @@ and delete the `instantiate` line from `modules/den.nix`; nothing else in that f
 a flake, so if you move to flakes later, only `default.nix` changes. Build with the same command as
 before; it no longer reads `<nixpkgs>` at all.
 
-### Stage 4. Load every module
+### Stage 4 (optional tools). Load every module
 
 So far `default.nix` lists `./modules/den.nix` by name, and each file you add under `modules/`
 would need another line there. [`import-tree`](https://github.com/denful/import-tree) loads every
@@ -409,7 +414,10 @@ sudo nixos-rebuild switch --file . -A nixosConfigurations.igloo
 
 ### Stage 6. A second host and a standalone home
 
-When a second machine, `iceberg`, joins, copy its two files from that machine's `/etc/nixos`, unchanged, into a directory of its own. `igloo`'s files stay where they are:
+When a second machine, `iceberg`, joins, copy its `configuration.nix` and
+`hardware-configuration.nix` from that machine's `/etc/nixos`, unchanged, into `hosts/iceberg/`,
+by whatever means you have: a USB stick works as well as the network. `igloo`'s files stay where
+they are. If you can reach `iceberg` over SSH, `scp` is one way:
 
 ```console
 mkdir -p hosts/iceberg
