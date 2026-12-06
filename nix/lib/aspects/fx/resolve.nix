@@ -1217,12 +1217,15 @@ let
               declared =
                 g:
                 if lib.hasPrefix "host:" id || e ? __declKey || builtins.any (d: d.spec ? __declKey) g.ds then
-                  e ? __declKey && builtins.any (d: (d.spec.__declKey or null) == e.__declKey) g.ds
+                  e ? __declKey && builtins.any (d: same (d.spec.__declKey or null) e.__declKey) g.ds
                 else
                   sameStr g.system (e.system or null);
               sameStr = a: b: (a == null && b == null) || (builtins.isString a && builtins.isString b && a == b);
+              # Compared inside a set: a bare function equals itself on Lix only.
+              same = a: b: { v = a; } == { v = b; };
               # Class only tells apart roots that share the id.
-              classed = g: builtins.length gs == 1 || builtins.elem g.class (e.classes or [ (e.class or null) ]);
+              classed =
+                g: builtins.length gs == 1 || builtins.any (same g.class) (e.classes or [ (e.class or null) ]);
               own = builtins.filter (g: declared g && classed g) gs;
             in
             if gs == [ ] then

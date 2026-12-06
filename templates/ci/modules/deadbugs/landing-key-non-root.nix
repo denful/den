@@ -859,6 +859,70 @@ let
       }
     );
 
+  # The zone walks `built`'s igloo with marker mz and instantiates it; the other
+  # igloo has intoAttr = [ ]. `armFirst` flips declaration order. Each igloo's
+  # mainModule, evaluated, reads "<mark-i><mark-z>".
+  zoneMainModuleCell =
+    built: armFirst:
+    denTest (
+      { den, ... }:
+      let
+        inherit (den.lib.policy) resolve instantiate;
+        other = if built == "x86_64-linux" then "aarch64-linux" else "x86_64-linux";
+        decl = sys: { den.hosts.${sys}.igloo = lib.optionalAttrs (sys != built) { intoAttr = [ ]; }; };
+        marks =
+          sys:
+          let
+            h = den.hosts.${sys}.igloo;
+            etc =
+              (h.instantiate {
+                modules = [
+                  h.mainModule
+                  { nixpkgs.hostPlatform = h.system; }
+                ];
+              }).config.environment.etc;
+          in
+          "${b (etc ? "mark-i")}${b (etc ? "mark-z")}";
+      in
+      {
+        imports = map decl (
+          if armFirst then
+            [
+              "aarch64-linux"
+              "x86_64-linux"
+            ]
+          else
+            [
+              "x86_64-linux"
+              "aarch64-linux"
+            ]
+        );
+        den.schema.zone.isEntity = true;
+        den.schema.host.parent = "zone";
+        den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+        den.policies.test-zone =
+          { system, ... }: lib.optional (system == built) (resolve.to "zone" { zone.name = "z"; });
+        den.policies.test-zone-hosts =
+          { zone, ... }:
+          [
+            (resolve.to.withIncludes "host" [ den.aspects.mz ] { host = den.hosts.${built}.igloo; })
+            (instantiate den.hosts.${built}.igloo)
+          ];
+        den.schema.flake-system.includes = [ den.policies.test-zone ];
+        den.schema.zone.includes = [ den.policies.test-zone-hosts ];
+        den.aspects.mz.nixos.environment.etc."mark-z".text = "z";
+        den.aspects.igloo.nixos.environment.etc."mark-i".text = "i";
+        expr = {
+          built = marks built;
+          unbuilt = marks other;
+        };
+        expected = {
+          built = "TT";
+          unbuilt = "Tf";
+        };
+      }
+    );
+
   # The answers with no user option at all.
   rootControl = "TffT";
   # A host only nested: neither it nor its user is in the landing index. This pins
@@ -1095,6 +1159,41 @@ in
     # same-named igloo the zone doesn't walk keeps its own modules.
     test-mainmodule-pair-x86-built = mainModulePairCell "x86_64-linux";
     test-mainmodule-pair-arm-built = mainModulePairCell "aarch64-linux";
+
+    # The same with the zone's own marker, crossing which igloo is built with
+    # declaration order: only the built one's mainModule takes the zone's delivery.
+    test-zone-mainmodule-x86-built-x86-first = zoneMainModuleCell "x86_64-linux" false;
+    test-zone-mainmodule-x86-built-arm-first = zoneMainModuleCell "x86_64-linux" true;
+    test-zone-mainmodule-arm-built-x86-first = zoneMainModuleCell "aarch64-linux" false;
+    test-zone-mainmodule-arm-built-arm-first = zoneMainModuleCell "aarch64-linux" true;
+
+    # A function-valued `system` is not a typed field, so it proves no membership
+    # on any evaluator: the unique custom root's late read is refused.
+    test-custom-root-function-system-refused = denTest (
+      { den, config, ... }:
+      {
+        imports = [
+          (boxFixture "none" [ "x86_64-linux" ])
+          {
+            den.schema.box.options.system = lib.mkOption {
+              type = lib.types.raw;
+              default = x: x;
+            };
+          }
+        ];
+        expr = {
+          lands = (boxRow den config "x86_64-linux").lands;
+          late =
+            (builtins.tryEval (
+              den.lib.__hasLandedAspect { entity = den.boxes.x86_64-linux.bx; } den.aspects.mb
+            )).success;
+        };
+        expected = {
+          lands = "TfTf";
+          late = false;
+        };
+      }
+    );
 
     # A standalone home `tux@igloo` on aarch64 stands in a `{ name; system; }`
     # host for the igloo it doesn't declare; it is not the x86 igloo root.
