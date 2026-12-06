@@ -89,7 +89,9 @@ to be declared in `den.hosts`**. It can be a machine den knows nothing about.
 | `"tux@igloo"`, `igloo` in `den.hosts` | `homeConfigurations."tux@igloo"` | the real `igloo` host entity | `nixosConfigurations.igloo.config` |
 
 The `user` arg is always bound. For a declared host that has the user, it is
-the host's user record; otherwise it is built from the home's name.
+the host's user record; otherwise it is built from the home's name and
+`den.users.<user>`, through `den.schema.user` (see
+[Standalone homes](/guides/user-registry/#standalone-homes)).
 
 ### Output names
 

@@ -48,8 +48,11 @@
               hostName
               name
               host
-              user
               ;
+            # The user's identity; a registry-backed user also carries the schema's options.
+            user = {
+              inherit (den.homes.x86_64-linux."tux@igloo".user) name userName classes;
+            };
           };
           configuredUserName = config.flake.homeConfigurations."tux@igloo".config.home.username;
           keyboard = config.flake.homeConfigurations."tux@igloo".config.home.keyboard;

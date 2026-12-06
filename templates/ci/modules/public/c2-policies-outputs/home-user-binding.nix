@@ -1,6 +1,7 @@
-# How a standalone home binds its `user` and `host` today, pinned before the
-# user registry (#781) changes the binding. Each case asserts the whole binding
-# so a change to it fails here rather than downstream.
+# How a standalone home binds its `user` and `host`. A home on a host that lists
+# its user gets that host user's record; any other home gets a typed user of the
+# `den.users` registry with the home's class. Each case asserts the binding's
+# identity so a change to it fails here rather than downstream.
 { denTest, ... }:
 let
   homeOf =
@@ -26,6 +27,11 @@ let
     userName = "tux";
     classes = [ "homeManager" ];
   };
+  # A registry-backed user also carries the schema's options; the binding's
+  # identity is these three.
+  userOf = u: {
+    inherit (u) name userName classes;
+  };
 in
 {
   flake.tests.home-user-binding = {
@@ -41,7 +47,8 @@ in
             home = homeOf den "x86_64-linux" "tux";
           in
           {
-            inherit (home) host user;
+            inherit (home) host;
+            user = userOf home.user;
             os = osOf config "tux";
           };
         expected = {
@@ -63,7 +70,8 @@ in
             home = homeOf den "x86_64-linux" "tux@astra";
           in
           {
-            inherit (home) host user;
+            inherit (home) host;
+            user = userOf home.user;
             os = osOf config "tux@astra";
             hostBuilt = config.flake ? nixosConfigurations && config.flake.nixosConfigurations ? astra;
           };
@@ -130,7 +138,7 @@ in
           {
             hostName = home.host.name;
             hostClass = home.host.class;
-            inherit (home) user;
+            user = userOf home.user;
             os = osOf config "tux@igloo";
           };
         expected = {
@@ -158,7 +166,8 @@ in
           plain =
             map
               (s: {
-                inherit (homeOf den s "tux") host user system;
+                inherit (homeOf den s "tux") host system;
+                user = userOf (homeOf den s "tux").user;
               })
               [
                 "x86_64-linux"
@@ -169,7 +178,8 @@ in
             email = (homeOf den "x86_64-linux" "tux@igloo").user.email;
           };
           arm = {
-            inherit (homeOf den "aarch64-linux" "tux@igloo") host user;
+            inherit (homeOf den "aarch64-linux" "tux@igloo") host;
+            user = userOf (homeOf den "aarch64-linux" "tux@igloo").user;
           };
         };
         expected = {

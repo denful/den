@@ -387,5 +387,6 @@ in
     hostModule
     assignModule
     stripHosts
+    registryFile
     ;
 }
