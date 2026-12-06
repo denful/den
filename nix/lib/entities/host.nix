@@ -6,6 +6,7 @@
   ...
 }:
 let
+  userLib = import ./user.nix { inherit lib den; };
   inherit (import ./_types.nix { inherit lib den; })
     strOpt
     declKeyModule
@@ -58,6 +59,7 @@ let
       strict = den.schema.host.isStrict;
       extraModules = [
         (declKeyModule system)
+        userLib.hostModule
         (
           { config, ... }:
           {

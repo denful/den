@@ -214,6 +214,30 @@ Type: `attrsOf userType`
 
 Freeform: additional attributes pass through to the user module.
 
+## `den.users`
+
+Type: `submodule` whose free-form part is `lazyAttrsOf <user entry>`.
+
+The user registry: one entry per user, delivered to every host that lists the
+user as ordinary definitions of that host's `users.<name>`. An entry takes the
+same fields as a host's user entry (see [User options](#user-options)), or a
+function of the host user's module arguments. Den adds no tie-break between
+the registry and a host; Nix's priorities decide. See
+[Shared Users](/guides/user-registry/).
+
+```nix
+den.users.tux.shell = lib.mkDefault "zsh";
+den.hosts.x86_64-linux.igloo.users.tux = { };
+```
+
+| Read | Value |
+|------|-------|
+| `den.users` | The declared users, plus any options a config declares under `den.users`. A user only a host lists is not a key, and an entry whose definitions are all `mkIf false` is absent. Reading it evaluates no host |
+| `den.users.<name>.<field>` | The field as the registry's own definitions resolve it: no host's values and no schema defaults. See [Reading `den.users`](/guides/user-registry/#reading-denusers) |
+
+An option a config declares under `den.users` keeps its own type and value
+and is never a user; a host listing a user with that option's name is an error.
+
 ## `den.homes`
 
 Type: `attrsOf homeSystemType`

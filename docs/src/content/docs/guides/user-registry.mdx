@@ -1,0 +1,128 @@
+---
+title: Shared Users
+description: Declare a user once in den.users and share it across the machines it logs into.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside title="Source" icon="github">
+[`nix/lib/entities/user.nix`](https://github.com/denful/den/blob/main/nix/lib/entities/user.nix) --
+[`modules/options.nix`](https://github.com/denful/den/blob/main/modules/options.nix) --
+[`templates/ci/modules/docs-examples/user-registry.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/user-registry.nix)
+</Aside>
+
+## Why a registry
+
+A user is a person, and a person logs into several machines. Before `den.users`, den only knew a user as an entry under a host's `users`, so a user on three machines was written three times, with the same shell, groups and keys copied into each entry, and nothing caught a change made to one copy and not the others.
+
+`den.users.<name>` is the one place to write what is true of that user everywhere. Each host that has the user receives the registry's definitions, and keeps whatever it sets itself.
+
+## Declare a user
+
+```nix
+den.users.tux = {
+  shell = lib.mkDefault "zsh";
+  groups = [ "wheel" ];
+};
+
+den.hosts.x86_64-linux.igloo.users.tux = { };
+den.hosts.x86_64-linux.iceberg.users.tux = {
+  shell = "fish";
+  groups = [ "video" ];
+};
+```
+
+`igloo`'s `tux` has `shell = "zsh"` and `groups = [ "wheel" ]`; `iceberg`'s has `shell = "fish"` and both groups.
+
+A registry entry takes whatever a host's user entry takes: options from [`den.schema.user`](/reference/schema/#schema-base-modules), the built-in user options (`userName`, `classes`, `aspect`), and free-form fields. It can also be a function, which receives the host user's module arguments, so it can read the host it's being delivered to:
+
+```nix
+den.users.tux = { host, ... }: { motd = "Welcome to ${host.name}"; };
+```
+
+An entry adds the user to no host by itself. A host still lists the user under its own `users`, in any form: a literal attribute set, `lib.mkIf`, a function-valued entry, or names computed from `den.users` (see [Computing a host's users](#computing-a-hosts-users-from-denusers)).
+
+## How registry and host definitions combine
+
+The registry's definitions reach each host as ordinary definitions of that host's `users.<name>`, next to the host's own. Den adds no rule of its own about which side wins; the host user's type merges the two sides as it would merge any two definitions, so Nix's priorities decide:
+
+| Registry | Host | Result on that host |
+|---|---|---|
+| `lib.mkDefault "zsh"` | nothing | `"zsh"` |
+| `lib.mkDefault "zsh"` | `"fish"` | `"fish"` |
+| `"zsh"` | `"fish"` | error: conflicting definition values |
+| `lib.mkForce "zsh"` | `"fish"` | `"zsh"` |
+| `"zsh"` | `"zsh"` | `"zsh"` |
+| `[ "wheel" ]` | `[ "video" ]` | both elements |
+
+So write `lib.mkDefault` in the registry on any field a host may override, and plain values on the host. Plain values on both sides that disagree are an error rather than a silent pick; fix it once with `lib.mkDefault` in the registry, or on the one host with `lib.mkForce`. `lib.mkForce` in the registry pins a value against every host's plain one, and any other `lib.mkOverride` compares by number as usual.
+
+Lists join, as any two list definitions do. Den makes no promise about where the registry's elements land in the joined list relative to the host's; an attribute-set entry and a function entry can land in different positions.
+
+A host's value stays on that host: `iceberg` setting `shell = "fish"` changes nothing on `igloo`, and nothing in `den.users`.
+
+Put priorities on fields, not on the whole entry. `den.users.tux = lib.mkDefault { shell = "zsh"; }` is one definition of the whole user at default priority, so it loses as a whole to any plain host listing, `users.tux = { };` included, and none of its fields reach that host.
+
+The rules are the same for fields `den.schema.user` declares, for free-form fields, and for a host schema that redeclares `users` with its own submodule type.
+
+## Computing a host's users from `den.users`
+
+Reading `den.users` evaluates no host, so a host's `users` may be computed from it:
+
+```nix
+den.hosts.x86_64-linux.igloo.users =
+  lib.mapAttrs (_: _: { })
+    (lib.filterAttrs (_: user: lib.elem "wheel" (user.groups or [ ])) den.users);
+```
+
+Every user whose registry `groups` contain `"wheel"` is listed on `igloo`, and receives its registry definitions there as any listed user does. What the filter sees is the registry's own view of each user, described in [Reading `den.users`](#reading-denusers), not any host's.
+
+## Reading `den.users`
+
+`den.users.<name>.<field>` is the field as the registry's own definitions resolve it, with no host involved:
+
+- conditions and priorities apply as in any option: `den.users.tux.shell` above reads `"zsh"`, and a stronger priority wins among registry definitions;
+- attribute sets merge key by key, and lists join in Nix's native order, honouring `lib.mkBefore` and `lib.mkAfter`;
+- other values must agree: two different values at one priority, or values of incompatible shapes (an attribute set and a list, a function and an attribute set), are an error. The same function value defined twice at one priority is an error on Nix and Determinate Nix and accepted on Lix, as it is in a host's own merge.
+
+A read is not what a host sees:
+
+- it has only what the registry sets. A field only a host sets is absent, and so is a schema default the registry doesn't set;
+- a field carried by a whole-entry definition at a weaker priority (`den.users.tux = lib.mkDefault { … }` beside a plain one) is absent;
+- in a function-form entry, a field that needs `host` fails to read; `name` and other host-independent fields read normally;
+- a wrapper inside a list element (`groups = [ (lib.mkForce "x") ]`) is kept as is, where a host would discharge it;
+- a field under `lib.mkIf false` is listed (`den.users.tux ? shell` is true) but fails when read, and `or` doesn't catch the failure. A host omits the field, or gives it its declared default.
+
+Reading `den.users` never changes what a host receives.
+
+`den.users` holds declared users only. A user that a host lists but the registry doesn't declare is delivered on that host as an ordinary host user, and isn't a key of `den.users`. An entry whose definitions are all under `lib.mkIf false` is absent.
+
+## Options declared under `den.users`
+
+Before den had a registry, some configs declared their own option there, such as the fleet-demo template's `options.den.users.registry`. Such a declaration keeps working: `den.users.registry` reads the option's value with its own type, its definitions merge in the order they did before, and it is never a user. It is also a key of `den.users`, beside the users.
+
+A host that lists a user with a declared option's name (`users.registry = { };` here) is an error, raised when den evaluates that host's users. Den evaluates every host's users while it builds any host, so that error stops every host's build, not only the one with the bad listing. Without such a declaration, `registry` is an ordinary user name.
+
+## Limits and errors
+
+- A registry entry that no host lists contributes nothing to any host.
+- A whole-entry `lib.mkDefault` loses as a whole to any plain host listing; put priorities on fields.
+- Plain values on both sides that disagree are an error, never a silent pick.
+- Den makes no promise about where the registry's list elements land relative to a host's.
+- An entry that is itself a `throw` (not a throwing field inside it) fails every read of `den.users`. A throwing field fails only when it is read.
+- A host listing a user named after an option declared under `den.users` is an error, and stops every host's build.
+
+## Moving an existing config to `den.users`
+
+From host-by-host listings:
+
+1. Pick the fields that are the same on every host that lists the user, and move them into `den.users.<name>`.
+2. Write `lib.mkDefault` on each moved field that some host overrides; leave the host's plain value where it is.
+3. Leave `users.<name> = { };` on each host that has the user, with only what differs on that host.
+4. Check a field before and after with `nix eval .#nixosConfigurations.<host>.config.<path>`. A host that still sets a moved field to a different plain value fails after the move, with a conflicting definition error naming the field.
+
+From a registry option you declared yourself, like fleet-demo's `den.users.registry`: nothing has to change, since the option keeps working. To move it into `den.users`:
+
+1. Declare the entry type's extra fields in `den.schema.user` instead (fleet-demo already does, for `email`, `groups` and `ssh-keys`).
+2. Move each entry from `den.users.registry.<name>` to `den.users.<name>`, and remove the `options.den.users.registry` declaration.
+3. Replace whatever placed the registry's users on hosts (in fleet-demo, policies that call `resolve.to "user"` for each matching registry entry) with host listings, computed from `den.users` where the choice depends on the user's fields. Den's `host-to-users` policy resolves a host's listed users, and fleet-demo excludes it, so the exclusion goes too.
