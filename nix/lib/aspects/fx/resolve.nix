@@ -1206,6 +1206,10 @@ let
           subtree = d.pm.proj.subtreeScopeIds;
         }
       ) deliveriesByKey;
+      # The id_hash of every landing root. Only a root's system and class are den's own options.
+      fleetRoots = lib.genAttrs (map (ds: (builtins.head ds).spec.id_hash) (
+        builtins.attrValues deliveriesByKey
+      )) (_: true);
       # Hosts walked under the parent kind but not placed: mainModule's only, not the landing index's.
       hostParentKind = den.schema.host.parent or null;
       resolveOnlyByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
@@ -1447,6 +1451,7 @@ let
       # instantiates, with the include chains its locations map through.
       fleet = {
         landing = fleetLanding;
+        roots = fleetRoots;
         delivery = fleetDelivery;
         chains = (result.state.scopedLocChains or (_: { })) null;
       };

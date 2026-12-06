@@ -253,13 +253,13 @@ in
     let
       landing = den.__fleet.fleet.landing;
       key = den.lib.aspects.__landingKey;
-      direct = landing.${key e} or null;
+      # id_hash carries its kind, so only a host or home root can match; any other
+      # record's system or class is the user's own option, never a platform.
+      isRoot = x: den.__fleet.fleet.roots ? ${x.id_hash or ""};
+      direct = if isRoot e then landing.${key e} or null else null;
       owners =
         builtins.filter
-          (
-            o:
-            builtins.isAttrs o && o ? id_hash && ((landing.${key o} or { }).below or { }) ? ${e.id_hash or ""}
-          )
+          (o: builtins.isAttrs o && isRoot o && ((landing.${key o} or { }).below or { }) ? ${e.id_hash or ""})
           (
             map (k: sctx.${k}) (
               builtins.filter (k: builtins.elem k (den.schema._kindNames or [ ])) (builtins.attrNames sctx)
