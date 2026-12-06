@@ -6,7 +6,12 @@
   ...
 }:
 let
-  inherit (import ./wrap-classes.nix { inherit lib den; }) wrapCollectedClasses;
+  inherit (import ./alias-selection.nix { inherit lib; }) release bucketKey;
+  inherit (import ./wrap-classes.nix { inherit lib den; })
+    wrapCollectedClasses
+    wrapCollectedClassesWith
+    ownersOf
+    ;
   inherit (import ./assemble-pipes.nix { inherit lib den; }) assemblePipes;
   inherit (import ./spawn-node.nix { inherit lib den; }) mkSpawnNode;
   inherit (import ./edge-trace.nix { inherit lib den; })
@@ -81,8 +86,11 @@ let
   wrapPerScope =
     ctx: scopeContexts: scopedClassImportsRaw:
     let
+      owners = ownersOf scopedClassImportsRaw;
       wrappedPerScope = lib.mapAttrs (
-        scopeId: scopeClasses: wrapCollectedClasses (scopeContexts.${scopeId} or ctx) scopeClasses
+        scopeId: scopeClasses:
+        wrapCollectedClassesWith (owners // { scope = scopeId; }) (scopeContexts.${scopeId} or ctx
+        ) scopeClasses
       ) scopedClassImportsRaw;
       # Per class, concatenate every scope's modules (scope attr-name order)
       # and dedup by key first-occurrence-wins. Equivalent to the old per-class
@@ -90,7 +98,7 @@ let
       scopeData = builtins.attrValues wrappedPerScope;
       allClasses = lib.unique (builtins.concatMap builtins.attrNames scopeData);
       merged = lib.genAttrs allClasses (
-        cls: dedupByKey (m: m.key or null) (builtins.concatMap (sd: sd.${cls} or [ ]) scopeData)
+        cls: dedupByKey bucketKey (builtins.concatMap (sd: sd.${cls} or [ ]) scopeData)
       );
     in
     {
@@ -465,7 +473,7 @@ let
       # Not the public mainModule: under an ancestor kind it reads this delivery.
       modules =
         if preWalkedModules != null then
-          preWalkedModules
+          release preWalkedModules
         else if spec ? __rootedModule then
           [ spec.__rootedModule ]
         else
@@ -1251,7 +1259,7 @@ let
           d = onlyDelivery ds;
         in
         {
-          modules = deliveredModulesOf d.spec d.pm;
+          modules = release (deliveredModulesOf d.spec d.pm);
         }
       ) (resolveOnlyByKey // deliveriesByKey);
 
@@ -1434,7 +1442,7 @@ let
       # unmatchedRawRefExcludes in handlers/constraint.nix). Attached to
       # `imports` so it surfaces exactly when the resolved module set is
       # consumed, not when a path-set or edge-trace reader touches the bundle.
-      imports = lib.foldl' (v: msg: lib.warn msg v) flatImports (
+      imports = lib.foldl' (v: msg: lib.warn msg v) (release flatImports) (
         handlers.unmatchedRawRefExcludes result.state ++ isolatedKindWarnings
       );
       # Surfaced from the SAME result.state — this is thunked onto state.
@@ -1588,7 +1596,7 @@ let
       } { doFinalMerge = false; };
     in
     {
-      imports = materialized.classImports.${class} or [ ];
+      imports = release (materialized.classImports.${class} or [ ]);
     };
 in
 {

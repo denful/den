@@ -138,6 +138,14 @@ let
       isContextDependent,
       sharedFanOutFor ? null,
       defPos ? null,
+      contentIdentity ? null,
+      contentClass ? class,
+      contentNode ? null,
+      contentTail ? null,
+      contentBase ? null,
+      nodeKey ? null,
+      nodePath ? null,
+      slotted ? false,
     }:
     fx.send "emit-class" (
       {
@@ -154,7 +162,192 @@ let
       }
       // lib.optionalAttrs (sharedFanOutFor != null) { inherit sharedFanOutFor; }
       // lib.optionalAttrs (defPos != null) { inherit defPos; }
+      // lib.optionalAttrs (contentIdentity != null) {
+        inherit
+          contentIdentity
+          contentClass
+          contentTail
+          contentBase
+          ;
+      }
+      // lib.optionalAttrs (contentNode != null) { inherit contentNode contentTail; }
+      # Which node emitted this, read only to settle carried content's keys.
+      // {
+        inherit nodeKey nodePath slotted;
+      }
     );
+
+  # A class key's definitions, split by the position each was first merged at
+  # (types.nix `__origin`). A definition an alias carries from another position
+  # is that position's content, so its group is keyed as the original keys it
+  # and the module system applies it once however many positions reach it
+  # (#814). The node itself, its location and the definitions written at it
+  # stay positional. Only a node at its own position splits: one that carries
+  # another's identity (a root alias) already emits under that identity.
+  originGroups =
+    aspect: nodeIdentity: k:
+    let
+      raw = aspect.${k};
+      nodeChain = aspect.__aspectChain or null;
+      own = nodeChain ++ [ k ];
+      isWrapper = v: builtins.isAttrs v && v ? __contentValues;
+      # A bare value (a class function) has no definition list of its own, and
+      # re-merging the node as an include wraps it under the node's position.
+      # The one node definition holding it still records where it was written.
+      holders = builtins.filter (cv: builtins.isAttrs cv.value && cv.value ? ${k}) (
+        aspect.__contentValues or [ ]
+      );
+      holder = builtins.head holders;
+      # List definitions of a nested key are concatenated into one bare list
+      # (types.nix mergeByKey), which keeps no definitions of its own: each is
+      # still the one node definition holding it.
+      listDefs =
+        builtins.length holders > 1
+        && builtins.all (h: h ? __origin && builtins.isList h.value.${k}) holders;
+      cvs =
+        if listDefs then
+          map (
+            h:
+            {
+              value = h.value.${k};
+              __origin = h.__origin ++ [ k ];
+            }
+            // builtins.intersectAttrs {
+              __originNs = null;
+              __originOrd = null;
+            } h
+          ) holders
+        else if builtins.length holders == 1 && holder ? __origin && !(isWrapper holder.value.${k}) then
+          [
+            {
+              value = raw;
+              __origin = holder.__origin ++ [ k ];
+              __originNs = holder.__originNs or [ ];
+              __originOrd = holder.__originOrd or null;
+            }
+          ]
+        else if isWrapper raw then
+          raw.__contentValues
+        else
+          [ ];
+      originOf = cv: cv.__origin or own;
+      # Definitions are grouped by the position they were first merged at, as
+      # the node at that position groups them, whichever container wrote them.
+      groupOf = cv: { origin = originOf cv; };
+      # Each definition's slots among the modules the node emits without carried
+      # content when it emits one per definition: its index in the definition
+      # list, empty definitions dropped and list definitions spread, as there.
+      slotted =
+        (lib.foldl'
+          (
+            acc: cv:
+            let
+              v = cv.value;
+              n =
+                if builtins.isList v then
+                  builtins.length v
+                else if builtins.isAttrs v && v == { } then
+                  0
+                else
+                  1;
+            in
+            {
+              at = acc.at + n;
+              cvs = acc.cvs ++ [ (cv // { __slots = lib.genList (i: acc.at + i) n; }) ];
+            }
+          )
+          {
+            at = 0;
+            cvs = [ ];
+          }
+          cvs
+        ).cvs;
+      # One definition reached twice through the same alias is one definition.
+      defOf = cv: {
+        origin = originOf cv;
+        ns = cv.__originNs or [ ];
+        ord = cv.__originOrd or null;
+      };
+      distinct =
+        lib.foldl'
+          (
+            acc: cv:
+            if (cv.__originOrd or null) != null && builtins.elem (defOf cv) acc.seen then
+              acc
+            else
+              {
+                seen = acc.seen ++ [ (defOf cv) ];
+                cvs = acc.cvs ++ [ cv ];
+              }
+          )
+          {
+            seen = [ ];
+            cvs = [ ];
+          }
+          slotted;
+      base = identity.baseKey aspect;
+      native = [
+        {
+          value = raw;
+          contentBase = null;
+          contentNode = null;
+          contentClass = k;
+        }
+      ];
+    in
+    if
+      nodeChain == null
+      || identity.pathKey nodeChain != base
+      || !(lib.hasPrefix base nodeIdentity)
+      || !(builtins.any (cv: originOf cv != own) cvs)
+    then
+      native
+    else
+      map (
+        g:
+        let
+          inherit (g) origin;
+          ofOrigin = builtins.filter (cv: groupOf cv == g) distinct.cvs;
+          # A namespace's positions repeat local ones, and its nodes and the
+          # local ones at one path share an identity. Carried content that
+          # could take the key of the other kind of node is qualified so it
+          # takes neither: content written in a namespace, by the namespace;
+          # a group mixing containers, by a mark no node takes; local content
+          # at a path a namespace also has, by a mark of its own. Such content
+          # then never dedups against its original either and applies twice:
+          # the safe side.
+          nss = lib.unique (map (cv: cv.__originNs or [ ]) ofOrigin);
+          qualifier =
+            if builtins.length nss > 1 then
+              "<*>/"
+            else if builtins.head nss != [ ] then
+              # Encoded as the position is: a namespace's name is authored too.
+              "<${identity.positionKey (builtins.head nss)}>/"
+            else if (den.ful or { }) ? ${builtins.head origin} then
+              "<>/"
+            else
+              "";
+        in
+        {
+          value =
+            if listDefs then
+              lib.concatMap (cv: cv.value) ofOrigin
+            else if builtins.length ofOrigin < builtins.length cvs then
+              raw // { __contentValues = ofOrigin; }
+            else
+              raw;
+          # A carried group is keyed as its origin's node keys it: that node's
+          # identity under the class key it was written at. The node's own
+          # group is keyed by position, which is how it keys itself.
+          contentBase = if origin == own then null else qualifier + identity.positionKey (lib.init origin);
+          # Unqualified, the key is settled once the walk is done: the key the
+          # original node emits under if it was reached, a key of its own if it
+          # was not or another node emits under the same key (wrap-classes.nix).
+          contentNode = if origin == own || qualifier != "" then null else lib.init origin;
+          contentClass = lib.last origin;
+          slots = lib.concatMap (cv: cv.__slots) ofOrigin;
+        }
+      ) (lib.unique (map groupOf distinct.cvs));
 
   emitClassKey =
     aspect: ctx: fanCtx: aspectPolicy: globalPolicy: contextDep: nodeIdentity: k:
@@ -165,13 +358,6 @@ let
       # does, each emits on its own, at the fanning scope and at the kind's own
       # scope alike, so a fanned copy and the descendant's own copy are keyed
       # alike.
-      # A bare list is already its modules; only a wrapper's definitions are
-      # split, so a list is flattened exactly once.
-      defs =
-        if builtins.isList aspect.${k} then
-          aspect.${k}
-        else
-          splitListDefs (unwrapContentValuesAll aspect.${k});
       hasParentKind = kind: builtins.length (argClass.ancestorChain schema kind) > 1;
       namesEntity =
         m:
@@ -181,14 +367,108 @@ let
             inherit ctx;
             inherit (fanCtx) scopeKind;
           } m != [ ];
-      modules =
+      modulesOf =
+        raw:
+        let
+          # A bare list is already its modules; only a wrapper's definitions are
+          # split, so a list is flattened exactly once.
+          defs = if builtins.isList raw then raw else splitListDefs (unwrapContentValuesAll raw);
+        in
         if builtins.length defs > 1 && builtins.any namesEntity defs then
           defs
         else
-          unwrapContentValuesList aspect.${k};
-      isMulti = builtins.length modules > 1;
+          unwrapContentValuesList raw;
+      # Each group emits as its origin would. A module's key must equal another's
+      # only for the same definition, so the node's own modules take the index
+      # (or none) their origin would give them, and carried modules take
+      # positions after those: an index the node's own content never uses.
+      # Where the node emits one module per definition, its own definitions do
+      # too, each in the slot it has there, so a split adds no key and moves
+      # none.
+      groups = map (
+        g:
+        g
+        // {
+          modules =
+            if g.contentBase == null && g ? slots && perDefinition then
+              (if builtins.isList g.value then g.value else splitListDefs (unwrapContentValuesAll g.value))
+            else
+              modulesOf g.value;
+        }
+      ) (originGroups aspect nodeIdentity k);
+      ordinal = j: n: if n > 1 then "[${toString j}]" else "";
+      # Whether the node, without carried content, emits one module per
+      # definition (`N[i]` for every i) or one module (`N`): the node's own
+      # modules take only keys from that set, so a split never makes a key
+      # the node would not have had, which an authored name could also make.
+      perDefinition =
+        let
+          raw = aspect.${k};
+          defs = if builtins.isList raw then raw else splitListDefs (unwrapContentValuesAll raw);
+        in
+        builtins.length defs > 1 && builtins.any namesEntity defs;
+      # Carried modules are indexed in a form of their own (`[<+>i]`), which
+      # stripDefIndex reads as an index of their node but an index of the
+      # node's own (`[i]`), or an authored name like `k[1]`, never takes.
+      carriedAt = i: "[<+>${toString i}]";
+      # A carried content key places its index before the node's ctx part
+      # ("/{…}") on a module that is not context-dependent: that part is
+      # stripped from its key, and an index after it would go with it. A
+      # context-dependent module keeps the ctx part, and its index where a node
+      # puts it, so carried and original copies still meet.
+      base = identity.baseKey aspect;
+      ctxPart = lib.removePrefix base nodeIdentity;
+      # Only reached at a split node, whose identity is its base plus ctx part.
+      place =
+        ctxDep: path: index:
+        if ctxDep then path + ctxPart + index else path + index + ctxPart;
+      entries =
+        (lib.foldl'
+          (
+            acc: g:
+            let
+              n = builtins.length g.modules;
+            in
+            {
+              carried = acc.carried + (if g.contentBase == null then 0 else n);
+              list =
+                acc.list
+                ++ lib.imap0 (j: module: {
+                  inherit module;
+                  position =
+                    if g.contentBase != null then
+                      null
+                    else if g ? slots && perDefinition then
+                      "[${toString (builtins.elemAt g.slots j)}]"
+                    else
+                      ordinal j n;
+                  carriedIndex = acc.carried + j;
+                  slotted = g.contentBase == null && g ? slots && perDefinition;
+                  inherit (g) contentBase contentNode;
+                  contentOrdinal = ordinal j n;
+                  inherit (g) contentClass;
+                }) g.modules;
+            }
+          )
+          {
+            carried = 0;
+            list = [ ];
+          }
+          groups
+        ).list;
+      isMulti = builtins.length entries > 1;
       mkEntry =
-        idx: module:
+        idx:
+        {
+          module,
+          position,
+          carriedIndex,
+          slotted,
+          contentBase,
+          contentNode,
+          contentOrdinal,
+          contentClass,
+        }:
         let
           mkFanEntry =
             fc:
@@ -200,18 +480,28 @@ let
               # after it, every index would be stripped to one key and all but
               # the first module dropped.
               nodeBase = identity.stripCtxSuffix nodeIdentity;
-              index = "[${toString idx}]";
               baseIdFor =
                 if !isMulti then
                   nodeIdentity
                 else if ctxDep then
-                  nodeIdentity + index
+                  nodeIdentity + indexOf
                 else
-                  nodeBase + index + lib.removePrefix nodeBase nodeIdentity;
+                  nodeBase + indexOf + lib.removePrefix nodeBase nodeIdentity;
+              indexOf = if position == null then carriedAt carriedIndex else position;
+              suffix = entityIdSuffix fc.ctx entityArgs;
             in
             emitClassEntry {
               class = k;
-              identity = baseIdFor + entityIdSuffix fc.ctx entityArgs;
+              identity = baseIdFor + suffix;
+              contentIdentity =
+                if contentBase == null then null else place ctxDep contentBase contentOrdinal + suffix;
+              inherit contentBase;
+              inherit contentNode;
+              contentTail = place ctxDep "" contentOrdinal + suffix;
+              nodeKey = base;
+              inherit slotted;
+              nodePath = aspect.__aspectChain or (identity.ownChain aspect ++ [ (aspect.name or "<anon>") ]);
+              inherit contentClass;
               inherit
                 module
                 aspectPolicy
@@ -240,7 +530,7 @@ let
           )
         );
     in
-    fx.seq (lib.imap0 mkEntry modules);
+    fx.seq (lib.imap0 mkEntry entries);
 
   # One entry per definition: quirk values accumulate at assembly, so several
   # definitions of the same pipe key on one aspect must stay separate.

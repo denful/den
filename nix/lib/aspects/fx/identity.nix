@@ -41,7 +41,8 @@ let
   stripDefIndex =
     id:
     let
-      m = builtins.match "(.*)\\[[0-9]+]" id;
+      # `[<+>n]`: a carried module's index (handlers/emit-classes.nix).
+      m = builtins.match "(.*)\\[(<\\+>)?[0-9]+]" id;
     in
     if m == null then id else builtins.head m;
 
@@ -80,6 +81,12 @@ let
         ) (builtins.concatMap (part: pairs (group part)) (builtins.tail (lib.splitString "/{" id)))
       )
     );
+
+  # A position as one opaque string: its JSON, so `a1.c.k` and `a1."c/k"`
+  # stay apart, with `{` escaped, so no name in it reads as the start of a
+  # ctx part ("/{") that stripCtxSuffix would cut. Injective: `{` written
+  # as JSON's own escape for it.
+  positionKey = path: builtins.replaceStrings [ "{" ] [ "\\u007b" ] (builtins.toJSON path);
 
   tombstone = resolved: extra: {
     name = "~${resolved.name or "<anon>"}";
@@ -173,6 +180,7 @@ in
     stripCtxSuffix
     stripDefIndex
     ctxBindings
+    positionKey
     tombstone
     flattenPathSetByScope
     collectPathsHandler

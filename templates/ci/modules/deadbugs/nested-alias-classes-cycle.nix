@@ -217,8 +217,8 @@ in
       }
     )
 
-    # Tracked in #814: a child reached through a nested-key alias takes the alias's identity, so both paths emit it, as depth 1 does.
-    // perDepth "nested-key-alias-child-emitted-per-path" [ 1 2 3 6 ] (
+    # #814: a child reached through a nested-key alias is its own position, but its content is the original's definition, applied once.
+    // perDepth "nested-key-alias-child-emitted-once" [ 1 2 3 6 ] (
       n:
       { den, igloo, ... }:
       {
@@ -253,10 +253,7 @@ in
           chain = den.aspects.xx.yy.k.__aspectChain;
         };
         expected = {
-          kp = [
-            "nac-k"
-            "nac-k"
-          ];
+          kp = [ "nac-k" ];
           chain = [
             "xx"
             "yy"

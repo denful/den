@@ -98,19 +98,97 @@ let
     {
       entry,
       isContextDependent,
+      owners,
+      pipeTargeted,
     }:
     let
       nodeIdentity = entry.identity or "<anon>";
       isAnon = den.lib.aspects.fx.identity.isAnonIdentity nodeIdentity;
-      finalIdentity =
-        if isContextDependent then
-          nodeIdentity
-        else
-          den.lib.aspects.fx.identity.stripCtxSuffix nodeIdentity;
+      final = id: if isContextDependent then id else den.lib.aspects.fx.identity.stripCtxSuffix id;
+      finalIdentity = final nodeIdentity;
+      # A carried copy evaluated with bindings of its own position (pipe
+      # values targeted at its node, its node's collision policy) is not its
+      # original's evaluation, nor another position's: it is keyed by its
+      # position too. Only which nodes are targeted is read, never a value.
+      bound =
+        pipeTargeted ? ${baseIdentityFromEntry nodeIdentity} || (entry.aspectPolicy or null) != null;
+      boundTag = lib.optionalString bound "<@${positionKey entry.nodePath}>";
     in
     {
       inherit nodeIdentity isAnon finalIdentity;
+      # The identity the position a definition was first merged at keys it by (#814).
+      contentIdentity =
+        if entry ? contentNode then
+          final (contentNodeKey owners pipeTargeted bound entry.contentNode + boundTag + entry.contentTail)
+        else if entry ? contentIdentity then
+          final (entry.contentBase + boundTag + entry.contentTail)
+        else
+          finalIdentity;
     };
+
+  # Which keys the nodes this walk emitted from take, by node position and by
+  # key. Read lazily: only carried content asks, and only nodes the walk
+  # reached are in it, so no other node is evaluated to answer.
+  inherit (den.lib.aspects.fx.identity) positionKey;
+  ownersOf =
+    scopedClassImportsRaw:
+    let
+      emittedIn =
+        scopeClasses:
+        builtins.filter (e: e.__rawEntry or false && (e.nodePath or null) != null) (
+          lib.concatMap lib.id (builtins.attrValues scopeClasses)
+        );
+      emitted = lib.concatMap emittedIn (builtins.attrValues scopedClassImportsRaw);
+      groupOver =
+        es: keyOf: valOf:
+        builtins.mapAttrs (_: g: lib.unique (map valOf g)) (builtins.groupBy keyOf es);
+      group = groupOver emitted;
+    in
+    {
+      # Bindings such as pipe targeting are scope-local, so a carried copy
+      # meets only an original emitted in its own scope (`scope`, set by the
+      # caller); across scopes it keeps a key of its own, as main does.
+      keysByPathByScope = builtins.mapAttrs (
+        _: scopeClasses: groupOver (emittedIn scopeClasses) (e: positionKey e.nodePath) (e: e.nodeKey)
+      ) scopedClassImportsRaw;
+      # Nodes that carried content and emit one module per definition: their
+      # own modules sit in the slots they have among all their definitions,
+      # which a carried copy of them cannot know.
+      slotted = builtins.listToAttrs (
+        map (e: {
+          name = positionKey e.nodePath;
+          value = true;
+        }) (builtins.filter (e: e.slotted or false) emitted)
+      );
+      pathsByKey = group (e: e.nodeKey) (e: positionKey e.nodePath);
+      policiesByPath = group (e: positionKey e.nodePath) (e: e.aspectPolicy or null);
+    };
+
+  # Carried content meets its original under the key the original node was
+  # emitted under, an authored `name` included, when the walk reached it
+  # and no other node it reached emits under that key. Otherwise it takes a
+  # key of its own, shared by every copy carried from that node, and applies
+  # beside the original: the safe side.
+  contentNodeKey =
+    owners: pipeTargeted: bound: node:
+    let
+      at = positionKey node;
+      keys =
+        if owners == null then [ ] else (owners.keysByPathByScope.${owners.scope} or { }).${at} or [ ];
+      key = builtins.head keys;
+    in
+    if
+      !bound
+      && builtins.length keys == 1
+      && owners.pathsByKey.${key} == [ at ]
+      && !(owners.slotted ? ${at})
+      # The original evaluates with its own bindings when it has any.
+      && !(pipeTargeted ? ${key})
+      && owners.policiesByPath.${at} == [ null ]
+    then
+      key
+    else
+      "<?>/" + at;
 
   # Apply location and key-based dedup wrapping to a module.
   wrapModule =
@@ -119,17 +197,39 @@ let
       finalModule,
       isAnon,
       finalIdentity,
+      contentIdentity,
+      contentClass,
+      entry,
+      scope,
     }:
     let
       finalLoc = "${class}@${finalIdentity}";
+      contentLoc = "${contentClass}@${contentIdentity}";
     in
     if isAnon then
       lib.setDefaultModuleLocation finalLoc finalModule
     else
       {
+        # Delivery reads this key as the module's location, so it stays positional.
         key = finalLoc;
         _file = finalLoc;
         imports = [ finalModule ];
+        __denAlias = {
+          inherit scope class;
+          path = entry.nodePath or null;
+          location = finalIdentity;
+          carried =
+            if !(entry ? contentIdentity) then
+              null
+            else
+              {
+                inherit scope;
+                class = contentClass;
+                path = entry.contentNode or [ entry.contentBase ];
+                location = contentIdentity;
+                meetsNative = entry ? contentNode && !(lib.hasPrefix "<?>" contentIdentity);
+              };
+        };
       };
 
   # A validator's location: its module's, with this suffix.
@@ -171,7 +271,7 @@ let
 
   # Process a single raw class entry through the wrapping pipeline.
   processEntry =
-    enrichedCtx: class: entry:
+    owners: enrichedCtx: class: entry:
     let
       enrichment = mergeEnrichment (applyPipeTargeting enrichedCtx entry) entry.ctx;
       inherit (enrichment) enrichmentKeys ctx;
@@ -191,18 +291,28 @@ let
         inherit ctx;
       };
       isContextDependent = result.wrapped || (entry.isContextDependent or false);
-      inherit (computeModuleIdentity { inherit entry isContextDependent; })
+      inherit
+        (computeModuleIdentity {
+          inherit entry isContextDependent owners;
+          pipeTargeted = enrichedCtx.__pipeTargeted or { };
+        })
         nodeIdentity
         isAnon
         finalIdentity
+        contentIdentity
         ;
       wrappedMod = wrapModule {
         inherit
           class
+          entry
           finalModule
           isAnon
           finalIdentity
+          contentIdentity
           ;
+        # The class key the definition was written under, which may not be this one.
+        contentClass = entry.contentClass or class;
+        scope = if owners == null then null else owners.scope;
       };
       validatorMod = buildValidatorModule { inherit class nodeIdentity result; };
     in
@@ -213,8 +323,10 @@ let
 
   # Post-pipeline wrapping pass: wrap raw class entries using wrapClassModule
   # with the full enriched context. Non-raw entries pass through unchanged.
-  wrapCollectedClasses =
-    enrichedCtx: classImports:
+  # `owners`: ownersOf over every scope of the walk, or null, which gives
+  # carried content keys of its own.
+  wrapCollectedClassesWith =
+    owners: enrichedCtx: classImports:
     lib.mapAttrs (
       class: entries:
       lib.concatMap (
@@ -224,10 +336,16 @@ let
         else if !(entry.__rawEntry or false) then
           [ entry ]
         else
-          processEntry enrichedCtx class entry
+          processEntry owners enrichedCtx class entry
       ) entries
     ) classImports;
+  wrapCollectedClasses = wrapCollectedClassesWith null;
 in
 {
-  inherit wrapCollectedClasses validatorSuffix;
+  inherit
+    wrapCollectedClasses
+    wrapCollectedClassesWith
+    ownersOf
+    validatorSuffix
+    ;
 }

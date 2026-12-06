@@ -33,7 +33,11 @@ let
         scope = state.currentScope;
         emittedLocs = (state.scopedEmittedLocs or (_: { })) null;
         scopeLocs = emittedLocs.${scope} or { };
-        alreadyEmitted = scopeLocs ? ${loc};
+        emissionIdentity = builtins.toJSON [
+          (param ? contentIdentity)
+          loc
+        ];
+        alreadyEmitted = scopeLocs ? ${emissionIdentity};
         chain = ((state.scopedIncludesChain or (_: { })) null).${scope} or [ ];
         # A shared source's fan-out copy (bind.nix) is recorded under a token
         # naming the user it was fanned for: the fold drops it where that user
@@ -95,7 +99,7 @@ let
               };
               updatedEmittedLocs = emittedLocs // {
                 ${scope} = scopeLocs // {
-                  ${loc} = true;
+                  ${emissionIdentity} = true;
                 };
               };
               # These two maps are threaded as `_: value` closures so the effect loop's state

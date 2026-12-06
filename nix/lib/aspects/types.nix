@@ -182,22 +182,68 @@ let
   # the static half. The conversion marks what it converts; a raw wrapper's
   # keys are its definitions' own, so a `name` among them says nothing.
   # Each def's `_` is folded into provides, at every nested aspect too.
+  #
+  # Every definition carries `__origin`, the position it was first merged at
+  # (#814). It sits beside `value`, never inside it, and is stamped only where
+  # absent, so a definition re-merged under an alias keeps the position it was
+  # written at while the alias's own definitions take the alias's.
+  # `__originNs` is the container the origin was stamped in (a namespace's
+  # name, `[ ]` for den.aspects): a namespace's positions repeat local ones.
+  # `__originOrd` is its index in the definition list it was stamped from, so
+  # two definitions written at one position stay two.
   flatten =
-    path: defs:
-    map (d: d // { value = foldAt path d.file d.value; }) (
-      lib.concatMap (
-        d:
-        if
-          builtins.isAttrs d.value && d.value ? __contentValues && !(d.value.__convertedWrapper or false)
-        then
-          d.value.__contentValues
-        else
-          [ { inherit (d) value file; } ]
-      ) defs
-    );
+    ns: path: defs:
+    lib.imap0
+      (
+        i: d:
+        let
+          origin = originOf ns path ({ __originOrd = [ i ]; } // d);
+        in
+        d
+        // origin
+        // {
+          value = foldAt path d.file origin d.value;
+        }
+      )
+      (
+        lib.concatMap (
+          d:
+          if
+            builtins.isAttrs d.value && d.value ? __contentValues && !(d.value.__convertedWrapper or false)
+          then
+            d.value.__contentValues
+          else
+            [ ({ inherit (d) value file; } // builtins.intersectAttrs originFields d) ]
+        ) defs
+      );
+  originFields = {
+    __origin = null;
+    __originNs = null;
+    __originOrd = null;
+  };
+  # A definition's origin record, stamped with this position where it has none.
+  originOf = ns: path: d: {
+    __origin = d.__origin or path;
+    __originNs = d.__originNs or ns;
+    __originOrd = d.__originOrd or [ ];
+  };
+  # A child's origin, derived as its position is: provides children are named under their aspect.
+  originAt =
+    o: k:
+    o
+    // {
+      __origin = if k == "provides" then o.__origin else o.__origin ++ [ k ];
+    };
+  # The origin a merge's children derive from: the sole attrset definition's, or the position itself.
+  soleOrigin =
+    ns: path: defs:
+    let
+      attrDefs = builtins.filter (d: builtins.isAttrs d.value) defs;
+    in
+    originOf ns path (if builtins.length attrDefs == 1 then builtins.head attrDefs else { });
   # `_` and `provides` in one def merge like two defs, as root's alias does, so neither child is dropped.
   foldAt =
-    path: file: attrs:
+    path: file: origin: attrs:
     let
       u = underscoreWrite attrs;
     in
@@ -208,15 +254,27 @@ let
       // {
         provides =
           if attrs ? provides then
-            mergeByKey path [
-              {
-                inherit file;
-                value = u;
-              }
-              {
-                inherit file;
-                value = attrs.provides;
-              }
+            mergeByKey origin.__originNs path [
+              (
+                {
+                  inherit file;
+                  value = u;
+                }
+                // origin
+                // {
+                  __originOrd = origin.__originOrd ++ [ "_" ];
+                }
+              )
+              (
+                {
+                  inherit file;
+                  value = attrs.provides;
+                }
+                // origin
+                // {
+                  __originOrd = origin.__originOrd ++ [ "provides" ];
+                }
+              )
             ]
           else
             u;
@@ -229,7 +287,7 @@ let
   # aspect, so an alias to a nested aspect would recurse. Class content and a
   # nested aspect are therefore merged by one rule, decided by structure alone.
   mergeByKey =
-    prefix: defs:
+    ns: prefix: defs:
     let
       attrVals = builtins.filter builtins.isAttrs (map (d: d.value) defs);
     in
@@ -247,10 +305,13 @@ let
             cv:
             if builtins.isAttrs cv.value && cv.value ? ${k} then
               [
-                {
-                  inherit (cv) file;
-                  value = cv.value.${k};
-                }
+                (
+                  {
+                    inherit (cv) file;
+                    value = cv.value.${k};
+                  }
+                  // originAt (originOf ns prefix cv) k
+                )
               ]
             else
               [ ]
@@ -290,7 +351,13 @@ let
         then
           (lib.last metaDefs).value
         else if builtins.length defsForKey == 1 then
-          (builtins.head defsForKey).value
+          let
+            d = builtins.head defsForKey;
+          in
+          # Annotated here, under the origin the definition brings: the caller
+          # annotates from its own position, which knows neither where it was
+          # written nor which definition it was.
+          annotateChild prefix k (builtins.intersectAttrs originFields d) d.value
         else if allList then
           lib.concatLists (map (d: d.value) defsForKey)
         else
@@ -308,7 +375,7 @@ let
             # so this only affects read-navigation (no double-collection).
             # A nested aspect's defs get the same cleanup as this level's.
             # Structural test only, as at depth 1: den.classes reads every root aspect, so an alias to a nested aspect would recurse.
-            childDefs = if !(isStructuralKey k) then flatten provBase defsForKey else defsForKey;
+            childDefs = if !(isStructuralKey k) then flatten ns provBase defsForKey else defsForKey;
             subAttrDefs = builtins.filter (d: builtins.isAttrs d.value) childDefs;
             # Navigation view for structural keys other than provides:
             # colliding attrsets recurse and colliding lists concatenate,
@@ -337,10 +404,10 @@ let
             # Emission reads a child aspect's keys (provides children too), so they need wrappers at every depth (#806).
             subForwarded =
               if !(isStructuralKey k) || k == "provides" then
-                mergeByKey childBase subAttrDefs
+                mergeByKey ns childBase subAttrDefs
               else
                 builtins.foldl' deepMerge { } (map (d: d.value) subAttrDefs);
-            annotatedSub = annotateChildren childBase subForwarded;
+            annotatedSub = annotateChildren childBase (soleOrigin ns childBase subAttrDefs) subForwarded;
           in
           # Only a non-structural key is shaped as an aspect; provides keeps the bare wrapper.
           (
@@ -378,34 +445,38 @@ let
   # nested key also yields raw children that get anon-renamed per
   # inclusion path and double-emit class content.
   # Structural test only, as at depth 1: den.classes reads every root aspect, so an alias to a nested aspect would recurse.
+  # `origin` is the origin record of the one definition `attrs` came from.
   annotateChildren =
-    provPath: attrs:
-    lib.mapAttrs (
-      k: v:
-      let
-        childPath = provPath ++ [ k ];
-        # A single-def child skips mergeByKey, so its `_` write is folded here.
-        sub = annotateChildren childPath (foldAt childPath (lib.showOption childPath) v);
-      in
-      # A single-def provides namespace's children are aspects too, named under the aspect.
-      if k == "provides" && builtins.isAttrs v && !(v ? __functor) && !(v ? __contentValues) then
-        annotateChildren provPath v
-      else if
-        !(isStructuralKey k) && builtins.isAttrs v && !(v ? __aspectChain) && !(v ? __contentValues)
-      then
-        finishAt childPath sub
-        // {
-          # Emission and classifyKeys read the raw definition, so class content never carries `_`.
-          __contentValues = [
+    provPath: origin: attrs:
+    lib.mapAttrs (k: annotateChild provPath k (originAt origin k)) attrs;
+  annotateChild =
+    provPath: k: origin: v:
+    let
+      childPath = provPath ++ [ k ];
+      # A single-def child skips mergeByKey, so its `_` write is folded here.
+      sub = annotateChildren childPath origin (foldAt childPath (lib.showOption childPath) origin v);
+    in
+    # A single-def provides namespace's children are aspects too, named under the aspect.
+    if k == "provides" && builtins.isAttrs v && !(v ? __functor) && !(v ? __contentValues) then
+      annotateChildren provPath origin v
+    else if
+      !(isStructuralKey k) && builtins.isAttrs v && !(v ? __aspectChain) && !(v ? __contentValues)
+    then
+      finishAt childPath sub
+      // {
+        # Emission and classifyKeys read the raw definition, so class content never carries `_`.
+        __contentValues = [
+          (
             {
               file = lib.showOption childPath;
               value = v;
             }
-          ];
-        }
-      else
-        v
-    ) attrs;
+            // origin
+          )
+        ];
+      }
+    else
+      v;
 
   aspectType =
     typeCfg:
@@ -580,7 +651,7 @@ let
           aspectName = fn.name or (lib.last loc);
           chain = typeCfg.chain or typeCfg.origin;
           path = (if chain == null then [ ] else chain) ++ [ aspectName ];
-          normalizedFn = foldAt path (builtins.head paramFns).file fn;
+          normalizedFn = foldAt path (builtins.head paramFns).file (originOf typeCfg.origin path { }) fn;
           underscore = mkUnderscore normalizedFn path;
           inherit (underscore) forwardable isShadowed;
           unshadowedProvides = builtins.filter (k: !(isShadowed k)) (builtins.attrNames forwardable);
@@ -834,8 +905,8 @@ let
         loc: defs:
         let
           keyName = lib.last loc;
-          flatDefs = flatten provider defs;
-          merged = mergeByKey provider flatDefs;
+          flatDefs = flatten typeCfg.origin provider defs;
+          merged = mergeByKey typeCfg.origin provider flatDefs;
           # Single-function content wrappers need __functor so the wrapper is
           # callable (e.g. `den.aspects.wm.gnome-autologin "benjamin"`).
           # Without provides, aspectContentType handles the merge, but the
@@ -855,7 +926,7 @@ let
           # carries a `_` key for genuine writes and `merged.provides` alone is
           # the complete source, at every depth.
           provider = (typeCfg.chain or typeCfg.origin) ++ [ keyName ];
-          annotatedMerged = annotateChildren provider merged;
+          annotatedMerged = annotateChildren provider (soleOrigin typeCfg.origin provider flatDefs) merged;
           # Root aspects publish `provides` and `_` as one value — provides-
           # children plus the all-children functor (mergeWithAspectMeta's
           # syntheticProvides). finishAt matches that so the two spellings are

@@ -25,6 +25,7 @@
 # (now a general edge toposort with loud cycle throw).
 { lib, den }:
 let
+  inherit (import ../alias-selection.nix { inherit lib; }) release;
   inherit (import ../policy/entity-identity.nix { inherit lib; }) sameEntity;
   inherit (import ./edge.nix { inherit lib; })
     mkEdge
@@ -92,7 +93,7 @@ let
         modules = [
           { config._module.freeformType = nestingFreeformType; }
         ]
-        ++ sourceModules;
+        ++ release sourceModules;
       };
     in
     {
@@ -112,7 +113,7 @@ let
       fullArgs = args // (args.config._module.args or { });
       resolveImport = imp: if builtins.isFunction imp then imp fullArgs else imp;
       sourceModules = if builtins.isAttrs mod && mod ? imports then mod.imports else [ mod ];
-      resolved = map resolveImport sourceModules;
+      resolved = map resolveImport (release sourceModules);
       evaluated = lib.evalModules {
         specialArgs = fullArgs;
         modules = [
@@ -203,7 +204,10 @@ let
       ensureTargetPath ? false,
     }:
     let
-      adapted = map (adaptModule adaptArgs path) modules;
+      # A guarded or nested route turns its sources into opaque modules.
+      # Release its cohort before the route recipe wraps those modules.
+      sources = if path != [ ] || guard != null || adaptArgs != null then release modules else modules;
+      adapted = map (adaptModule adaptArgs path) sources;
     in
     if adaptArgs != null && path != [ ] && !reinstantiate then
       # cell 3 (#572): ONE combined evalModules.
@@ -229,7 +233,7 @@ let
     let
       adapterMod = route.adapterModule or null;
       sourceModule = {
-        imports = sourceModules;
+        imports = release sourceModules;
       };
       guardFn = route.guard or (_: lib.id);
       adaptArgsFn = route.adaptArgs or (_: { });
@@ -769,7 +773,7 @@ let
           collectedSource
         else
           resolveSourceFallback spec spawnNode scopeParent scopeContexts scopeEntityKind;
-      sourceModule = spec.mapModule { imports = sourceModules; };
+      sourceModule = spec.mapModule { imports = release sourceModules; };
       newMods = collectClassMods spec.intoClass (buildForwardAspect spec sourceModule);
     in
     appendToClass acc spec.intoClass (targetOf spec) newMods;
@@ -824,7 +828,10 @@ let
           adaptArgsFn = route.adaptArgs or (_: { });
           extraArgs = adaptArgsFn { };
         in
-        if c.hasInstantiate then route.instantiate ({ modules = sourceModules; } // extraArgs) else null;
+        if c.hasInstantiate then
+          route.instantiate ({ modules = release sourceModules; } // extraArgs)
+        else
+          null;
       wrappedModules = materializeRouteEdge {
         inherit kind ensureTargetPath instantiateEvaluated;
         inherit (c)

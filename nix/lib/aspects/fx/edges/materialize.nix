@@ -35,6 +35,7 @@
 #     the switch only walks an already-bounded scope list.
 { lib, den, ... }:
 let
+  inherit (import ../alias-selection.nix { inherit lib; }) release bucketKey;
   inherit (import ../scope-walk.nix { inherit lib; }) subtreeScopes dedupByKey;
   inherit (import ./default.nix { inherit lib; }) defaultFoldEdges;
   inherit (import ./pi.nix { inherit lib; }) mkStaticPi;
@@ -131,7 +132,7 @@ rec {
         builtins.filter (sid: member ? ${sid}) (builtins.attrNames perScope)
       )
     else
-      dedupByKey (m: m.key or null) (lib.concatMap (sid: perScope.${sid}.${cls} or [ ]) subtreeScopeIds);
+      dedupByKey bucketKey (lib.concatMap (sid: perScope.${sid}.${cls} or [ ]) subtreeScopeIds);
 
   # materialize: Π + an edge list → { class → [ modules ] }. The ONLY mode
   # switch for default-fold extraction. The merge arm here is the per-root final
@@ -361,7 +362,7 @@ rec {
         ++ materialized.edges;
     in
     {
-      imports = materialized.merged.${class} or [ ];
+      imports = release (materialized.merged.${class} or [ ]);
       inherit edges;
     };
 }
