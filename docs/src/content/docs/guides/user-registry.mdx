@@ -40,7 +40,7 @@ A registry entry takes whatever a host's user entry takes: options from [`den.sc
 den.users.tux = { host, ... }: { motd = "Welcome to ${host.name}"; };
 ```
 
-An entry adds the user to no host by itself. A host still lists the user under its own `users`, in any form: a literal attribute set, `lib.mkIf`, a function-valued entry, or names computed from `den.users` (see [Computing a host's users](#computing-a-hosts-users-from-denusers)).
+An entry adds the user to no host by itself, unless it [names its hosts](#assigning-a-user-from-its-own-side-hosts). Otherwise a host lists the user under its own `users`, in any form: a literal attribute set, `lib.mkIf`, a function-valued entry, or names computed from `den.users` (see [Computing a host's users](#computing-a-hosts-users-from-denusers)).
 
 ## How registry and host definitions combine
 
@@ -64,6 +64,67 @@ A host's value stays on that host: `iceberg` setting `shell = "fish"` changes no
 Put priorities on fields, not on the whole entry. `den.users.tux = lib.mkDefault { shell = "zsh"; }` is one definition of the whole user at default priority, so it loses as a whole to any plain host listing, `users.tux = { };` included, and none of its fields reach that host.
 
 The rules are the same for fields `den.schema.user` declares, for free-form fields, and for a host schema that redeclares `users` with its own submodule type.
+
+## Assigning a user from its own side: `hosts`
+
+Listing a user on each host keeps the decision with the host. When the decision belongs to the user (an operator who belongs on every production machine, say), `den.users.<name>.hosts` says where the user goes instead. It is a list, and the user lands on every host that any entry matches:
+
+```nix
+den.hosts.x86_64-linux = {
+  igloo.environment = "prod";
+  iceberg.environment = "dev";
+};
+
+den.users.tux.hosts = [ "iceberg" ];                                            # a host, by name
+den.users.alice.hosts = [ (den.lib.cond.eq [ "host" "environment" ] "prod") ];  # a condition
+den.users.bob.hosts = [ (den.lib.cond.predicate "isProd") ];                    # a named predicate
+
+den.predicates.isProd = { host, ... }: (host.environment or null) == "prod";
+```
+
+`igloo` gets `alice` and `bob`; `iceberg` gets `tux`.
+
+A match lists the user on that host, and from there it's an ordinary user of that host: its aspects, policies and home environment all see it, and the registry's definitions reach it as [above](#how-registry-and-host-definitions-combine). A host that also lists the user itself gets one user, not two. `hosts` itself isn't delivered to the host's user, so a user schema needn't declare it.
+
+The listing a match adds is an empty definition at the lowest priority, so it never outranks the registry. That's what makes a whole-entry `den.users.tux = lib.mkDefault { … }` reach a host that only `hosts` assigns, where a host's own plain `users.tux = { };` would drop it.
+
+A host can still choose users from its own fields without the registry deciding, as a plain `lib.mkIf` in the host schema:
+
+```nix
+den.schema.host.imports = [
+  ({ config, ... }: { users = lib.mkIf (config.environment == "prod") { alice = { }; }; })
+];
+```
+
+### Entries
+
+- A **host name** names exactly one declared host. A name no host has, or one declared on two systems, is an error; for the second, use a condition on `host.name` and `host.system`.
+- A **condition** is built from [`den.lib.cond`](/reference/lib/#denlibcond): `eq path value`, `all [ … ]`, `any [ … ]`, `not c` and `always`. A path is `[ "host" "<field>" ]` or `[ "user" "<field>" ]`. Each path is checked against the fields it reads, so a misspelled field is an error, not a silent non-match.
+- A **named predicate**, `den.lib.cond.predicate "<name>"`, calls [`den.predicates.<name>`](/reference/schema/#denpredicates), a function `{ host, user, ... }: bool` that several users can share. A name `den.predicates` doesn't have is an error, and so is a result that isn't a bool.
+- An **inline function** `{ host, user, ... }: bool` works too, and den warns once per user that writes one. Name it in `den.predicates` instead, or set `den.migrations.anonymous-predicates.suppressWarnings = true` to keep it without the warning.
+
+`host` is the host being decided, with its declared options and defined fields. `user` is the registry's own data for the user, from its attribute-set definitions, plus `name` and `userName`; a field only `den.schema.user` gives a default for isn't there, so a condition on it is an error until the registry sets it.
+
+### Where `hosts` is read
+
+Den reads `hosts` from the entry's attribute-set definitions, under their `mkIf` conditions and priorities. A function-form entry isn't read for `hosts`, since a function can need the host that isn't decided yet; write `hosts` in an attribute set beside it:
+
+```nix
+den.users.tux = lib.mkMerge [
+  { hosts = [ "igloo" ]; }
+  ({ host, ... }: { motd = "Welcome to ${host.name}"; })
+];
+```
+
+A `hosts` inside the function itself assigns nothing, and is delivered to the host's user as written: a strict user schema rejects it there, and a free-form one keeps it as an ordinary field.
+
+An entry can't read anything that depends on the host's users, because that is what it's deciding. `host.users`, `host.aspect` and `host.mainModule` fail with an error that says so; anything else that depends on them, such as `host.hasAspect` or `den.aspects`, ends in an infinite recursion error with no explanation.
+
+### When an assignment fails
+
+- Every entry is checked on every host, so a bad entry fails even beside one that matches.
+- `hosts` must be a list, and each entry a host name, a condition, a predicate or a function.
+- To find which users carry `hosts`, den reads the shape of every `den.users` entry as soon as any host's users are evaluated. An entry that can't be evaluated at all (the entry itself throws, not one of its fields) is then an error on every host, reported as `while finding user assignments: den.users.<name> could not be evaluated` above the entry's own message. A field that throws fails only when something reads it.
 
 ## Computing a host's users from `den.users`
 
@@ -109,7 +170,7 @@ A host that lists a user with a declared option's name (`users.registry = { };` 
 - A whole-entry `lib.mkDefault` loses as a whole to any plain host listing; put priorities on fields.
 - Plain values on both sides that disagree are an error, never a silent pick.
 - Den makes no promise about where the registry's list elements land relative to a host's.
-- An entry that is itself a `throw` (not a throwing field inside it) fails every read of `den.users`. A throwing field fails only when it is read.
+- An entry that is itself a `throw` (not a throwing field inside it) fails every read of `den.users`, and every host's build, since den reads every entry to [find the ones that carry `hosts`](#when-an-assignment-fails). A throwing field fails only when it is read.
 - A host listing a user named after an option declared under `den.users` is an error, and stops every host's build.
 
 ## Moving an existing config to `den.users`
@@ -126,3 +187,5 @@ From a registry option you declared yourself, like fleet-demo's `den.users.regis
 1. Declare the entry type's extra fields in `den.schema.user` instead (fleet-demo already does, for `email`, `groups` and `ssh-keys`).
 2. Move each entry from `den.users.registry.<name>` to `den.users.<name>`, and remove the `options.den.users.registry` declaration.
 3. Replace whatever placed the registry's users on hosts (in fleet-demo, policies that call `resolve.to "user"` for each matching registry entry) with host listings, computed from `den.users` where the choice depends on the user's fields. Den's `host-to-users` policy resolves a host's listed users, and fleet-demo excludes it, so the exclusion goes too.
+
+Where the choice depends on the host as well as the user, as fleet-demo's per-environment grants do, a `hosts` condition or a predicate on each user can replace those policies instead of a computed listing; see [Assigning a user from its own side](#assigning-a-user-from-its-own-side-hosts).

@@ -60,6 +60,7 @@ let
       extraModules = [
         (declKeyModule system)
         userLib.hostModule
+        userLib.assignModule
         (
           { config, ... }:
           {

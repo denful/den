@@ -142,6 +142,39 @@ targets and routing type.
 See [den.policies reference](/reference/policies/#denlibpolicyinspectinspect)
 for full documentation.
 
+## `den.lib.cond`
+
+Conditions for [`den.users.<name>.hosts`](/reference/schema/#denusersnamehosts)
+entries, decided over `{ host, user }`: `host` is the host being decided,
+`user` the registry's data for the user plus `name` and `userName`. A path is
+`[ "host" "<field>" ]` or `[ "user" "<field>" ]`, and must name one of the
+host's declared options or defined fields, or a field the registry sets for the
+user; any other path is an error.
+A condition den can't decide is an error, never a non-match.
+
+| Function | Holds when |
+|----------|------------|
+| `eq path value` | the field at `path` equals `value` |
+| `all [ c ... ]` | every condition holds |
+| `any [ c ... ]` | at least one condition holds |
+| `not c` | `c` doesn't hold |
+| `always` | always; `not always` never holds |
+| `predicate "<name>"` | `den.predicates.<name> { host, user }` returns `true`. A whole entry only, not an operand of `all`, `any` or `not` |
+
+```nix
+den.users.alice = {
+  team = "ops";
+  hosts = [
+    (den.lib.cond.all [
+      (den.lib.cond.eq [ "host" "environment" ] "prod")
+      (den.lib.cond.eq [ "user" "team" ] "ops")
+    ])
+  ];
+};
+```
+
+The terms are gen-algebra's; den re-exports the ones a membership test needs.
+
 ## `den.lib.nh`
 
 <Aside title="Source" icon="github">
