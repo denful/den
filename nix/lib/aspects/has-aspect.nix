@@ -83,9 +83,6 @@ let
     in
     lib.genAttrs (lib.unique (map idOf own ++ lib.concatMap chainsOf own)) (_: true);
 
-  # A host's id_hash leaves out its system and class, so same-named hosts on two systems need them too.
-  __landingKey = e: "${e.id_hash or ""}\n${e.system or ""}\n${e.class or ""}";
-
   # Factored out so the empty-delivery fallback is testable without a fixture.
   __mainModuleImports =
     {
@@ -195,7 +192,6 @@ in
     mkEntityHasAspect
     mkProjectedHasAspect
     __mkLateHasAspect
-    __landingKey
     __mainModuleImports
     ;
 }

@@ -1,7 +1,9 @@
-# Only a landing root (a host or home the flake instantiates) has a den-owned
-# `system` and `class`. Any other record, a user or a host nested under another
-# host, may declare its own options with those names, of any type, and reading
-# `hasAspect` with it in scope answers exactly as it does without them.
+# hasAspect answers for every entity kind: an entity the flake instantiates (a
+# landing root, of any kind) answers from its own landing, and any other from
+# the root above it. A record may declare its own options named `system` or
+# `class`, of any type: a user, a host nested under another host, or a root of
+# a custom kind. Reading `hasAspect` with it in scope answers exactly as it
+# does without them.
 { denTest, lib, ... }:
 let
   b = v: if v then "T" else "f";
@@ -312,6 +314,207 @@ let
       }
     );
 
+  # A custom kind `box`, instantiated per system from `den.boxes.<system>`, with
+  # a child kind `part` below each box. `opt` picks the box options; `systems`
+  # lists the systems that declare a box `bx`. Each system's box lands its own
+  # marker (mx or ma).
+  boxOpts =
+    let
+      str =
+        default:
+        lib.mkOption {
+          type = lib.types.str;
+          inherit default;
+        };
+      arch = lib.mkOption {
+        type = lib.types.submodule { options.arch = str "x"; };
+        default = { };
+      };
+    in
+    {
+      none.class = str "boxc";
+      systemAttrs = {
+        class = str "boxc";
+        system = arch;
+      };
+      systemStr = {
+        class = str "boxc";
+        system = str "plat-x";
+      };
+      # den reads `classes` first, so `class` is the kind's own.
+      classAttrs = {
+        class = lib.mkOption {
+          type = lib.types.submodule { options.tier = str "a"; };
+          default = { };
+        };
+        classes = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ "boxc" ];
+        };
+      };
+    };
+  boxFixture =
+    opt: systems:
+    { den, config, ... }:
+    let
+      inherit (den.lib.policy) resolve instantiate;
+      out =
+        { lib, ... }:
+        {
+          options.marks = lib.mkOption {
+            type = lib.types.attrsOf lib.types.str;
+            default = { };
+          };
+          options.r = lib.mkOption {
+            type = lib.types.str;
+            default = "";
+          };
+          # den appends the spec's `system` as `nixpkgs.hostPlatform`.
+          options.nixpkgs = lib.mkOption {
+            type = lib.types.anything;
+            default = { };
+          };
+        };
+      perSystem = {
+        x86_64-linux = {
+          systemAttrs.system.arch = "x";
+          systemStr.system = "plat-x";
+        };
+        aarch64-linux = {
+          systemAttrs.system.arch = "a";
+          systemStr.system = "plat-a";
+        };
+      };
+    in
+    {
+      options.den.boxes = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.attrsOf (den.lib.schema.mkInstanceType { } den.schema.box));
+        default = { };
+      };
+      options.den.parts = lib.mkOption {
+        type = lib.types.attrsOf (den.lib.schema.mkInstanceType { } den.schema.part);
+        default = { };
+      };
+      config.den = {
+        classes.boxc.description = "box";
+        schema.box = {
+          isEntity = true;
+          inherits = [ den.schema.conf ];
+          options = boxOpts.${opt};
+          includes = [
+            den.aspects.mb
+            den.aspects.rb
+            den.policies.box-to-parts
+          ];
+        };
+        schema.part = {
+          isEntity = true;
+          parent = "box";
+          inherits = [ den.schema.conf ];
+          options.class = lib.mkOption {
+            type = lib.types.str;
+            default = "boxc";
+          };
+          includes = [ den.aspects.mp ];
+        };
+        boxes = lib.genAttrs systems (sys: {
+          bx = perSystem.${sys}.${opt} or { };
+        });
+        parts.pt = { };
+        policies.system-to-boxes =
+          { system, ... }:
+          lib.concatMap (bx: [
+            (resolve.to.withIncludes "box" [
+              (if system == "x86_64-linux" then den.aspects.mx else den.aspects.ma)
+            ] { box = bx; })
+            (instantiate (
+              bx
+              // {
+                class = "boxc";
+                intoAttr = [
+                  "boxes"
+                  system
+                  bx.name
+                ];
+                instantiate = { modules, ... }: (lib.evalModules { modules = modules ++ [ out ]; }).config;
+              }
+            ))
+          ]) (builtins.attrValues (config.den.boxes.${system} or { }));
+        policies.box-to-parts =
+          { box, ... }:
+          map (part: resolve.to "part" { inherit part; }) (builtins.attrValues config.den.parts);
+        schema.flake-system.includes = [ den.policies.system-to-boxes ];
+        aspects = {
+          mb.boxc.marks.b = "b";
+          mp.boxc.marks.p = "p";
+          mx.boxc.marks.x = "x";
+          ma.boxc.marks.a = "a";
+          rb.boxc =
+            { box, ... }:
+            {
+              r = boxAnswer den box;
+            };
+        };
+      };
+    };
+  # "<has mb><has mp><has mx><has ma>"
+  boxAnswer =
+    den: e:
+    lib.concatMapStrings (a: b (e.hasAspect den.aspects.${a})) [
+      "mb"
+      "mp"
+      "mx"
+      "ma"
+    ];
+  # Per system: what lands in the box, the box's in-context and late answers,
+  # and the part's late answer through `within.box`.
+  boxRow =
+    den: config: sys:
+    let
+      c = config.flake.boxes.${sys}.bx;
+      bx = den.boxes.${sys}.bx;
+      late =
+        entity: within:
+        boxAnswer den {
+          hasAspect = den.lib.__hasLandedAspect { inherit entity within; };
+        };
+    in
+    {
+      lands = lib.concatMapStrings (m: b (c.marks ? ${m})) [
+        "b"
+        "p"
+        "x"
+        "a"
+      ];
+      inContext = c.r;
+      late = late bx { };
+      partLate = late den.parts.pt { box = bx; };
+    };
+  boxCell =
+    opt: systems:
+    denTest (
+      { den, config, ... }:
+      {
+        imports = [ (boxFixture opt systems) ];
+        expr = lib.genAttrs systems (boxRow den config);
+        expected = lib.genAttrs systems (sys: boxControl.${sys});
+      }
+    );
+  # Every box reader equals what lands; the part answers about its own mp.
+  boxControl =
+    let
+      row = lands: {
+        inherit lands;
+        inContext = lands;
+        late = lands;
+        partLate = "fTff";
+      };
+    in
+    {
+      x86_64-linux = row "TfTf";
+      aarch64-linux = row "TffT";
+    };
+
   # The answers with no user option at all.
   rootControl = "TffT";
   # A host only nested: neither it nor its user is in the landing index. This pins
@@ -340,5 +543,111 @@ in
 
     test-guest-root-id-control = guestCell "none" "solo" true guestRootIdControl;
     test-guest-root-id-user-system-attrs = guestCell "systemAttrs" "solo" true guestRootIdControl;
+
+    # A root of a custom kind declaring its own `system` or `class`.
+    test-custom-root-control = boxCell "none" [ "x86_64-linux" ];
+    test-custom-root-system-attrs = boxCell "systemAttrs" [ "x86_64-linux" ];
+    test-custom-root-system-str = boxCell "systemStr" [ "x86_64-linux" ];
+    test-custom-root-class-attrs = boxCell "classAttrs" [ "x86_64-linux" ];
+
+    # Same-named boxes on two systems. A string `system` is hashed into the id;
+    # a submodule one is not, so the two share an id_hash and each must still
+    # answer about its own landing.
+    test-custom-root-two-systems-str = boxCell "systemStr" [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
+    test-custom-root-two-systems-attrs = boxCell "systemAttrs" [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
+    # With nothing to tell them apart, the read is refused by name.
+    test-custom-root-two-systems-same-refused = denTest (
+      { den, ... }:
+      {
+        imports = [
+          (boxFixture "none" [
+            "x86_64-linux"
+            "aarch64-linux"
+          ])
+        ];
+        expr = den.lib.__hasLandedAspect { entity = den.boxes.x86_64-linux.bx; } den.aspects.mb;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: two scopes deliver bx";
+        };
+      }
+    );
+    # Equal submodule `system`s too, and the refusal names the box.
+    test-custom-root-two-systems-same-attrs-refused = denTest (
+      { den, ... }:
+      {
+        imports = [
+          (boxFixture "systemAttrs" [
+            "x86_64-linux"
+            "aarch64-linux"
+          ])
+          { den.boxes.aarch64-linux.bx.system.arch = lib.mkForce "x"; }
+        ];
+        expr = den.lib.__hasLandedAspect { entity = den.boxes.x86_64-linux.bx; } den.aspects.mb;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: two scopes deliver bx";
+        };
+      }
+    );
+
+    # A record no delivery builds has no key, and none of its fields is read.
+    test-non-root-fields-unread = denTest (
+      { den, ... }:
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        expr = den.__fleet.fleet.keyOf {
+          id_hash = "user:none";
+          system = throw "system read";
+          class = throw "class read";
+          classes = throw "classes read";
+        };
+        expected = null;
+      }
+    );
+
+    # A host's mainModule under an ancestor kind reads the delivery index, which
+    # holds the custom root too.
+    test-custom-root-host-delivery = denTest (
+      { den, ... }:
+      let
+        inherit (den.lib.policy) resolve instantiate;
+      in
+      {
+        imports = [ (boxFixture "systemAttrs" [ "x86_64-linux" ]) ];
+        den.schema.zone.isEntity = true;
+        den.schema.host.parent = "zone";
+        den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+        den.policies.test-zone =
+          { system, ... }: lib.optional (system == "x86_64-linux") (resolve.to "zone" { zone.name = "z"; });
+        den.policies.test-zone-hosts =
+          { zone, ... }:
+          [
+            (resolve.to "host" { host = den.hosts.x86_64-linux.igloo; })
+            (instantiate den.hosts.x86_64-linux.igloo)
+          ];
+        den.schema.flake-system.includes = [ den.policies.test-zone ];
+        den.schema.zone.includes = [ den.policies.test-zone-hosts ];
+        den.hosts.x86_64-linux.igloo = { };
+        den.aspects.igloo.nixos.environment.etc."mark-i".text = "i";
+        expr =
+          let
+            h = den.hosts.x86_64-linux.igloo;
+          in
+          (h.instantiate {
+            modules = [
+              h.mainModule
+              { nixpkgs.hostPlatform = h.system; }
+            ];
+          }).config.environment.etc."mark-i".text;
+        expected = "i";
+      }
+    );
   };
 }

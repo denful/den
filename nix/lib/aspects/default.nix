@@ -142,7 +142,6 @@ in
     mkEntityHasAspect
     mkProjectedHasAspect
     __mkLateHasAspect
-    __landingKey
     __mainModuleImports
     ;
   mkAspectsType = typeCfg: lib.mapAttrs (_: v: v typeCfg) rawTypes;

@@ -1172,8 +1172,49 @@ let
           ) { } subtree;
         };
 
-      # Each instantiated root entity's deliveries, grouped by den.lib.aspects.__landingKey of its spec.
-      deliveriesByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
+      # Deliveries by the root they build. id_hash names the root but leaves out
+      # what a kind doesn't hash (a host's system and class), so deliveries sharing
+      # an id split by the system and class they were instantiated with. Those are
+      # compared and never put in a key: a custom kind's may be of any type.
+      # `keyOf` finds a record's delivery by id_hash, then by its system and one of
+      # its classes; a record no delivery builds has no key, and none of its
+      # fields is read.
+      indexByRoot =
+        ds:
+        let
+          fieldsOf = s: {
+            system = s.system or null;
+            class = s.class or null;
+          };
+          byId = builtins.groupBy (d: d.spec.id_hash) ds;
+          groupsOf =
+            id: idDs:
+            lib.imap0 (
+              i: f:
+              f
+              // {
+                key = "${id}\n${toString i}";
+                ds = builtins.filter (d: fieldsOf d.spec == f) idDs;
+              }
+            ) (lib.unique (map (d: fieldsOf d.spec) idDs));
+          groups = builtins.mapAttrs groupsOf byId;
+        in
+        {
+          byKey = builtins.listToAttrs (
+            map (g: lib.nameValuePair g.key g.ds) (lib.concatLists (builtins.attrValues groups))
+          );
+          keyOf =
+            e:
+            let
+              gs = groups.${e.id_hash or ""} or [ ];
+              own = lib.concatMap (c: builtins.filter (g: g.class == c && g.system == (e.system or null)) gs) (
+                e.classes or [ (e.class or null) ]
+              );
+            in
+            if gs == [ ] || own == [ ] then null else (builtins.head own).key;
+        };
+      # Each instantiated root entity's deliveries.
+      rootDeliveries = indexByRoot (
         lib.concatMap (
           k:
           let
@@ -1190,7 +1231,7 @@ let
           d = builtins.head ds;
         in
         if builtins.length ds > 1 then
-          throw "den: two scopes deliver ${d.spec.name or "?"} (${d.spec.system or "?"}, ${d.spec.class or "?"}) to the fleet landing index: ${
+          throw "den: two scopes deliver ${d.spec.name or "?"} to the fleet landing index: ${
             lib.concatMapStringsSep " and " (x: x.pm.proj.hostScopeId) ds
           }"
         else
@@ -1205,14 +1246,10 @@ let
           inherit (d.pm) materialized;
           subtree = d.pm.proj.subtreeScopeIds;
         }
-      ) deliveriesByKey;
-      # The id_hash of every instantiated root: the only records the landing index keys.
-      fleetRoots = lib.genAttrs (map (ds: (builtins.head ds).spec.id_hash) (
-        builtins.attrValues deliveriesByKey
-      )) (_: true);
+      ) rootDeliveries.byKey;
       # Hosts walked under the parent kind but not placed: mainModule's only, not the landing index's.
       hostParentKind = den.schema.host.parent or null;
-      resolveOnlyByKey = builtins.groupBy (d: den.lib.aspects.__landingKey d.spec) (
+      resolveOnlyDeliveries = indexByRoot (
         lib.concatMap
           (
             sid:
@@ -1248,16 +1285,27 @@ let
             )
           )
       );
-      # An instantiated entry wins its key; modules null where it fell back to the host-rooted resolve.
-      fleetDelivery = builtins.mapAttrs (
-        _: ds:
+      # An instantiated entry wins; modules null where it fell back to the host-rooted resolve.
+      fleetDeliveryOf =
+        e:
         let
+          inst = rootDeliveries.keyOf e;
+          walked = resolveOnlyDeliveries.keyOf e;
+          ds =
+            if inst != null then
+              rootDeliveries.byKey.${inst}
+            else if walked != null then
+              resolveOnlyDeliveries.byKey.${walked}
+            else
+              null;
           d = onlyDelivery ds;
         in
-        {
-          modules = deliveredModulesOf d.spec d.pm;
-        }
-      ) (resolveOnlyByKey // deliveriesByKey);
+        if ds == null then
+          null
+        else
+          {
+            modules = deliveredModulesOf d.spec d.pm;
+          };
 
       # TODO(#694): remove with the `isolated` alias. Every entity scope now
       # bounds its ancestors' merge, so the flag only matters for a scope of an
@@ -1451,8 +1499,8 @@ let
       # instantiates, with the include chains its locations map through.
       fleet = {
         landing = fleetLanding;
-        roots = fleetRoots;
-        delivery = fleetDelivery;
+        inherit (rootDeliveries) keyOf;
+        deliveryOf = fleetDeliveryOf;
         chains = (result.state.scopedLocChains or (_: { })) null;
       };
       # The production edge object (see productionEdgeTrace above).
