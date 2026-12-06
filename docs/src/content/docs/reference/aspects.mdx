@@ -91,6 +91,19 @@ An aspect can hold class keys, quirk keys, nested aspects, and the structural ke
 | `classes` | `lazyAttrsOf raw` | Class schemas declared by this aspect, merged into `den.classes`. Default `{ }` |
 | `name` / `description` | `str` | Name defaults to the entry key. Description defaults to `"Aspect <name>"` |
 
+Common built-in class and output keys are:
+
+| Key | Purpose |
+|-----|---------|
+| `nixos`, `darwin` | NixOS and nix-darwin host configuration |
+| `os` | Convenience content forwarded to both `nixos` and `darwin` |
+| `user` | User account settings forwarded to the host's `users.users.<name>` |
+| `homeManager`, `hjem`, `maid` | Home-manager, hjem, and nix-maid user environments; enable the corresponding class in `users.<name>.classes` as described in [Batteries](/reference/batteries/) |
+| `wsl` | WSL settings forwarded to the host OS |
+| `packages`, `apps`, `checks`, `devShells`, `legacyPackages` | Per-system flake output classes, collected through the flake-output policies described in [Flake outputs](/reference/output/#flake-outputs-like-packages-checks-etc) |
+
+This is not a closed list: `den.classes` can register additional evaluation domains, including project-specific classes. The flake-output classes also require the corresponding `flake.*` output and policy wiring; writing `packages` on an aspect alone does not create a flake output.
+
 The pipeline also attaches internal `__`-prefixed fields (e.g. `__args` on
 parametric aspects, `__functor` to make merged aspects callable). These are
 implementation details, not authoring surface.
