@@ -161,7 +161,7 @@ den.hosts.myhost = {
 | `name` | `str` | attr name | Configuration name |
 | `hostName` | `str` | `name` | Network hostname |
 | `system` | `str` | parent key | Platform (e.g., `x86_64-linux`) |
-| `class` | `str` | auto | `"nixos"` or `"darwin"` based on system |
+| `class` | `str` | auto | `"nixos"` or `"darwin"` based on system. `"external"` describes a machine den never builds: no output and no `os` content, and homes on it still read its facts ([guide](/guides/standalone-home-manager/#describing-the-machine-a-home-runs-on)) |
 | `aspect` | `raw` | `den.aspects.<name>` | Resolved aspect attrset for this host |
 | `description` | `str` | auto | `class.hostName@system` |
 | `resolved` | `raw` | auto | Resolved aspect from context pipeline (see below) |
@@ -170,7 +170,7 @@ den.hosts.myhost = {
 | `instantiate` | `raw` | auto | OS builder function |
 | `intoAttr` | `listOf str` | auto | Flake output path |
 | `home-manager.enable` | `bool` | some user lists `"homeManager"` in `classes` | Enable the [`homeManager` class](/reference/batteries/#homemanager-class) on this host |
-| `home-manager.module` | `deferredModule` | `inputs.home-manager.<class>Modules.home-manager` | Home Manager OS module to import |
+| `home-manager.module` | `deferredModule` | `inputs.home-manager.<class>Modules.home-manager` | Home Manager OS module to import. On an `external` host, a module that refuses when imported |
 | `hjem.enable` / `hjem.module` | | same pattern, for `"hjem"` | [`hjem` class](/reference/batteries/#hjem-class) |
 | `nix-maid.enable` / `nix-maid.module` | | same pattern, for `"maid"` (NixOS only) | [`maid` class](/reference/batteries/#maid-class) |
 | `wsl.enable` | `bool` | `false` | Enable NixOS-WSL on a `nixos` host ([`wsl` class](/reference/batteries/#wsl-class)) |
@@ -185,6 +185,7 @@ den.hosts.myhost = {
 | `nixos` | `inputs.nixpkgs.lib.nixosSystem` |
 | `darwin` | `inputs.darwin.lib.darwinSystem` |
 | `systemManager` | `inputs.system-manager.lib.makeSystemConfig` |
+| `external` | a function that refuses: den never builds an external host, and a policy that instantiates one is an error |
 
 ### `intoAttr` defaults
 
@@ -193,6 +194,7 @@ den.hosts.myhost = {
 | `nixos` | `[ "nixosConfigurations" name ]` |
 | `darwin` | `[ "darwinConfigurations" name ]` |
 | `systemManager` | `[ "systemConfigs" name ]` |
+| `external` | `[ ]` (no output; with any other value, den's default topology refuses the host) |
 
 ## `den.hosts.<sys>.<host>.users`
 

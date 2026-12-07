@@ -285,10 +285,25 @@ in
 
   # Request post-pipeline instantiation of an entity's class content.
   # The entity carries instantiate, intoAttr, mainModule metadata.
-  instantiate = spec: {
-    __policyEffect = "instantiate";
-    value = spec;
-  };
+  instantiate =
+    spec:
+    # Class first, so an ordinary instantiate does not force id_hash here.
+    if (spec.class or null) == "external" && lib.hasPrefix "host:" (spec.id_hash or "") then
+      let
+        intoAttr = spec.intoAttr or [ ];
+        # Den's own topology skips `intoAttr = [ ]`, so with it the instantiate came from a custom one.
+        remedy =
+          if intoAttr == [ ] then
+            "Keep external hosts out of a custom topology's instantiate (e.g. filter on host.intoAttr != [ ])."
+          else
+            "Remove the host's explicit intoAttr (or set intoAttr = [ ]).";
+      in
+      throw "den: host `${spec.name}` has class \"external\" (intoAttr ${builtins.toJSON intoAttr}): den describes it but never builds it, so it cannot be instantiated. ${remedy}"
+    else
+      {
+        __policyEffect = "instantiate";
+        value = spec;
+      };
 
   # Deliver a new module directly into a target class.
   # Unlike route (which moves existing pipeline content), provide injects

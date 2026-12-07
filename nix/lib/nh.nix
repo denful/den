@@ -53,7 +53,10 @@ let
   );
   hm = mkApp (_: "home");
 
-  hosts = lib.concatMap lib.attrValues (lib.attrValues den.hosts);
+  # An `external` host is never built, so it has no nh command.
+  hosts = lib.filter (h: h.class != "external") (
+    lib.concatMap lib.attrValues (lib.attrValues den.hosts)
+  );
   homes = lib.concatMap lib.attrValues (lib.attrValues den.homes);
 
   hostApps = args: pkgs: map (os args pkgs) hosts;

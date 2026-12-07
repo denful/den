@@ -223,10 +223,6 @@ den.aspects.tux.includes = [
 ];
 ```
 
-Don't declare a placeholder host to get a richer `host`. A declared host
-builds a real `nixosConfigurations.<name>`, which then needs a real system
-config to pass `nix flake check`.
-
 To set one field on host users and standalone homes alike, declare it on
 `den.schema.conf`. The host, user and home schemas all inherit it. Then read it
 from whichever entity is in scope:
@@ -253,6 +249,34 @@ which has no `isGraphical`. On a `user@host` home whose host *is* declared, the
 host include fires too, with the real host. It is enough for either flag to be
 set, and `gui` is still included once. To keep the field off hosts, declare it
 on `den.schema.home` instead.
+
+## Describing the machine a home runs on
+
+To give a `user@host` home a richer `host`, declare the machine with
+`class = "external"`. Den builds nothing for it, so it needs no system
+configuration, and the home binds it like any declared host:
+
+```nix
+den.schema.host.options.isGraphical = lib.mkOption {
+  type = lib.types.bool;
+  default = false;
+};
+
+# Described, not built: den builds no output for an `external` host.
+den.hosts.x86_64-linux.work = { class = "external"; isGraphical = true; };
+den.homes.x86_64-linux."tux@work" = { };
+
+den.aspects.tux.includes = [
+  ({ host, ... }: lib.optionalAttrs host.isGraphical { includes = [ den.aspects.gui ]; })
+];
+```
+
+The same include serves `tux` on built hosts too, and every home on `work`
+reads the one declaration. `osConfig` stays `null`, since there is no system
+to read, and code that iterates `den.hosts` sees `work`.
+
+`intoAttr = [ ]` on a host of any class also builds nothing; the host keeps its
+class, so OS batteries still treat it as that OS if it is ever walked.
 
 ## Sharing one user between a host and standalone homes
 
