@@ -53,21 +53,26 @@ let
     # den.outPath = ./../..;
   };
 
-  outputs =
+  mkOutputs =
     inputs:
-    (inputs.nixpkgs.lib.evalModules {
-      modules = [ (inputs.import-tree ./modules) ];
-      specialArgs = {
-        inherit inputs;
-        inherit (inputs) self;
-      };
-    }).config.flake;
+    let
+      # Den collects every output under its `flake` option (the flake-parts convention).
+      outputs =
+        (inputs.nixpkgs.lib.evalModules {
+          modules = [ (inputs.import-tree ./modules) ];
+          specialArgs = {
+            inherit inputs;
+            inherit (inputs) self;
+          };
+        }).config.flake;
+    in
+    outputs;
 
 in
-with-inputs outputs
+with-inputs mkOutputs
 ```
 
-This is the noflake equivalent of `flake.nix`. It uses `lib.evalModules` directly — the same mechanism Den uses internally — and returns `.config.flake`, the same outputs a flake returns.
+This is the noflake equivalent of `flake.nix`. It uses `lib.evalModules` directly — the same mechanism Den uses internally — and returns the evaluated `.config.flake` as `outputs`, the same outputs a flake returns.
 
 `sources` comes from npins. `with-inputs` (itself a pinned source) reads the `flake.nix` of each dependency to discover transitive inputs and wires them into a flake-like `inputs` attrset, then hands them to `outputs`. The `den.outPath` line points `den` at the local checkout; in your own project you can drop it so `den` resolves from npins.
 
