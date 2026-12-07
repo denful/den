@@ -194,7 +194,7 @@ den.hosts.myhost = {
 | `nixos` | `[ "nixosConfigurations" name ]` |
 | `darwin` | `[ "darwinConfigurations" name ]` |
 | `systemManager` | `[ "systemConfigs" name ]` |
-| `external` | `[ ]` (no output; any other value is refused) |
+| `external` | `[ ]` (no output; with any other value, den's default topology refuses the host) |
 
 ## `den.hosts.<sys>.<host>.users`
 

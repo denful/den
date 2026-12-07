@@ -261,7 +261,21 @@ in
         den.hosts.x86_64-linux.work.class = "external";
         expr = builtins.attrNames den.__fleet.fleet.landing;
         expectedError.type = "ThrownError";
-        expectedError.msg = "keep external hosts out of a custom topology's instantiate";
+        expectedError.msg = "Keep external hosts out of a custom topology's instantiate";
+      }
+    );
+
+    # Only an external spec is refused, so building an ordinary effect leaves id_hash unforced.
+    test-instantiate-effect-leaves-idhash-unforced = denTest (
+      { den, ... }:
+      {
+        expr = builtins.isAttrs (
+          den.lib.policy.instantiate {
+            class = "nixos";
+            id_hash = throw "id_hash forced";
+          }
+        );
+        expected = true;
       }
     );
 
