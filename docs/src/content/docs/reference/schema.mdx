@@ -308,7 +308,7 @@ den.homes."tux@igloo" = {
 | `name` | `str` | registry key | Home configuration name — the registry key as declared, e.g. `tux@igloo`. Identifies the home, and is what aspect content reading `home.name` sees |
 | `userName` | `str` | parsed name | User account name (the part before `@` in a `user@host` key) |
 | `hostName` | `null \| str` | parsed host | The part after `@` in the home's name, whether or not that host is declared; `null` for a plain home (no `@`) |
-| `host` | `raw` | resolved host | Plain home: `null`. `user@host` with `host` not declared on this system: a `{ name; system; }` stand-in. `user@host` with `host` declared on this system, whether or not it lists the user: that host entity |
+| `host` | `raw` | resolved host | Plain home: `null`. `user@host` with `host` not declared on this system: a `{ name; system; }` stand-in. `user@host` with `host` declared on this system, whether or not it lists the user: that host entity. Derived from the home's name: setting it is an error |
 | `user` | `raw` | resolved user | `user@host` with `host` declared on this system and listing the user: that host's user, unchanged. Every other case (a plain home, an undeclared `host`, or a declared `host` that doesn't list the user): a user built from `den.users.<userName>` through `den.schema.user`, with `classes = [ class ]`, the home's `aspect`, and the `host` above. See [Standalone homes](/guides/user-registry/#standalone-homes) |
 | `system` | `str` | parent key | Platform system |
 | `class` | `str` | `"homeManager"` | Home management class |
