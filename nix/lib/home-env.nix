@@ -49,7 +49,12 @@ let
         module = lib.mkOption {
           type = lib.types.deferredModule;
           defaultText = lib.literalExpression "getModule { inherit host inputs; }";
-          default = getModule { inherit host inputs; };
+          # An `external` host is never built, so it has no module set to read.
+          default =
+            if host.class == "external" then
+              _: throw "den: ${optionPath}: host `${host.name}` has class \"external\", which den never builds"
+            else
+              getModule { inherit host inputs; };
         };
       };
     };

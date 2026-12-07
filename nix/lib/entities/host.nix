@@ -91,6 +91,7 @@ let
                   `darwin`: inputs.darwin.lib.darwinSystem
                   `nixos`:  inputs.nixpkgs.lib.nixosSystem
                   `systemManager`: inputs.system-manager.lib.makeSystemConfig
+                  `external`: a function that refuses; den never builds an external host
 
                   Set explicitly if you need:
 
@@ -105,6 +106,8 @@ let
                     nixos = inputs.nixpkgs.lib.nixosSystem;
                     darwin = inputs.darwin.lib.darwinSystem;
                     systemManager = inputs.system-manager.lib.makeSystemConfig;
+                    external =
+                      _: throw "den: host `${config.name}` has class \"external\": den describes it but never builds it";
                   }
                   .${config.class};
               };
@@ -117,6 +120,7 @@ let
                   `darwin`: darwinConfigurations
                   `nixos`:  nixosConfigurations
                   `systemManager`: systemConfigs
+                  `external`: [ ] (no output)
                 '';
                 example = lib.literalExpression ''[  "nixosConfigurations" hostName ]'';
                 type = lib.types.listOf lib.types.str;
@@ -135,6 +139,7 @@ let
                       "systemConfigs"
                       config.name
                     ];
+                    external = [ ];
                   }
                   .${config.class};
               };

@@ -395,5 +395,6 @@ in
   config.den.classes = {
     nixos.description = "NixOS system configuration";
     darwin.description = "nix-darwin system configuration";
+    external.description = "A machine described in den but not built by den";
   };
 }
