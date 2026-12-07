@@ -481,7 +481,8 @@ in
         den.hosts.x86_64-linux.work.class = "foo";
         expr = config.den.hosts.x86_64-linux.work.intoAttr;
         expectedError.type = "EvalError";
-        expectedError.msg = "attribute 'foo' missing";
+        # CI colours the attribute name; tolerate the codes without matching fooModules.
+        expectedError.msg = "attribute '[^']*foo([^A-Za-z'][^']*)?' missing";
       }
     );
 
@@ -496,7 +497,7 @@ in
         };
         expr = builtins.deepSeq config.den.hosts.x86_64-linux.work.home-manager.module "forced";
         expectedError.type = "EvalError";
-        expectedError.msg = "attribute 'fooModules' missing";
+        expectedError.msg = "attribute '[^']*fooModules[^']*' missing";
       }
     );
   };
