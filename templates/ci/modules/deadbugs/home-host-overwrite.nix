@@ -62,7 +62,7 @@ in
         ];
         den.homes.x86_64-linux."tux@work".host.isGraphical = true;
         expr = sv config "tux@work";
-        expectedError = thrown ''cannot be set\. To give host 'work' options, declare it in den\.hosts\.x86_64-linux\.work \(with intoAttr = \[ \]'';
+        expectedError = thrown ''cannot be set\. To give host 'work' options, declare it in den\.hosts\.x86_64-linux\.work \(with class = "external" if it should build no OS configuration, or intoAttr = \[ \]'';
       }
     );
 
