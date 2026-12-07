@@ -14,7 +14,7 @@ let
         inherit inputs;
         inherit (inputs) self;
       };
-    }).config;
+    }).config.flake;
 
 in
 with-inputs outputs

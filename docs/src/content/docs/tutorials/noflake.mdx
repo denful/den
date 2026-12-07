@@ -61,13 +61,13 @@ let
         inherit inputs;
         inherit (inputs) self;
       };
-    }).config;
+    }).config.flake;
 
 in
 with-inputs outputs
 ```
 
-This is the noflake equivalent of `flake.nix`. It uses `lib.evalModules` directly — the same mechanism Den uses internally.
+This is the noflake equivalent of `flake.nix`. It uses `lib.evalModules` directly — the same mechanism Den uses internally — and returns `.config.flake`, the same outputs a flake returns.
 
 `sources` comes from npins. `with-inputs` (itself a pinned source) reads the `flake.nix` of each dependency to discover transitive inputs and wires them into a flake-like `inputs` attrset, then hands them to `outputs`. The `den.outPath` line points `den` at the local checkout; in your own project you can drop it so `den` resolves from npins.
 
@@ -140,17 +140,15 @@ Notable differences from the flake templates:
 ```nix
 { lib, den, inputs, ... }:
 {
-  options.den.sh = lib.mkOption {
+  # Under `flake`, because default.nix returns `.config.flake`.
+  options.flake.den.sh = lib.mkOption {
     description = "Non-flake Den shell environment";
-    default = den.lib.nh.denShell {
-      fromFlake = false;
-      outPrefix = [ "flake" ];
-    } (import inputs.nixpkgs { });
+    default = den.lib.nh.denShell { fromFlake = false; } (import inputs.nixpkgs { });
   };
 }
 ```
 
-`den.lib.nh.denShell` builds a `mkShell` containing one [nh](https://github.com/viperML/nh) wrapper app per declared host and home. `fromFlake = false` makes the apps use `--file .` (stable Nix) instead of flake refs, and `outPrefix = [ "flake" ]` matches where Den places its outputs (see the note under Build).
+`den.lib.nh.denShell` builds a `mkShell` containing one [nh](https://github.com/viperML/nh) wrapper app per declared host and home. `fromFlake = false` makes the apps use `--file .` (stable Nix) instead of flake refs. The shell is declared under `flake` so that `default.nix`, which returns `.config.flake`, exposes it as `den.sh`.
 
 ## Build
 
@@ -173,15 +171,15 @@ nix-shell -A den.sh --run 'igloo build'
 You can also build with plain `nixos-rebuild` or `nix-build`:
 
 ```console
-nixos-rebuild build --file . -A flake.nixosConfigurations.igloo
+nixos-rebuild build --file . -A nixosConfigurations.igloo
 ```
 
 ```console
-nix-build -A flake.nixosConfigurations.igloo.config.system.build.toplevel
+nix-build -A nixosConfigurations.igloo.config.system.build.toplevel
 ```
 
 :::note
-Den needs a top-level attribute to place configurations. For convenience it uses the `flake` attribute, following the flake outputs schema — even though Den needs neither flakes nor flake-parts.
+Den places configurations under its `flake` option, following the flake outputs schema, even though Den needs neither flakes nor flake-parts. `default.nix` returns that option's value, so the attribute paths are the ones a flake has. A `default.nix` copied from an older template returns the whole `.config` instead; its paths start with `flake.` (`-A flake.nixosConfigurations.igloo`). It keeps working as it is. To switch to these paths, append `.flake` to its `evalModules` call, and in `modules/nh.nix` declare the shell as `options.flake.den.sh` and drop `outPrefix = [ "flake" ]`.
 :::
 
 ## What It Provides
