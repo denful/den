@@ -62,7 +62,7 @@ in
         ];
         den.homes.x86_64-linux."tux@work".host.isGraphical = true;
         expr = sv config "tux@work";
-        expectedError = refusedAt "tux@work";
+        expectedError = thrown ''cannot be set\. To give host 'work' options, declare it in den\.hosts\.x86_64-linux\.work \(with intoAttr = \[ \]'';
       }
     );
 
@@ -82,7 +82,8 @@ in
       }
     );
 
-    # W3: a write on a declared host's home would replace the declared host; refused.
+    # W3: a write on a declared host's home would replace the declared host; refused,
+    # pointing at the declaration that already exists.
     test-w3-declared-write-refused = denTest (
       { config, ... }:
       {
@@ -96,7 +97,7 @@ in
         };
         den.homes.x86_64-linux."tux@work".host.isGraphical = true;
         expr = sv config "tux@work";
-        expectedError = refusedAt "tux@work";
+        expectedError = thrown ''den: den\.homes\.x86_64-linux\."tux@work"\.host is derived from the home's name and cannot be set\. Host 'work' is declared: set its options on den\.hosts\.x86_64-linux\.work\.'';
       }
     );
 

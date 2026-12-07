@@ -192,7 +192,9 @@ let
                     || builtins.length options.host.definitions > 1
                   then
                     throw "den: den.homes.${system}.\"${name}\".host is derived from the home's name and cannot be set. ${
-                      if nameWithHost then
+                      if hostByName != null then
+                        "Host '${hostName}' is declared: set its options on den.hosts.${system}.${hostName}."
+                      else if nameWithHost then
                         "To give host '${hostName}' options, declare it in den.hosts.${system}.${hostName} (with intoAttr = [ ] if it should build no OS configuration) and set them there."
                       else
                         "A plain home has no host: name the home '${userName}@<host>' and declare that host in den.hosts.${system} (with intoAttr = [ ] if it should build no OS configuration)."
