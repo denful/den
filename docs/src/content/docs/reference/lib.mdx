@@ -203,11 +203,8 @@ Returns a `mkShell` with `nh` and all wrapper scripts on `PATH`:
 
 ```nix
 # Non-flake usage
-options.den.sh = lib.mkOption {
-  default = den.lib.nh.denShell {
-    fromFlake = false;
-    outPrefix = [ "flake" ];
-  } pkgs;
+options.flake.den.sh = lib.mkOption {
+  default = den.lib.nh.denShell { fromFlake = false; } pkgs;
 };
 ```
 

@@ -25,15 +25,15 @@ nix-shell -A den.sh --run 'igloo build'
 or
 
 ```shell
-nixos-rebuild build --file . -A flake.nixosConfigurations.igloo
+nixos-rebuild build --file . -A nixosConfigurations.igloo
 ```
 
 or
 
 ```shell
-nix-build -A flake.nixosConfigurations.igloo.config.system.build.toplevel
+nix-build -A nixosConfigurations.igloo.config.system.build.toplevel
 ```
 
-> NOTE: Den needs a top-level attribute where to place configurations.
-> For convenience, it is the `flake` top-level attribute, following the
-> flake outputs schema, even if Den does not needs flakes / flake-parts.
+> NOTE: Den places configurations under its `flake` option, following the
+> flake outputs schema, even though Den needs neither flakes nor flake-parts.
+> `default.nix` returns `.config.flake`, so the attribute paths match a flake's.

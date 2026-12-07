@@ -6,15 +6,20 @@ let
     # den.outPath = ./../..;
   };
 
-  outputs =
+  mkOutputs =
     inputs:
-    (inputs.nixpkgs.lib.evalModules {
-      modules = [ (inputs.import-tree ./modules) ];
-      specialArgs = {
-        inherit inputs;
-        inherit (inputs) self;
-      };
-    }).config;
+    let
+      # Den collects every output under its `flake` option (the flake-parts convention).
+      outputs =
+        (inputs.nixpkgs.lib.evalModules {
+          modules = [ (inputs.import-tree ./modules) ];
+          specialArgs = {
+            inherit inputs;
+            inherit (inputs) self;
+          };
+        }).config.flake;
+    in
+    outputs;
 
 in
-with-inputs outputs
+with-inputs mkOutputs

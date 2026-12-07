@@ -88,12 +88,11 @@ in
         };
       };
 
-    # Every attribute path the guide tells you to build, read from both entry-point forms:
-    # `.config.flake` (the guide's default.nix, a flake's outputs) and `.config` (templates/noflake).
+    # Every attribute path the guide tells you to build, read through the entry point's
+    # `.config.flake` (the guide's default.nix, templates/noflake, a flake's outputs).
     test-selectors =
       let
         flakeForm = stage6.flake;
-        noflakeForm = stage6;
       in
       {
         expr = {
@@ -101,16 +100,12 @@ in
           iceberg = flakeForm.nixosConfigurations.iceberg.config.networking.hostName;
           toplevel = lib.isDerivation flakeForm.nixosConfigurations.igloo.config.system.build.toplevel;
           home = lib.isDerivation flakeForm.homeConfigurations.tux.activationPackage;
-          noflake-igloo = noflakeForm.flake.nixosConfigurations.igloo.config.networking.hostName;
-          noflake-top-level = noflakeForm ? nixosConfigurations;
         };
         expected = {
           igloo = "igloo";
           iceberg = "iceberg";
           toplevel = true;
           home = true;
-          noflake-igloo = "igloo";
-          noflake-top-level = false;
         };
       };
 

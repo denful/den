@@ -13,9 +13,7 @@ as this guide introduces Den concepts from ground up.
 
 If you are a bit impatient and want to skip all this, Den provides a `noflake` template that ends
 where Stage 5 of this guide does, with a few differences: users managed by nix-maid and hjem instead
-of home-manager, and `nh` commands under `den.sh`. Its `default.nix` returns the whole `.config`
-rather than `.config.flake`, so you build it with `-A flake.nixosConfigurations.igloo`; see
-[The two entry points](#the-two-entry-points). There are also several other templates with
+of home-manager, and `nh` commands under `den.sh`. There are also several other templates with
 [different feature sets](/tutorials/overview).
 </Aside>
 
@@ -576,20 +574,17 @@ mv configuration.nix hardware-configuration.nix hosts/igloo/
 See [Standalone Homes](/guides/standalone-home-manager/) for host-bound homes such as `tux@igloo`,
 and [Shared Users](/guides/user-registry/) for assigning users to hosts from the registry's side.
 
-## The two entry points
+## The entry point
 
-Den places every host under its `flake` option, at `flake.nixosConfigurations.<host>`. What you pass
-to `-A`, or after `#`, depends on which part of the evaluated modules your entry point returns:
+Den places every host under its `flake` option, at `flake.nixosConfigurations.<host>`. This guide's
+`default.nix`, the `noflake` template's, and a flake's `outputs` all return `.config.flake`, so
+`igloo` is at `nixosConfigurations.igloo` in each: build it with
+`nixos-rebuild build --file . -A nixosConfigurations.igloo`, or `--flake .#igloo` with a flake.
 
-| Entry point | Returns | `igloo` is at | Build |
-|---|---|---|---|
-| this guide's `default.nix`, and a flake's `outputs` | `.config.flake` | `nixosConfigurations.igloo` | `nixos-rebuild build --file . -A nixosConfigurations.igloo`, or `--flake .#igloo` |
-| the `noflake` template's `default.nix` | `.config` | `flake.nixosConfigurations.igloo` | `nixos-rebuild build --file . -A flake.nixosConfigurations.igloo` |
-
-A flake must return its outputs, so a flake's entry point always ends in `.config.flake`. A
-non-flake entry point may return either; the `noflake` template returns the whole `.config` so that
-other options, such as its `den.sh` scripts, stay reachable, at the cost of the longer attribute
-path.
+A `default.nix` copied from an older `noflake` template returns the whole `.config`, so its paths
+start with `flake.` (`-A flake.nixosConfigurations.igloo`). It keeps working as it is. To switch,
+append `.flake` to its `evalModules` call, and in `modules/nh.nix` declare the shell as
+`options.flake.den.sh` and drop `outPrefix = [ "flake" ]`.
 
 ## Next Steps
 

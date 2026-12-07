@@ -9,7 +9,7 @@ check-all:
   just unit
 
 check-noflake:
-  nix-build ./templates/noflake --no-out-link -A flake.nixosConfigurations.igloo
+  nix-build ./templates/noflake --no-out-link -A nixosConfigurations.igloo
 
 update-all:
   cd templates/noflake && npins update den
