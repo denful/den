@@ -86,14 +86,20 @@ Choose the path you want to apply. For the example above:
 | Included value | File it adds |
 | --- | --- |
 | `den.aspects.foo` | `from-parent` |
-| `den.aspects.foo._` | `from-child` |
+| `den.aspects.foo._` or `den.aspects.foo.provides` | `from-child` |
 | `den.aspects.foo.bar.baz` | `from-grandchild` |
 
-Including the parent applies its own configuration and any explicit includes it has. Including its `_` bundle selects its direct children. To select children of `bar`, include `den.aspects.foo.bar._`.
+Including the parent applies its own configuration and explicit includes.
+Including `foo._` or `foo.provides` selects only the direct children defined
+as ordinary keys on `foo`. To select the direct children of `bar`, include
+`den.aspects.foo.bar._`.
 
 Add the reference to the entity’s own aspect to apply it there. Use `den.schema.host.includes` to apply it to hosts as a kind. A [policy](/reference/policies/) can also include it for matching contexts.
 
-Older configurations use `provides.<name>` or `_.<name>` for nesting. Use direct nesting for new sub-aspects. The routing keys below use `provides`.
+A child defined only under `provides` or `_` stays outside that collection.
+Include it by name, using `den.aspects.foo.<name>` or
+`den.aspects.foo._.<name>`. Use direct nesting for new sub-aspects. The
+routing keys below use `provides`.
 
 ## Cross-entity provides
 
