@@ -1,256 +1,179 @@
 ---
 title: Entities & Schema
-description: Hosts, users, and homes as typed data declarations with schema-driven kinds.
+description: How Den uses host, user, and home data to select and apply configuration.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+An entity tells Den what exists. It might be a machine, a user on that
+machine, or a standalone home. Its schema defines the data it carries.
+Aspects read that data to produce modules, and policies decide where those
+modules and other values go.
 
-<Aside title="Source" icon="github">
-[`host.nix`](https://github.com/denful/den/blob/main/nix/lib/entities/host.nix) -
-[`home.nix`](https://github.com/denful/den/blob/main/nix/lib/entities/home.nix) -
-[`_types.nix`](https://github.com/denful/den/blob/main/nix/lib/entities/_types.nix) -
-[`options.nix`](https://github.com/denful/den/blob/main/modules/options.nix)
-</Aside>
-
-## What is an entity?
-
-An **entity** is a typed data record — a host, a user, or a standalone
-home. Entities declare *what exists* in your infrastructure. They carry
-metadata consumed by [policies](/explanation/policies/) (which define
-relationships) and [aspects](/explanation/aspects/) (which define behavior).
+This separation lets two hosts share an aspect while supplying different
+data. A host can describe its GPU or location once, and several aspects can
+use that information without repeating it.
 
 ## Entity types
 
-Den provides three built-in entity types:
+| Entity kind | Where it comes from | What it configures |
+| --- | --- | --- |
+| Host | `den.hosts.<system>.<name>` | An OS configuration such as `nixosConfigurations.igloo`. |
+| User | A host’s `users` collection, optionally filled from `den.users` | An account or home environment on that host. |
+| Standalone home | `den.homes.<system>.<name>` | A configuration in `homeConfigurations` that can be built separately from an OS configuration. |
 
-- **`den.hosts`** — machines, keyed by `<system>.<name>`. Each host produces a
-  `nixosConfigurations`, `darwinConfigurations`, or `systemConfigs` flake output
-  depending on its `class` (auto-detected from the system platform).
+The **kind** identifies the schema and the context in which policies run.
+The **class** identifies a module evaluation domain. A host normally gets
+`darwin` for a Darwin system and `nixos` otherwise. A host with class
+`external` describes a machine and produces no OS configuration. Standalone
+homes default to `homeManager`. A hosted user’s `classes` list defaults to
+`[ "user" ]` and is where the user opts into home environment integrations.
 
-- **`den.homes`** — standalone home-manager configurations for systems without root
-  access, keyed by `<system>.<name>`. Produces `homeConfigurations` outputs.
-
-- **Users** — declared inline on a host via `den.hosts.<sys>.<host>.users.<name>`.
-  Users are not top-level entities; they live within their host.
-
-```nix
-{
-  den.hosts.x86_64-linux.igloo.users = {
-    alice = { };
-    bob = { };
-  };
-
-  den.homes.aarch64-darwin.alice = { };
-}
-```
-
-Every entity carries a `class` that determines how it is instantiated and where its
-output lands. For hosts this is `"nixos"` (auto-detected from `x86_64-linux` / `aarch64-linux`)
-or `"darwin"` (from `*-darwin`); for homes it is `"homeManager"`. Override with
-`class = "darwin"` if auto-detection is wrong. Each entity also has an `aspect` field
-that points to the [aspect](/explanation/aspects/) responsible for configuring it —
-by default `den.aspects.<name>`.
+A shared `den.users` entry holds settings you can reuse on several hosts.
+Host membership makes it a user in that host’s context. See
+[Shared Users](/guides/user-registry/) and [Declare Hosts & Users](/guides/declare-hosts/)
+for ways to assign users and choose output paths.
 
 ### Host-qualified aspects
 
-A user-scoped entity looks for a **host-qualified** aspect as well as a bare one, and
-applies every match:
+Den adds empty class modules to the named aspects of declared hosts, hosted
+users, and standalone homes. You add configuration by defining content at
+the same aspect name. Stub generation follows those entity declarations,
+separately from the shared user registry.
 
-| Entity | Aspects applied |
-|--------|-----------------|
-| user `tux` on host `igloo` | `den.aspects."tux@igloo"` and `den.aspects.tux` |
-| home `tux@igloo` | `den.aspects."tux@igloo"` and `den.aspects.tux` |
-| home `tux` | `den.aspects.tux` |
+The entity’s `aspect` selects its configuration. By default, a host looks up
+its own name. Hosted users and standalone homes can combine several matches.
 
-Both apply, so shared configuration lives in `den.aspects.<user>` and host-specific
-additions in `den.aspects."<user>@<host>"` without either shadowing the other:
+| Entity | Default aspect candidates |
+| --- | --- |
+| User `tux` on `igloo` | `den.aspects.tux`, `den.aspects."tux@igloo"`, and the directly nested `den.aspects.igloo.tux` |
+| Standalone home `tux@igloo` | `den.aspects.tux` and `den.aspects."tux@igloo"` |
+| Standalone home `tux` | `den.aspects.tux` |
 
-```nix
-{
-  den.hosts.x86_64-linux.igloo.users.tux = { };
-  den.hosts.x86_64-linux.laptop.users.tux = { };
-
-  # Shared by every tux.
-  den.aspects.tux.homeManager.programs.git.enable = true;
-
-  # Only on igloo.
-  den.aspects."tux@igloo".homeManager.programs.git.userEmail = "tux@igloo.example";
-}
-```
-
-The same two names serve a host user and a standalone home, so a user's aspects resolve
-identically whether they are declared under a host or as a `user@host` home. This is
-composition, not override — to make one depend on the other, include it explicitly:
+For example, set shared Home Manager variables once and add variables
+specific to `igloo`:
 
 ```nix
-den.aspects."tux@igloo".includes = [ den.aspects.tux ];
+# Partial module body. Supply inputs.home-manager and den.
+den.default.includes = [ den.batteries.define-user ];
+den.default.homeManager.home.stateVersion = "25.11";
+den.default.nixos.system.stateVersion = "25.11";
+
+den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
+den.hosts.x86_64-linux.laptop.users.tux.classes = [ "homeManager" ];
+den.homes.x86_64-linux.tux = { };
+den.homes.x86_64-linux."tux@igloo" = { };
+
+den.aspects.tux.homeManager.home.sessionVariables.BASE = "yes";
+den.aspects."tux@igloo".homeManager.home.sessionVariables.QUALIFIED = "yes";
+den.aspects.igloo.tux.homeManager.home.sessionVariables.NESTED = "yes";
 ```
 
-<Aside title="Which name is which">
-A home declared as `den.homes.<system>."tux@igloo"` has `name = "tux@igloo"` — its
-registry key, which is what identifies it and what aspect content reading `home.name`
-sees. The user it configures is `home.userName` (`"tux"`), and the host it is bound to
-is `home.hostName` (`"igloo"`). Two homes for one user on different hosts share a
-`userName` and are told apart by `name`.
-</Aside>
+Keep the state versions from your existing configurations when adapting
+the example. The hosted `tux` on `igloo` gets all three variables. The hosted `tux` on
+`laptop` gets `BASE`. A standalone `tux@igloo` home gets `BASE` and
+`QUALIFIED`. Each selected aspect contributes modules to the same class
+evaluation, where Nix option priorities govern conflicting values.
+Keys exposed through a host aspect’s `provides` follow separate delivery
+rules. See [Aspects](/reference/aspects/) and
+[Crossing Scopes](/explanation/crossing-scopes/).
 
-Users have a `classes` list declaring which home-environment classes they want to use
-(e.g., `classes = [ "homeManager" ]`).
+For the standalone home `tux@igloo`, `home.name` is the full key,
+`home.userName` is `"tux"`, and `home.hostName` is `"igloo"`. The key
+distinguishes two homes for the same user. See
+[Standalone Home Manager](/guides/standalone-home-manager/) for host binding.
 
-<Aside type="tip" title="Class vs Entity Kind">
-Don't confuse **class** (`nixos`, `darwin`, `homeManager` — a Nix module evaluation
-domain) with **entity kind** (`host`, `user`, `home` — a Den data type). Classes
-determine _which module system_ evaluates the config. Entity kinds determine _how
-policies dispatch_.
-</Aside>
+## Schema and shared data
 
-<Aside title="Entities as instances">
-An entity is like an "instance" of its kind's schema. A host can be seen as an instance
-of `den.schema.host`. Each entity's module evaluation merges attributes from:
-
-- **Itself** — options declared directly on the entity (like a meta-class in Ruby)
-- **`den.schema.<kind>`** — the kind's schema mixin (e.g., `den.schema.host`)
-- **`den.schema.conf`** — shared across all entity kinds
-- **The kind's type** — Den's built-in type definition for the entity kind
-</Aside>
-
-## Schema: shared options across a kind
-
-`den.schema` lets you define options that apply to _every_ entity of a given kind.
-There are three built-in schema kinds — `host`, `user`, and `home` — plus `conf`
-which is shared across all three.
+An entity is an instance of its kind’s schema. Den evaluates its declared
+settings with the kind’s option definitions and defaults. The built-in
+`host`, `user`, and `home` schemas inherit `den.schema.conf`. Put an
+option on `conf` to share its definition across those kinds.
 
 ```nix
-{
-  # Enable home-manager integration for all hosts
-  den.schema.host.home-manager.enable = true;
+# Partial module body. Use a Den module with lib in scope.
+den.schema.conf.options.datacenter = lib.mkOption {
+  type = lib.types.str;
+  default = "eu-west";
+};
 
-  # Add a custom option to every user
-  den.schema.user = { user, lib, ... }: {
-    options.groupName = lib.mkOption { default = user.userName; };
-  };
-
-  # Shared across all entity kinds
-  den.schema.conf = {
-    options.copyright = lib.mkOption { default = "Copy-Left"; };
-  };
-}
+den.hosts.x86_64-linux.igloo.datacenter = "eu-central";
+den.hosts.x86_64-linux.laptop = { };
 ```
 
-Schema entries are `deferredModule` values — they can be plain attrsets with
-`options`/`config` or functions that receive the entity's module arguments.
-
-<Aside>
-`den.schema` uses a freeform type, so you can define custom kinds beyond the
-built-in three. Any kind with entity content automatically gains a `resolved`
-attribute and participates in the resolution pipeline.
-</Aside>
-
-## Entity kinds and the resolution pipeline
-
-Each schema kind name (excluding `conf` and internal prefixes) is treated as a
-first-class **entity kind**. Entity kinds automatically receive:
-
-- A `resolved` attribute containing the fully resolved aspect output for that entity.
-- An `id_hash` for safe entity comparison (Nix's `==` is fragile across module
-  boundaries).
-- Context arguments derived from the entity's module args, filtered to known kinds.
-
-This is how the Data concern feeds into the resolution pipeline — entities
-declare what they are, and policies determine where behavior binds.
+The two hosts have different `host.datacenter` values. A hosted user or
+standalone home also has a `datacenter` option with its own default.
+Schema modules define entity data. The next example shows how a policy
+uses that data to produce configuration.
 
 ## Activating policies for a kind
 
-Policies are declared in the `den.policies` registry and *activated* by placing
-them into an `includes` list. To activate a policy for every entity of a kind,
-add it to that kind's schema `includes`:
+Register a policy once and put it in the kind’s `includes` list. This
+makes it available in each instance’s scope. A policy still needs the
+context it declares in its arguments.
 
 ```nix
-{
-  # Activate a policy for every host
-  den.schema.host.includes = [ den.policies.host-to-peers ];
-}
+# Partial module body. Use the datacenter option above with den in scope.
+den.policies.mark-site = { host, ... }: [
+  (den.lib.policy.include {
+    nixos.environment.variables.DATACENTER = host.datacenter;
+  })
+];
+den.schema.host.includes = [ den.policies.mark-site ];
 ```
 
-This is the same `includes` mechanism aspects use — schema `includes` simply
-attaches the policy to every entity of that kind. See
-[Policies](/explanation/policies/) and
-[Policy Activation](/explanation/policy-activation/) for how activation is used
-during resolution.
+In the resulting NixOS configurations, `igloo` gets
+`DATACENTER = "eu-central"` and `laptop` gets `DATACENTER = "eu-west"`. The policy
+selects the value in each host scope. See
+[Policy Activation](/explanation/policy-activation/) for the inclusion and dispatch rules.
 
 ## Freeform attributes
 
-Host, user, and home types all use `freeformType`, so you can attach arbitrary
-data to any entity without declaring options first:
+Hosts, users, and homes are open by default. Attach data to a single
+entity when it has no shared default or type requirement. This aspect
+checks whether a host declares an NVIDIA GPU before contributing the
+NixOS driver setting.
 
 ```nix
-den.hosts.x86_64-linux.igloo = {
-  gpu = "nvidia";
-  datacenter = "eu-west";
-};
+# Partial module body. Declare igloo and laptop as NixOS hosts and supply den and lib.
+den.hosts.x86_64-linux.igloo.gpu = "nvidia";
+den.aspects.video = { host, ... }:
+  lib.optionalAttrs ((host.gpu or null) == "nvidia") {
+    nixos.services.xserver.videoDrivers = [ "nvidia" ];
+  };
+
+den.aspects.igloo.includes = [ den.aspects.video ];
+den.aspects.laptop.includes = [ den.aspects.video ];
 ```
 
-These attributes are accessible in aspects via the entity's context argument:
-
-```nix
-den.aspects.igloo.includes = [
-  (
-    { host, ... }:
-    lib.optionalAttrs (host ? gpu) {
-      nixos.hardware.nvidia.enable = true;
-    }
-  )
-];
-```
-
-For attributes that should exist on _every_ entity of a kind with a default value,
-prefer defining them in `den.schema` instead — this gives you type checking and
-documentation. See the [Schema reference](/reference/schema/) for the full option
-list, or the [Declare Hosts & Users](/guides/declare-hosts/) guide for practical examples.
+The aspect adds `"nvidia"` to `igloo`’s driver list and leaves the list
+alone on `laptop`. The metadata and the NixOS setting live in separate
+places, so you can reuse the same test in another aspect.
 
 ## Strict mode
 
-By default, Den allows freeform attributes on entities. Enable strict mode by
-importing the `strict` flake module, which requires that all entity attributes be
-declared via schema options:
+Set `den.schema.<kind>.isStrict = true` to require declared options for
+that kind. For example, with `den.schema.host.isStrict = true`, the
+freeform `gpu` assignment above fails unless the schema declares
+`options.gpu`. A type on that option also lets the module system check
+its value.
 
-```nix
-{
-  imports = [ inputs.den.flakeModules.strict ];
+`den.schema.host = den.lib.strict;` also sets `isStrict = true` on hosts. Import
+`inputs.den.flakeModules.strict` to close the built-in host, user, home,
+aspect, and flake schemas together. The older form
+`den.schema.<kind>.imports = [ den.lib.strict ];` still works and emits
+a deprecation warning. See [Schema](/reference/schema/) for the option contracts.
 
-  # Now this would be an error — gpu is not a declared option:
-  # den.hosts.x86_64-linux.igloo.gpu = "nvidia";
-}
-```
+## Entity kinds and the resolution pipeline
 
-The module applies strict typing to the `host`, `user`, `home`, `aspect`, and
-`flake` schema kinds. Strict mode is useful for larger configurations where you
-want to catch typos and enforce a consistent entity interface. Setting an
-undeclared attribute is refused with an error naming the key and the kind.
+A custom schema can give policies another kind of entity to work with,
+such as a rack that groups hosts. Den treats a schema entry with an instance option or a config field as an entity kind. You can also set `isEntity = true`
+explicitly. An empty entry or one with only schema collection fields such
+as `includes` stays a schema entry until it has entity content or is
+marked explicitly.
 
-Strictness belongs to a kind, so it can be enabled for one kind at a time by
-assigning `den.lib.strict` to that kind's schema entry (it sets the entry's
-`isStrict` collection):
-
-```nix
-{ den, ... }:
-{
-  den.schema.host = den.lib.strict;
-  # equivalently: den.schema.host.isStrict = true;
-}
-```
-
-A strict kind's instances are built closed instead of open: the freeform type is
-replaced, never merged with a second one. den reads `isStrict` for `host`,
-`user`, `home`, `aspect` and `flake`. A registry of your own kind follows it
-when its entry type passes `strict = den.schema.<kind>.isStrict` to
-`den.lib.schema.mkInstanceType` (see the
-[ACL guide](/guides/acl-environments/#1-schema)).
-
-The older spelling `den.schema.<kind>.imports = [ den.lib.strict ]` still
-works, but it is deprecated and warns.
-
-## See also
-
-- [Define Your Own Entity Kind](/guides/custom-entity-kinds/) — define, register, and resolve a custom entity kind.
-- [den.schema reference](/reference/schema/) — exact options and defaults for `den.schema`, `den.hosts`, `den.users`, and `den.homes`.
+Declaring a kind defines its schema. Declare a registry to hold its
+instances and a policy to bring those instances into resolution. Den’s
+instance helpers give the records an `id_hash` for matching and, for
+entities, a `resolved` aspect that can be evaluated for a class. See
+[Define Your Own Entity Kind](/guides/custom-entity-kinds/) for the complete
+pattern and [Resolution Pipeline](/explanation/context-pipeline/) for the
+scope walk.
