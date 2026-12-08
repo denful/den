@@ -9,7 +9,12 @@ import { Aside } from '@astrojs/starlight/components';
 Adapted from a production homelab flake that runs a k3s cluster on NixOS
 hosts and renders its Kubernetes manifests with
 [nixidy](https://github.com/arnarg/nixidy). Names, addresses and AS numbers
-here are placeholders. The pipe behaviour this page relies on is covered by
+here are placeholders. The page's modules were evaluated together against the
+real nixidy flake input. Cilium's CRD-generated `ciliumBGPClusterConfigs`
+resource type was replaced by a stand-in: a `k8s-manifests` module on every
+cluster that adds `options.resources.ciliumBGPClusterConfigs` through
+`nixidy.applicationImports`. The
+pipe behaviour this page relies on is also covered by
 [`templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix).
 </Aside>
 
@@ -77,6 +82,12 @@ both sides derive from it:
 
 ## Entity topology
 
+Every Nix block on this page is partial. Each one is the body of a den module
+that takes `{ den, lib, inputs, ... }`, with `nixidy` and `nixpkgs` among the
+flake inputs. The blocks leave out each host's hardware, boot loader and
+`den.default.nixos.system.stateVersion`; keep your own, or NixOS warns that
+`system.stateVersion` is not set.
+
 Hosts and clusters both live under an `environment`. The cluster does not
 contain its hosts. It sits next to them, and data crosses from host to
 cluster through a pipe.
@@ -97,6 +108,7 @@ graph TD
 The kinds and their nesting are declared on `den.schema`:
 
 ```nix
+# Partial. Entity kinds only; the host fields and policies follow.
 den.schema.environment.isEntity = true;
 den.schema.host.parent = "environment";
 den.schema.cluster.isEntity = true;
@@ -108,6 +120,7 @@ and `cluster` (which cluster they join, if any). The network identity is
 also on the host:
 
 ```nix
+# Partial. Host fields and hosts; the policies that place them follow.
 den.schema.host.imports = [
   ({ lib, ... }: {
     options.env = lib.mkOption { type = lib.types.str; default = "prod"; };
@@ -128,6 +141,7 @@ options of its own (`den.environments`, `den.clusters`), which are
 user-defined and not part of den.
 
 ```nix
+# Partial. Builds the tree; the cluster's own policies follow below.
 let
   inherit (den.lib.policy) resolve instantiate;
   environments = { prod = { name = "prod"; }; dev = { name = "dev"; }; };
@@ -187,6 +201,7 @@ A class is an output bucket. Registering one lets any aspect carry a key of
 that name:
 
 ```nix
+# Partial. Registers the class; the cluster policy below instantiates it.
 den.classes.k8s-manifests.description = "Kubernetes manifests collected for nixidy";
 ```
 
@@ -194,6 +209,8 @@ Nothing evaluates a class by itself. The cluster entity turns its
 `k8s-manifests` modules into a nixidy environment with `policy.instantiate`:
 
 ```nix
+# Partial. Uses the class above and inputs.nixidy; leaves out nixidy's charts
+# and extraSpecialArgs.
 den.policies.cluster-to-nixidy = { cluster, ... }: [
   (den.lib.policy.instantiate {
     inherit (cluster) name;
@@ -202,7 +219,16 @@ den.policies.cluster-to-nixidy = { cluster, ... }: [
     instantiate = { modules, ... }:
       inputs.nixidy.lib.mkEnv {
         pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
-        inherit modules;
+        # nixidy has no `warnings` option, but den defines one in a class
+        # module that takes den context and a module argument such as `lib`.
+        modules = modules ++ [
+          ({ lib, ... }: {
+            options.warnings = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+            };
+          })
+        ];
       };
   })
   # A host entity points at den.aspects.<name> for you. This plain-attrset
@@ -218,6 +244,17 @@ scope subtree, and nothing from sibling hosts. The result lands at
 `flake.nixidyEnvs.x86_64-linux.lab`. `mkEnv` is nixidy's API. The source
 config also passes `charts` and `extraSpecialArgs` there.
 
+The extra module declares a `warnings` option. When a class module takes
+den context together with a module-system argument, den adds a definition of
+`warnings` to it, which it uses to report argument-name collisions. Both
+`k8s-manifests` modules on this page do: `{ cluster, lib, ... }` in
+`nixidy-defaults` below and `{ bgp-peers, lib, ... }` in step 4. A module
+that takes only den context, such as `{ cluster, ... }`, gets no such
+definition. nixidy's module system has no `warnings` option, so without the
+declaration every value of the environment fails with
+``The option `warnings' does not exist``. Declaring the option avoids this
+with den as it is today.
+
 <Aside type="caution" title="Leave `system` off a non-NixOS instantiate spec">
 If the spec has a `system` field, den appends
 `{ nixpkgs.hostPlatform = system; }` to `modules`. nixidy's module system
@@ -230,6 +267,7 @@ Shared cluster defaults work like host defaults: put an aspect on
 context:
 
 ```nix
+# Partial. Target defaults for every cluster; point repository at your own.
 den.aspects.nixidy-defaults.k8s-manifests = { cluster, lib, ... }: {
   nixidy.target = {
     repository = lib.mkDefault "https://git.example.com/infra.git";
@@ -246,6 +284,7 @@ den.schema.cluster.includes = [ den.aspects.nixidy-defaults ];
 ### 1. Declare the quirk
 
 ```nix
+# Partial. Declares the quirk; its producer and consumers follow.
 den.quirks.bgp-peers.description = "BGP identity of each host";
 ```
 
@@ -265,6 +304,7 @@ so den calls it on each host that includes the aspect, and consumers get a
 plain record.
 
 ```nix
+# Partial. The host half; the pipe policies and the cluster half follow.
 let
   ciliumAsn = 64600; # shared by every node's Cilium instance
 in
@@ -301,6 +341,7 @@ The `nixos` module reads `bgp-peers` too. On a host, the pool holds the
 host's own record plus whatever a host-scope policy collects:
 
 ```nix
+# Partial. Uses the quirk and the bgp aspect above.
 den.policies.host-bgp-peers = { host, ... }:
   let inherit (den.lib.policy) pipe; in
   [ (pipe.from "bgp-peers" [ (pipe.collect ({ host, ... }: true)) ]) ];
@@ -320,6 +361,7 @@ environment's hosts. A `pipe.filter` then narrows the pool to members of
 this cluster:
 
 ```nix
+# Partial. Uses the quirk above and the cluster entity from the tree.
 den.policies.cluster-bgp-peers = { cluster, ... }:
   let inherit (den.lib.policy) pipe; in
   [ (pipe.from "bgp-peers" [
@@ -340,7 +382,8 @@ and generates one Cilium resource per node. It belongs in the same file, and
 the same `let`, as `den.aspects.bgp`, so both halves share `ciliumAsn`:
 
 ```nix
-# inside the `let ciliumAsn = 64600; in { … }` block from step 2
+# Partial. Goes inside the `let ciliumAsn = 64600; in { … }` block from step 2.
+# Needs the ciliumBGPClusterConfigs resource type (see the notes below).
 den.aspects.cilium-bgp.k8s-manifests = { bgp-peers, lib, ... }: {
   applications.cilium.resources.ciliumBGPClusterConfigs = lib.listToAttrs (map (node: {
     name = "cilium-bgp-${node.name}";
@@ -388,8 +431,17 @@ changes three things at once, with no edit to any aspect:
 - every other `prod` host's FRR neighbour list;
 - the `lab` cluster's Cilium resources.
 
-A host in `dev` with `cluster = "lab"` would change none of them, because the
-cluster's `collect` stops at its environment.
+A host in `dev` with `cluster = "lab"` and the `bgp` aspect still gets its own
+FRR config: `bgpd`, its router ID and port 179. It changes nothing else. No
+`prod` host peers with it, and the `lab` cluster's Cilium resources stay the
+same, because both `collect` policies stop at the environment.
+
+To keep a `prod` host that runs BGP out of the cluster, leave `cluster` unset
+(its default is `null`) in the host's definition. The host keeps its FRR
+peers but gets no Cilium resource. Den merges a host's definitions by
+equality. A second definition in another module with the same value is fine,
+but one with a different value, or any `lib.mkForce` (even of the same value),
+fails with ``den: conflicting definitions for `cluster` on an entity``.
 
 ## One concern, two entities
 
