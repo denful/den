@@ -35,8 +35,8 @@ nix flake check -L
 
 `nix flake update den` moves Den to current `main` and keeps the template's
 other locked inputs. `nix flake show` then lists the outputs described in
-[What it produces](#what-it-produces), and `nix flake check -L` ends with
-`all checks passed!`. Along the way it prints warnings such as these, which
+[What it produces](#what-it-produces), and `nix flake check -L` evaluates the
+outputs and runs the checks. It can print warnings such as these, which
 you can ignore in this demo:
 
 ```console
@@ -83,8 +83,8 @@ After `nix flake update den`, with Den's current `main` and the template's
 other locked inputs, the flake has:
 
 - `packages.x86_64-linux`: `hola` (from `packages/` through pkgs-by-name),
-  `htop` (from `den.aspects.foo`) and `write-files` (`bar`'s package wrapping
-  the `files` writer);
+  `htop` (from `den.aspects.foo`), `cowsay` (from `tux`), and
+  `write-files` (`bar`'s package wrapping the `files` writer);
 - `devShells.x86_64-linux.default` (the devshell class), a treefmt
   `formatter`, and `checks` for `nix-unit`, `treefmt` and
   `files/README.md`;
@@ -92,17 +92,14 @@ other locked inputs, the flake has:
 
 The aspects in the `flake-parts` scope (`foo` and the `bar` it includes)
 supply `htop`, `write-files`, the devshell commands, the formatter settings
-and the `test-math-works` nix-unit test. With current Den, content written
-on the host or its users doesn't reach `perSystem`: `tux`'s `cowsay` package
-and its `test-tux-is-bird` test are not in the outputs, although
+and the `test-math-works` nix-unit test. The template's
 `perSystem-from-hosts.nix` resolves the hosts from the `flake-parts` scope.
-See [Flake Outputs from Aspects](/guides/flake-outputs/#with-flake-parts)
-for how host packages reach `flake.packages` instead.
+That lets `tux` contribute `cowsay` and the `test-tux-is-bird` nix-unit
+test. See [Flake Outputs from Aspects](/guides/flake-outputs/#with-flake-parts)
+for how this route works.
 
-The template's shipped `flake.lock` pins an older Den (`dfc4617c`, June 2026).
-If you skip `nix flake update den`, the outputs differ: `packages` also has
-`cowsay`, and the `nix-unit` check runs `test-tux-is-bird` as well as
-`test-math-works`.
+The template's shipped Den lock and current `main` both produce the
+outputs listed above.
 
 ## Next Steps
 
