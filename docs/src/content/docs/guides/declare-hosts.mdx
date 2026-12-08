@@ -1,24 +1,28 @@
 ---
 title: Declare Hosts & Users
-description: Define machines, users, and standalone homes with den.hosts and den.homes.
+description: Define machines, users, and standalone homes with den.hosts, den.users, and den.homes.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
- 
 <Aside title="Source" icon="github">
-[`types`](https://github.com/denful/den/blob/main/nix/lib/types.nix) -
-[`schema`](https://github.com/denful/den/blob/main/modules/options.nix) -
-[`examples/microvm`](https://github.com/denful/den/blob/main/templates/microvm/modules/microvm-integration.nix)
+[`host.nix`](https://github.com/denful/den/blob/main/nix/lib/entities/host.nix) ·
+[`home.nix`](https://github.com/denful/den/blob/main/nix/lib/entities/home.nix) ·
+[`instantiate.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/fx/edges/instantiate.nix) ·
+[`options.nix`](https://github.com/denful/den/blob/main/modules/options.nix) ·
+[`declare-hosts.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/declare-hosts.nix)
 </Aside>
- 
 
+Declare machines under `den.hosts`, host users under each host's `users` (or shared in `den.users`), and standalone home configurations under `den.homes`. Built-in host and home classes publish matching flake outputs (`nixosConfigurations`, `darwinConfigurations`, `systemConfigs`, or `homeConfigurations`); `class = "external"` or `intoAttr = [ ]` publishes nothing.
+
+All examples below are partial: they omit the outer module header `{ den, lib, ... }: { ... }` unless shown, and are backed by `templates/ci/modules/docs-examples/declare-hosts.nix` (`flake.tests.docs-declare-hosts`).
 
 ## Host Declaration
 
-`den.hosts` is keyed by `<system>.<name>`:
+Key `den.hosts` by `<system>.<name>`:
 
 ```nix
+# Partial: assumes this module is imported alongside inputs.den.flakeModule
 {
   den.hosts.x86_64-linux.laptop.users.alice = { };
 
@@ -27,141 +31,156 @@ import { Aside } from '@astrojs/starlight/components';
     brew.apps = [ "iterm2" ];
   };
 }
+# Result: laptop gets class "nixos" (flake.nixosConfigurations.laptop);
+# mac gets class "darwin" (flake.darwinConfigurations.mac) and entity data brew.apps = [ "iterm2" ].
 ```
 
-Each host entry produces a configuration in `flake.nixosConfigurations` or
-`flake.darwinConfigurations` depending on its `class` (auto-detected from the host platform).
+Den infers `class` from `system`: any `*-darwin` system defaults to `"darwin"`, and all other systems default to `"nixos"`.
 
-## Host Schema
+Only four host classes have built-in `instantiate` and `intoAttr` defaults:
 
-<Aside title="Important" icon="nix">
-Be sure to read about the entity [Schemas](/reference/schema/), each of `host`/`user`/`home` has a corresponding `den.schema.*` module for meta-configuration of entity features. Which can later be used in aspects that read from `host`. These schemas are the meta-data equivalent of what flake-parts users do with flake-level options.
+| `class` | Default `instantiate` | Default `intoAttr` | Requirement |
+| --- | --- | --- | --- |
+| `"nixos"` | `inputs.nixpkgs.lib.nixosSystem` | `[ "nixosConfigurations" name ]` | `inputs.nixpkgs` |
+| `"darwin"` | `inputs.darwin.lib.darwinSystem` | `[ "darwinConfigurations" name ]` | `inputs.darwin` |
+| `"systemManager"` | `inputs.system-manager.lib.makeSystemConfig` | `[ "systemConfigs" name ]` | `inputs.system-manager` |
+| `"external"` | refuses build (throws) | `[ ]` (publishes nothing) | none |
+
+A custom host `class` must set both `instantiate` and `intoAttr` explicitly (otherwise evaluation fails looking up that class in the built-in defaults). Setting `intoAttr = [ ]` suppresses flake output publication for any host.
+
+You can also declare hosts in flat form (`den.hosts.<name>.system = "x86_64-linux";`); see [Flat form](/reference/schema/#flat-form).
+
+## Host Options
+
+<Aside title="Entity Schemas" icon="nix">
+Each entity kind (`host`, `user`, `home`) has a matching `den.schema.<kind>` module for shared options and defaults. Aspects read those values from `host`, `user`, or `home` in context. See [Schema](/reference/schema/) for the full host, user, and home option tables.
 </Aside>
 
-Hosts have these options (all with sensible defaults):
+Key fields used when declaring a host:
 
-| Option | Default | Description |
-|---|---|---|
-| `name` | attrset key | Configuration name |
-| `hostName` | `name` | Network hostname |
-| `system` | parent key | `x86_64-linux`, `aarch64-darwin`, etc. |
-| `class` | `"nixos"` or `"darwin"` | OS class, auto-detected from system |
-| `aspect` | `name` | Primary aspect name |
-| `instantiate` | class-dependent | `lib.nixosSystem`, `darwinSystem`, etc. |
-| `intoAttr` | class-dependent | Flake output path |
-| `users` | `{}` | User account definitions |
-| `*` | from `den.schema.host` | Any option defined by base module |
-| `*` |  | Any other free-form attribute |
+- `name` (default: attrset key) and `system` (default: parent key).
+- `hostName` (default: `name`): entity metadata only — it becomes `networking.hostName` only when an aspect such as `den.batteries.hostname` reads `host.hostName`.
+- `class`, `instantiate`, and `intoAttr`: see the table above.
+- `aspect` (default: `den.aspects.<name>`): the resolved aspect value for this host, not a string name.
+- `users` (default: `{ }`): user declarations on this host.
+- Freeform attributes such as `brew.apps` above are stored as entity values and take effect only when an aspect reads them (for example `host.brew.apps`), unless `den.schema.host.isStrict = true`.
+
+For every host option (including `description` and `den.schema.host` / `den.schema.conf` inheritance), see [Host options](/reference/schema/#host-options).
 
 ## User Declaration
 
-Users are declared as part of a host:
+Declare host users under `den.hosts.<system>.<host>.users`:
 
 ```nix
+# Partial: omits module header
 den.hosts.x86_64-linux.laptop = {
   users.alice = { };
   users.bob.classes = [ "homeManager" "hjem" ];
 };
+# Result: alice has classes = [ "user" ]; bob has classes = [ "homeManager" "hjem" ].
 ```
 
-Each user has:
+Key fields on each host user:
 
-| Option | Default | Description |
-|---|---|---|
-| `name` | attrset key | User configuration name |
-| `userName` | `name` | System account name |
-| `aspect` | `name` | Primary aspect name |
-| `classes` | `[ "user" ]` | Nix classes this user participates in |
-| `*` | from `den.schema.user` | Any option defined by base module |
-| `*` |  | Any other free-form attribute |
+- `name` (default: attrset key) and `userName` (default: `name`).
+- `classes` (default: `[ "user" ]`): Nix classes this user participates in.
+- `aspect` (default: `den.aspects."<name>@<host>"`, `den.aspects.<name>`, and `den.aspects.<host>.<name>`): combined aspect value for this user.
+- `host`: reference to the enclosing host.
+
+For the full list of user options and schema defaults, see [User options](/reference/schema/#user-options).
 
 ### Shared users: `den.users`
 
-A user on several hosts can be declared once, in `den.users.<name>`, and each host that lists it receives those definitions beside its own:
+Declare a user shared across several hosts once in `den.users.<name>`. Each host that lists the user receives those definitions beside its own:
 
 ```nix
+# Partial: omits module header (`{ lib, ... }:`)
 den.users.tux.shell = lib.mkDefault "zsh";
-den.hosts.x86_64-linux.igloo.users.tux = { };                # zsh
-den.hosts.x86_64-linux.iceberg.users.tux.shell = "fish";     # fish
+den.hosts.x86_64-linux.igloo.users.tux = { };
+den.hosts.x86_64-linux.iceberg.users.tux.shell = "fish";
+# Result: igloo's tux.shell == "zsh"; iceberg's tux.shell == "fish".
 ```
 
-A registry user can also name its own hosts with `den.users.<name>.hosts`. See [Shared Users](/guides/user-registry/) for how the two sides combine, user-side assignment, and what reading `den.users` returns.
+A registry user can also name its own hosts with `den.users.<name>.hosts`. See [Shared Users](/guides/user-registry/) for priority rules, user-side assignment, and reading `den.users`.
 
 ## Standalone Homes
 
-For systems without root access or for home-manager-only setups:
+Use `den.homes` for systems without root access or for Home Manager-only setups:
 
 ```nix
+# Partial: omits module header
 {
   den.homes.x86_64-linux.alice = { };
   den.homes.aarch64-darwin.alice = { };
 }
+# Result: publishes flake.homeConfigurations."alice@x86_64-linux" and
+# flake.homeConfigurations."alice@aarch64-darwin".
 ```
 
-Standalone homes produce `flake.homeConfigurations.<name>`.
+When only one system declares `alice`, Den publishes `flake.homeConfigurations.alice`; when multiple systems share the same output path, Den qualifies each published output name with `@<system>` (or you can set a custom `intoAttr`).
 
-Home schema:
+Key fields on each standalone home:
 
-| Option | Default | Description |
-|---|---|---|
-| `name` | attrset key | Home configuration name |
-| `userName` | `name` | User account name |
-| `system` | parent key | Platform system |
-| `class` | `"homeManager"` | Home class |
-| `aspect` | `name` | Primary aspect name |
-| `pkgs` | `inputs.nixpkgs.legacyPackages.${system}` | nixpkgs instance |
-| `instantiate` | `inputs.home-manager.lib.homeManagerConfiguration` | Builder function |
-| `*` | from `den.schema.home` | Any option defined by base module |
-| `*` |  | Any other free-form attribute |
+- `name` (default: attrset key, e.g. `"alice"` or `"tux@igloo"`), `userName` (`<user>` from `<user>@<host>`, else `name`), and `hostName` (`<host>` from `<user>@<host>`, else `null`).
+- `system` (default: parent key), `class` (default: `"homeManager"`), and `pkgs` (default: `inputs.nixpkgs.legacyPackages.${system}`).
+- `instantiate`: for a `<user>@<host>` home bound to a host declared in `den.hosts` on that system, defaults to a wrapper around `inputs.home-manager.lib.homeManagerConfiguration` that passes `extraSpecialArgs.osConfig` from that host (or `null` if the host publishes no config); for a plain `<user>` home or a home naming an undeclared host, defaults to `inputs.home-manager.lib.homeManagerConfiguration` directly.
+- `intoAttr` (default: `[ "homeConfigurations" name ]`): the raw option value stays `[ "homeConfigurations" name ]`; when multiple systems target the same output path, Den adds `@<system>` only to the published flake output name.
+- `aspect` (default: `den.aspects.<name>` and `den.aspects.<userName>`), `user`, and read-only `host` (derived from `name`; setting `host` is an error).
+
+For the full list of home options, see [Home options](/reference/schema/#home-options). See [Standalone Home Manager](/guides/standalone-home-manager/) for describing non-NixOS hosts with `class = "external"` and sharing aspects between host users and standalone homes.
 
 ### A home's `user`
 
-A home named `<user>@<host>`, where `<host>` is declared on the home's system and lists the user, takes that host's user. Any other home gets a user built from `den.users.<user>` through the `den.schema.user` type; see [Standalone homes](/guides/user-registry/#standalone-homes).
+A home named `<user>@<host>`, where `<host>` is declared on the home's system and lists the user, takes that host's user. Any other home builds its `user` from `den.users.<user>` through `den.schema.user`; see [Standalone homes](/guides/user-registry/#standalone-homes).
 
 ## Base Modules
 
-`den.schema.{host,user,home}` provides shared configuration applied to all entities of each kind.
+Use `den.schema.host`, `den.schema.user`, `den.schema.home`, and `den.schema.conf` to add options and defaults across every entity of a kind.
 
-Some batteries also extend base modules [see `home-env.nix`](https://github.com/denful/den/blob/main/nix/lib/home-env.nix)
-that is used by home-manager/hjem/maid to extend the Host schema with options like `hjem.module`/`home-manager.module`.
-
-Another more advanced examples is our [templates/microvm](https://github.com/denful/den/tree/main/templates/microvm/modules/microvm-integration.nix)
-that adds options related to running virtualized OS.
+Batteries also extend base modules. For example, [`home-env.nix`](https://github.com/denful/den/blob/main/nix/lib/home-env.nix) adds options such as `home-manager.enable`, `home-manager.module`, and `hjem.module` to `den.schema.host`, and [`templates/microvm/modules/microvm-integration.nix`](https://github.com/denful/den/blob/main/templates/microvm/modules/microvm-integration.nix) adds MicroVM options.
 
 ```nix
+# Partial: omits entity declarations; assumes inputs.den.flakeModule is imported
 {
-  # Can be used to specify features of all host
+  # Set an option on every host
   den.schema.host.home-manager.enable = true;
 
-  # Can be used to add schema options with defaults
+  # Add a schema option with a default on every user
   den.schema.user = { user, lib, ... }: {
     options.groupName = lib.mkOption { default = user.userName; };
   };
 
-  # Applied to every host and user and home.
-  den.schema.conf = {
+  # Add an option inherited by host, user, and home
+  den.schema.conf = { lib, ... }: {
     options.copyright = lib.mkOption { default = "Copy-Left"; };
   };
 }
+# Result: igloo.home-manager.enable == true, tux.groupName == "tux",
+# and host, user, and home all get copyright == "Copy-Left".
 ```
 
 ## Freeform Schema
 
-Host and user types use `freeformType`, so you can add arbitrary attributes:
+Hosts, users, and homes accept freeform attributes by default, so you can attach ad-hoc metadata without declaring a schema option first:
 
 ```nix
+# Partial: omits module header
 den.hosts.x86_64-linux.laptop = {
   users.alice = { };
-  gpu = "nvidia";  # custom attribute, accessible in aspects via host.gpu
+  gpu = "nvidia";
 };
 ```
 
-Access custom attributes in aspects:
+Read that attribute from `host` inside an aspect:
 
 ```nix
+# Partial: omits module header (`{ den, lib, ... }:`) and laptop declaration above
 den.aspects.laptop.includes = [
   ({ host, ... }: lib.optionalAttrs (host ? gpu) {
-    nixos.hardware.nvidia.enable = true;
+    nixos.services.xserver.videoDrivers = [ host.gpu ];
   })
 ];
+# Result: nixosConfigurations.laptop.config.services.xserver.videoDrivers == [ "nvidia" ].
 ```
+
+To reject undeclared attributes on an entity kind instead, enable strict mode with `den.schema.<kind>.isStrict = true`; see [Strict mode](/explanation/entities/#strict-mode).
