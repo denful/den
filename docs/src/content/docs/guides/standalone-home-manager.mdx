@@ -183,6 +183,10 @@ den.aspects.tux.provides.work.homeManager.programs.zsh.enable = true; # work onl
 The qualified aspect applies directly to the matching home. A user aspect’s `provides.<host>` delivers content to the matching home through routing. See [Host-qualified aspects](/explanation/entities/#host-qualified-aspects)
 for the naming rules.
 
+In a `homeManager` module, use `home.hasAspect <aspect>` for a standalone
+home, including a `user@host` home. For a user managed by the host’s Home
+Manager integration, use `user.hasAspect.forClass "homeManager" <aspect>`.
+
 A function that reads `host.name` or `host.system` can use either the declared host or the synthetic host of an undeclared machine:
 
 ```nix
