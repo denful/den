@@ -5,27 +5,26 @@ description: Add an entity kind with the same structure as host, user and home �
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside title="Source" icon="github">
-[`modules/options.nix`](https://github.com/denful/den/blob/main/modules/options.nix) --
-[`custom-entity-kind.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c3-routing-views/custom-entity-kind.nix) (every snippet on this page, as tests)
-</Aside>
+`host`, `user` and `home` are built from three parts: a kind in `den.schema`
+that inherits a shared base, a registry of instances, and a policy that
+resolves each instance into the pipeline. Build your own kind, such as an
+`organization`, an `environment` or a `site`, from the same three parts.
 
-`host`, `user` and `home` are not special-cased: each is a key of `den.schema`
-that inherits a shared base, plus a registry of instances that a policy resolves
-into the pipeline. A kind of your own — an `organization`, an `environment`, a
-`site` — is built the same way, in three steps.
+The modules below go in a Den flake together. Each step's module adds to the
+ones before it.
 
 ## 1. The kind: inherit the shared base
 
-`den.schema.conf` is the base every built-in kind inherits. den declares:
+Den declares the built-in kinds on top of `den.schema.conf`:
 
 ```nix
+# Partial. How den declares its own kinds.
 den.schema.host.inherits = [ den.schema.conf ];
 den.schema.user.inherits = [ den.schema.conf ];
 den.schema.home.inherits = [ den.schema.conf ];
 ```
 
-Declare your kind the same way, then add its own options:
+Declare your kind the same way and add its own options:
 
 ```nix
 { den, lib, ... }:
@@ -37,22 +36,25 @@ Declare your kind the same way, then add its own options:
 }
 ```
 
-Anything on `den.schema.conf` — your own shared options, and den's
-`hasAspect` — now lands on every organization, as it does on every host.
-Shared defaults go on `conf`; kind-specific ones on the kind. `inherits` takes
-a list, so a kind can build on another kind as well:
+Every option on `den.schema.conf`, including your own shared options and
+den's `hasAspect`, now appears on every organization, as it does on every
+host. Put shared options on `conf` and kind-specific ones on the kind.
+`inherits` takes a list, so a kind can build on another kind too:
 `inherits = [ den.schema.conf den.schema.site ]`.
 
-<Aside type="note">
-Writing a key under `den.schema` is what registers a kind. The other attributes
-an entry accepts (`includes`, `excludes`, `parent`, `isStrict`, …) are listed in
-the [`den.schema` reference](/reference/schema/#denschema).
-</Aside>
+An entry is an entity kind once it declares instance options, as
+`organization` does with `label`, inherits them (a kind defined only by
+`inherits = [ den.schema.conf den.schema.site ]` is one), or sets
+`isEntity = true`. An entry with only collection keys such as `includes` is
+not one. See
+[Entities & Schema](/explanation/entities/#entity-kinds-and-the-resolution-pipeline)
+and the [`den.schema` reference](/reference/schema/#denschema) for every key an
+entry accepts.
 
 ## 2. The registry: instances of the kind
 
-Instances live in an option you declare. Build its element type from the kind
-with `den.lib.schema.mkInstanceType`:
+Declare an option for the instances. Build its element type from the kind with
+`den.lib.schema.mkInstanceType`:
 
 ```nix
 { den, lib, ... }:
@@ -73,25 +75,46 @@ with `den.lib.schema.mkInstanceType`:
 }
 ```
 
-Each instance gets `name` (its registry key), the kind's options, everything
-inherited from `conf`, and `hasAspect`.
+`den.organizations.acme` has `name = "acme"`, `label = "Acme"`, every option
+inherited from `conf`, and the `resolved` and `hasAspect` attributes den's own
+entities carry.
 
-Pass `strict = den.schema.<kind>.isStrict` so the registry follows the kind's
-[strict mode](/explanation/entities/#strict-mode): with
+Calling `hasAspect`, or reading `.aspects`, needs a `class` or `classes`
+option on the kind, which host, user and home have. On the classless
+`organization` above, `acme.hasAspect den.aspects.org-dns` throws
+``den.schema.conf.hasAspect: entity has no `class` or `classes` ``. Give the kind
+a class to make the call work:
+
+```nix
+{ lib, ... }:
+{
+  den.schema.organization.options.class = lib.mkOption {
+    type = lib.types.str;
+    default = "dns";
+  };
+}
+```
+
+With it, and the `org-dns` aspect from step 3, `acme.hasAspect den.aspects.org-dns`
+is `true`.
+
+Passing `strict = den.schema.<kind>.isStrict` makes the registry follow the
+kind's [strict mode](/explanation/entities/#strict-mode). With
 `den.schema.organization.isStrict = true`, a typo such as
-`den.organizations.acme.lable` is refused instead of stored.
+`den.organizations.acme.lable` is refused. Without it, the typo is stored as a
+freeform field.
 
-<Aside type="caution" title="Not a plain submodule">
-`types.submodule { imports = [ den.schema.organization ]; }` still evaluates,
-but importing a kind value is deprecated and warns, and such a submodule stays
-open even when the kind is strict. Use `mkInstanceType`, as den's own entities
-do.
+<Aside type="caution" title="Use mkInstanceType, not a plain submodule">
+`lib.types.submodule { imports = [ den.schema.organization ]; }` evaluates, but
+its instances have no `name` and no `resolved`, so they can't take part in
+resolution the way den's entities do. Such a submodule also refuses every
+undeclared field, whatever the kind's `isStrict` says.
 </Aside>
 
 ## 3. Resolution: make each instance an entity
 
-A registry holds data. To make each instance an entity — a scope in the
-pipeline, with its kind's `includes` and policies — resolve it from a policy:
+A registry holds data. To make each instance an entity, with a scope in the
+pipeline and the kind's `includes` and policies, resolve it from a policy:
 
 ```nix
 { den, lib, config, ... }:
@@ -107,48 +130,109 @@ pipeline, with its kind's `includes` and policies — resolve it from a policy:
 }
 ```
 
-The binding name (`organization`) is the kind name, so aspects and policies
-take it as an argument the way they take `host`:
+The binding name `organization` is the kind name, so aspects and policies take
+it as an argument the way they take `host`. `den.schema.organization.includes`
+and `excludes` apply to every instance. A registered policy runs only where
+it is included: put a `{ organization, ... }` policy in
+`den.schema.organization.includes` to run it once per instance. See
+[Policy Activation](/explanation/policy-activation/).
+
+An organization has no output class of its own, so class keys written in its
+scope reach nothing until a policy collects them. This module emits a `dns`
+class per organization and collects it into a flake output with
+[`policy.instantiate`](/reference/policies/#policyinstantiate-spec):
 
 ```nix
-den.aspects.org-dns =
-  { organization, ... }:
-  {
+{ den, lib, ... }:
+{
+  den.aspects.org-dns = { organization, ... }: {
     dns.records.${organization.name} = organization.label;
   };
+  den.schema.organization.includes = [ den.aspects.org-dns ];
 
-# fires once for every organization
-den.schema.organization.includes = [ den.aspects.org-dns ];
+  den.policies.collect-dns = _: [
+    (den.lib.policy.instantiate {
+      name = "dns";
+      class = "dns";
+      instantiate = { modules, ... }:
+        (lib.evalModules {
+          modules = modules ++ [{
+            options.records = lib.mkOption {
+              type = lib.types.attrsOf lib.types.str;
+              default = { };
+            };
+          }];
+        }).config.records;
+      intoAttr = [ "dns" ];
+    })
+  ];
+  den.schema.flake.includes = [ den.policies.collect-dns ];
+}
 ```
 
-From here the kind behaves like the built-in ones: `den.schema.organization.includes`
-and `excludes` apply to every instance, policies guarded on `{ organization, ... }`
-fire per instance, and content can be collected with
-[`policy.instantiate`](/reference/policies/#policyinstantiate-spec) (the
-[terranix demo](/tutorials/terranix-demo/) collects a custom class the same
-way).
+`flake.dns` is `{ acme = "Acme"; globex = "Globex"; }`. Without `collect-dns`,
+the flake has no `dns` output. The [terranix demo](/tutorials/terranix-demo/)
+collects a custom class the same way.
 
 ## Nesting under another kind
 
-To place a kind *inside* another entity the way `user` sits under `host`, set its
-parent and resolve it from the parent's scope instead of from the flake:
+To place a kind inside another entity, the way `user` sits under `host`,
+resolve it from the parent's scope instead of from the flake:
 
 ```nix
-den.schema.site.parent = "organization";
+{ den, lib, ... }:
+{
+  den.schema.organization.options.sites = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
+    default = { };
+  };
+  den.organizations.acme.sites.hq.name = "hq";
 
-den.policies.organization-to-sites =
-  { organization, ... }:
-  map (site: den.lib.policy.resolve.to "site" { inherit site; }) organization.sites;
+  den.schema.site = {
+    isEntity = true;
+    parent = "organization";
+    includes = [ den.aspects.site-dns ];
+  };
 
-den.schema.organization.includes = [ den.policies.organization-to-sites ];
+  den.policies.organization-to-sites = { organization, ... }:
+    map (site: den.lib.policy.resolve.to "site" { inherit site; })
+      (lib.attrValues organization.sites);
+  den.schema.organization.includes = [ den.policies.organization-to-sites ];
+
+  den.aspects.site-dns = { organization, site, ... }: {
+    dns.records."${site.name}.${organization.name}" = organization.label;
+  };
+}
 ```
 
-`parent` places the kind in the entity DAG used for descendant fan-out and for
-[class-module argument promotion](/explanation/parametric/#where-parametric-args-work),
-so a `site` scope also sees `organization`.
+With the collector above, `flake.dns` also has `"hq.acme" = "Acme"`. A site
+scope sees `organization` because it is resolved inside the organization's
+scope.
+
+`parent` is what lets an aspect on the parent fan out over its children, as a
+`{ user, ... }` aspect on a host does (see
+[Parametric Aspects](/explanation/parametric/#the-binding-rule)). Den finds
+the children in the parent's attribute named after the kind plus `s`, here
+`organization.sites`, so keep that attribute an attribute set. With `parent`
+set, this aspect on the organization runs once per site:
+
+```nix
+{ den, ... }:
+{
+  den.aspects.site-count = { organization, site, ... }: {
+    dns.records."count.${site.name}" = organization.name;
+  };
+  den.schema.organization.includes = [ den.aspects.site-count ];
+}
+```
+
+`flake.dns."count.hq"` is `"acme"`. Without `parent`, the aspect contributes
+nothing.
 
 ## See also
 
-- [`den.schema` reference](/reference/schema/#denschema) — every attribute a kind entry accepts
-- [Entities](/explanation/entities/) — how entities and scopes work
-- [Case Study: Access Control & Environments](/guides/acl-environments/) — a full custom registry (`environment`) wired into host and user resolution
+- [`den.schema` reference](/reference/schema/#denschema): every key a kind entry accepts.
+- [Entities & Schema](/explanation/entities/): how entities and scopes work.
+- [Resolution Pipeline](/explanation/context-pipeline/): where custom kinds fit in the scope tree.
+- [Case Study: Access Control & Environments](/guides/acl-environments/): a full custom registry (`environment`) wired into host and user resolution.
+- Source: [`modules/options.nix`](https://github.com/denful/den/blob/main/modules/options.nix) and [`nix/lib/schema.nix`](https://github.com/denful/den/blob/main/nix/lib/schema.nix).
