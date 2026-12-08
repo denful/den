@@ -1,147 +1,143 @@
 ---
 title: "Template: Bug Reproduction"
-description: Create minimal reproductions for Den bug reports using nix-unit.
+description: Turn a Den problem into a small test that a maintainer can run.
 ---
 
-
-import { Aside } from '@astrojs/starlight/components';
-
-<Aside title="Source" icon="github">
-[`templates/bogus`](https://github.com/denful/den/tree/main/templates/bogus)
-</Aside>
-
-This template helps you create minimal Den reproductions.
-
-Use it for:
-
-- Showcasing focused demos of how you are trying to use Den.
-- Reducing a problem to its minimum outside of your infra.
-- Sharing code that exposes an unknown bug.
-- Contributing bug fixes to Den core.
-
-Every PR modifying this template runs `nix flake check` against Den,
-by default the `main` branch. The CI version matrix can be extended to
-other releases (such as `latest`) or specific commits.
-
-Feel free to send any PR even if you don't know if it is an
-actual bug or if you don't know the solution.
-
-Just having an small, focused example can help Den maintainers a lot.
-We can together determine if there's something we need to fix in Den.
-
-If you wish to contribute a fix, you are more than welcome,
-just mention you'd like to work on this at the PR.
-
-<Aside title="AI Policy">
-We accept AI assisted contributions as long as they are clear and focused and don't introduce unrelated accidental complexity.
-
-**All PR changes must be the absolute minimum required for showing/fixing bugs**
-</Aside>
+Use the [Bug Reproduction template](https://github.com/denful/den/tree/main/templates/bogus)
+to show what you expected from Den and what happened instead. Start with
+the template's passing test, then make it fail on purpose to see what a
+useful report looks like.
 
 ## Initialize
 
-```console
-mkdir bogus && cd bogus
+Use Git and Nix with flakes enabled. Start in an empty directory.
+
+```sh
+mkdir bogus
+cd bogus
 nix flake init -t github:denful/den#bogus
-git init && git add -A
+git init
+git add -- README.md flake.nix flake.lock modules .github/workflows/test.yml
 nix flake update den
 ```
 
-## Project Structure
+The update points the report at current Den. The resulting `flake.lock`
+records the revision and the other inputs needed to replay it.
 
+## Run a passing test
+
+```sh
+nix flake check -L
 ```
-flake.nix
-modules/
-  bug.nix           # your bug reproduction
-  test-base.nix     # test infrastructure (DO NOT EDIT)
+
+The template's test, `test-something`, compares Tux's evaluated account
+description with the expected string `"The Penguin"`. The check succeeds:
+
+```console
+nix-unit-check> ✅ system-agnostic.bogus.test-something
+nix-unit-check> 🎉 1/1 successful
+all checks passed!
 ```
 
-## Writing a Bug Reproduction
-
-Edit `modules/bug.nix` with a minimal test case:
+The test lives in `modules/bug.nix`, as the template ships it:
 
 ```nix
+# modules/bug.nix
 { denTest, ... }:
 {
   flake.tests.bogus = {
+
     test-something = denTest (
-      { den, lib, igloo, tuxHm, ... }:
       {
-        # replace <system> if you are reporting a bug on macOS
+        den,
+        lib,
+        igloo, # igloo = nixosConfigurations.igloo.config
+        tuxHm, # tuxHm = igloo.home-manager.users.tux
+        ...
+      }:
+      {
+        # replace <system> if you are reporting a bug in MacOS
         den.hosts.x86_64-linux.igloo.users.tux = { };
 
-        # set up the scenario
+        # do something for testing
         den.aspects.tux.user.description = "The Penguin";
 
-        # what you get
         expr = igloo.users.users.tux.description;
-        # what you expect
         expected = "The Penguin";
       }
     );
+
   };
 }
 ```
 
-### How denTest Works
+`denTest` evaluates its module with Den, then nix-unit compares `expr` with
+`expected`. `denTest` supplies defaults such as Home Manager for users and
+state versions. Set the options your report depends on so it describes the
+setup where you saw the problem. Leave the test wiring in
+`modules/test-base.nix` in place.
 
-`denTest` is a helper that:
-1. Creates a fresh Den evaluation with your module
-2. Provides helpers like `igloo` (host config), `tuxHm` (user's HM config)
-3. Compares `expr` against `expected` using [nix-unit](https://github.com/nix-community/nix-unit)
+Besides `den` and `lib`, the test function can take these arguments:
 
-Available test helpers (from `test-base.nix`):
-
-| Helper | Description |
-|--------|-------------|
+| Argument | Value |
+| --- | --- |
 | `igloo` | `nixosConfigurations.igloo.config` |
 | `iceberg` | `nixosConfigurations.iceberg.config` |
-| `apple` | `darwinConfigurations.apple.config` |
+| `apple` | `darwinConfigurations.apple.config`; the template has no `darwin` input, so add nix-darwin as `inputs.darwin` before using it |
 | `tuxHm` | `igloo.home-manager.users.tux` |
 | `pinguHm` | `igloo.home-manager.users.pingu` |
-| `funnyNames` | Resolves an aspect for class `"funny"` and collects `.names` |
-| `trace` | traces included aspect names |
+| `funnyNames` | `aspect -> [string]`: resolves the aspect for a `funny` class and returns the sorted `names` it sets |
+| `trace` | `class -> aspect -> { trace, imports }`: the tree of included aspect names, and that class's collected modules |
+| `show` | `items -> value -> value`: prints the items with `builtins.trace` and returns the value |
 
-If you want to see some examples, take a look at other bogus reports that are now part of Den repository at:
+Each configuration exists only when your test declares that host or user.
+
+## Read a failing test
+
+In `modules/bug.nix`, change only the `expected` line from `"The Penguin"`
+to `"Tux"` and run the same check. The test now fails:
 
 ```console
-ls den/templates/ci/modules/deadbugs/*.nix
+nix-unit-check> ❌ system-agnostic.bogus.test-something
+nix-unit-check> /nix/var/nix/builds/…/expected.nix --- Nix
+nix-unit-check> 1 "The Penguin"              1 "Tux"
+nix-unit-check> 😢 0/1 successful
 ```
 
-## Run Tests
+The left column is the actual value of `expr`, `"The Penguin"`. The right
+column is your `expected` value, `"Tux"`. Restore `"The Penguin"` and the
+test passes again.
 
-```console
-# From the bogus root
-nix flake check
+If you have [nix-unit](https://github.com/nix-community/nix-unit) installed,
+you can run just this suite from the report directory.
+
+```sh
+nix-unit --flake .#.tests.bogus
 ```
 
+## Write your report
 
-```console
-# From the Den root
+Replace the example in `modules/bug.nix` with the smallest setup that still
+shows your problem. Set `expr` to the value you want to check, and set
+`expected` to the result you believe Den should produce. Rerun the test
+after removing each piece of configuration that might be unrelated.
+
+Share the test module, `flake.lock`, the command you ran, and the failing
+output. A focused reproduction is enough to start a report. The copied
+GitHub Actions workflow can run the flake check in your report repository.
+It runs `nix flake update den` first, so CI tests your report against
+Den's current `main`, not the revision in your `flake.lock`.
+See [Contributing](/contributing/) for the project's contribution policy.
+
+For a fix in a Den checkout, put the reproduction in
+`templates/bogus/modules/bug.nix`. From the repository root, run this in
+Den's development shell to test against your local code.
+
+```sh
 just bogus
 ```
 
-## Contributing a Fix
-
-Edit Den `/nix` or `/modules` code and run:
-
-```console
-just bogus
-```
-
-When your changes to Den have fixed the bug, be sure to
-move `bug.nix` into the `templates/ci/modules/deadbugs/` directory, following naming conventions for both the file and test-suite name.
-
-## What It Provides
-
-| Feature | Provided |
-|---------|:--------:|
-| nix-unit test infrastructure | ✓ |
-| Pre-configured denTest helper | ✓ |
-| Version matrix testing | ✓ |
-| Common test helpers | ✓ |
-
-## Next Steps
-
-- Read [Debug Configurations](/guides/debug/) for debugging techniques
-- See the [CI Tests template](/tutorials/ci/) for Den's own comprehensive test suite
+Once the fix passes, add the test to `templates/ci/modules/deadbugs/`
+under a suite named for the issue it covers. See
+[Debugging](/guides/debug/) for ways to isolate the problem and the
+[CI Tests template](/tutorials/ci/) for more test examples.
