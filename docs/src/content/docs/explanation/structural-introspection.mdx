@@ -309,7 +309,9 @@ den.lib.aspects.fx.constraints.exclude.global den.aspects.sops-nix # global
 - **`subtree`** (default) — the constraint applies within the including
   aspect's own include chain. Two siblings including different aspects are
   unaffected by each other's constraints.
-- **`global`** — the constraint applies fleet-wide, in every scope.
+- **`global`** — the constraint applies throughout the registering entity's
+  subtree, whatever the include chain: a host's reaches the host and its
+  users, never another host.
 
 `excludes` (the structural key) is the same mechanism in shorthand: each
 excluded ref registers a `subtree`-scoped exclude — and it works on policies
