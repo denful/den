@@ -251,7 +251,7 @@ These render directly from `den.lib.capture.captureFleet { }` output:
 | Renderer | Input | Format | Description |
 | --- | --- | --- | --- |
 | `toScopeTopologyMermaid` / `toScopeTopologyMermaidWith` | `fleetCapture` | Mermaid | Scope tree across the flake |
-| `toPolicyResolutionMapMermaid` / `toPolicyResolutionMapMermaidWith` | `fleetCapture` | Mermaid | Scope tree with each parent-to-child edge labelled by every policy recorded for the parent's entity kind; an edge can list several. The renderer doesn't read `scopeSourcePolicy` |
+| `toPolicyResolutionMapMermaid` / `toPolicyResolutionMapMermaidWith` | `fleetCapture` | Mermaid | Scope tree from the `flake` root, with each parent-to-child edge labelled by the policy that created the child scope (`captureFleet`'s `scopeSourcePolicy`); an edge with no recorded policy is unlabelled |
 | `toPipeFlowMermaid` / `toPipeFlowMermaidWith` | `fleetCapture` | Mermaid | Quirk producer-to-collector flow |
 | `toPipeSequenceMermaid` / `toPipeSequenceMermaidWith` | `fleetCapture` | Mermaid sequence | Sequence view of pipe emissions and collection |
 | `toAspectMatrixMermaid` / `toAspectMatrixMermaidWith` | `fleetCapture` | Mermaid | Aspect-by-host matrix |
