@@ -1,341 +1,199 @@
 ---
 title: Structural Introspection & Constraints
-description: Reading and writing the aspect tree structure — entity.hasAspect, entity.aspects, and meta.handleWith constraints.
+description: Check which aspects reach a configuration and constrain the aspect tree during resolution.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside title="Source" icon="github">
-[`modules/context/has-aspect.nix`](https://github.com/denful/den/blob/main/modules/context/has-aspect.nix) ·
-[`nix/lib/aspects/has-aspect.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/has-aspect.nix) ·
-[`nix/lib/aspects/fx/constraints.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/fx/constraints.nix)
-</Aside>
-
-Sometimes a piece of configuration depends on *what else is in the aspect
-tree* — "use the zfs flavor of impermanence when `zfs-root` is present,
-otherwise the btrfs flavor". Den splits that need into two complementary
-tools:
-
-- **Reading structure** — `entity.hasAspect` and `entity.aspects` let a
-  class module ask "is aspect X in this entity's tree?"
-- **Writing structure** — `meta.handleWith` with constraint records lets an
-  aspect decide "aspect Y should not be in my subtree (or should be
-  replaced by Z)"
-
-The two live at different points in evaluation, and that difference is what
-makes them safe.
+Use `hasAspect` to check which features reached a configuration. Use
+`excludes` or a constraint to decide which aspects Den should walk.
+The distinction matters when a feature’s configuration depends on another
+feature being present.
 
 ## Reading structure: `entity.hasAspect`
 
-Every entity (host, user, home — and any custom schema kind) carries a
-readOnly `hasAspect` functor:
+Take the entity directly as a class-module argument. Its `hasAspect` checks
+delivered content. For example, a user can ask whether a feature landed in
+its host’s OS configuration or in its own Home Manager configuration.
+
+Add this module to a Den flake that imports `inputs.den.flakeModule` and
+has `nixpkgs` and `home-manager` inputs. Keep your existing state versions
+if you adapt the example.
 
 ```nix
-host.hasAspect den.aspects.zfs-root        # bool — asks at the primary class
-host.hasAspect.forClass "nixos" den.aspects.zfs-root
-host.hasAspect.forAnyClass den.aspects.zfs-root   # union over the entity's classes
-```
+{ den, ... }:
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" "homeManager" ];
 
-The reference is any aspect you can point at: `den.aspects.foo`,
-`den.aspects.foo.provides.bar`, a namespace aspect, …
+  den.aspects.editor.homeManager.home.file."editor-marker".text = "enabled";
+  den.aspects.tux.includes = [ den.aspects.editor ];
 
-`hasAspect` uses the primary class (the head of the entity's `classes` —
-`nixos` for a Linux host, `darwin` for a darwin one), `forClass` uses the
-class you name and answers `false` for one the entity does not declare, and
-`forAnyClass` unions over the declared classes. Prefer the bare functor;
-reach for the other two only when the class is the point of the question.
-
-### Where you may call it
-
-**Safe — inside class module bodies.** The `nixos`/`homeManager`/… module
-bodies run during `evalModules`, long after the aspect tree has been resolved
-and frozen:
-
-```nix
-den.aspects.impermanence = {
-  nixos =
-    { host, lib, ... }:
-    lib.mkMerge [
-      (lib.mkIf (host.hasAspect den.aspects.zfs-root) {
-        # zfs-flavored impermanence wiring
-      })
-      (lib.mkIf (host.hasAspect den.aspects.btrfs-root) {
-        # btrfs-flavored impermanence wiring
-      })
-    ];
-};
-```
-
-This is cycle-safe: the body reads what lands, which nothing in the body
-decides. Take the entity as the class module's own argument, as `host` is
-above: a `host` the aspect function binds (`{ host, ... }: { nixos = …; }`)
-is the walk's, and answers as the walk does.
-
-**Safe — in policy guards.** `den.lib.policy.when` over an *inline aspect*
-compiles a [conditional aspect](/reference/aspects/#metaguard--metaaspects--conditional-aspects) whose
-guard gets the same scoped, structural `hasAspect`:
-
-```nix
-den.aspects.igloo.includes = [
-  (den.lib.policy.when ({ host, ... }: host.hasAspect den.aspects.git) {
-    nixos.environment.variables.GIT_ENABLED = "true";
-  })
-];
-```
-
-<Aside type="caution" title="Never in `includes`">
-Do **not** use `hasAspect` to decide an aspect's `includes` list:
-
-```nix
-# BROKEN — infinite recursion at evaluation
-den.aspects.broken =
-  { host, ... }:
-  {
-    includes =
-      if host.hasAspect den.aspects.zfs-root
-      then [ den.aspects.zfs-impermanence ]
-      else [ den.aspects.btrfs-impermanence ];
+  den.aspects.igloo.nixos = { host, ... }: {
+    environment.etc."editor-present".text =
+      if host.hasAspect den.aspects.editor then "yes" else "no";
   };
+  den.aspects.tux.homeManager = { host, user, ... }: {
+    home.file."editor-query.json".text = builtins.toJSON {
+      onHost = host.hasAspect den.aspects.editor;
+      primary = user.hasAspect den.aspects.editor;
+      onHomeManager = user.hasAspect.forClass "homeManager" den.aspects.editor;
+      onAnyClass = user.hasAspect.forAnyClass den.aspects.editor;
+    };
+  };
+}
 ```
 
-The tree depends on every aspect's `includes`; `includes` depending on the
-tree is a back-edge with no fixed point. If the decision is *structural*
-(which aspects belong in the tree), use [constraints](#writing-structure-metahandlewith)
-instead — they run during the walk, with full structural visibility, and
-operate *on* the tree rather than reading *from inside* it.
-</Aside>
+In Igloo’s NixOS configuration, `environment.etc.editor-present.text`
+is `"no"`. In Tux’s Home Manager configuration, the editor marker is
+enabled and the query reports `onHomeManager` and `onAnyClass` as true.
+`onHost` and `primary` are false.
 
-### What "present" means
+## What "present" means
 
-Taken as a class module's own argument (`nixos = { host, ... }: …`),
-`<entity>.hasAspect ref` is `true` when
-content of `ref`, or of an aspect `ref` includes, lands in that entity's own
-evaluation in that entity's class, and `false` otherwise. The answer is the
-same from whichever scope or class asks:
+In class-module arguments, `entity.hasAspect ref` asks whether content
+from the referenced aspect or one of its includes reached that entity in
+its primary class. The primary class is the first element of `classes`,
+or the entity’s single `class`. Tux’s primary class above is `user`;
+the editor contributes only to `homeManager`. Use `forClass` to select a
+class or `forAnyClass` to check all of the entity’s classes. In a class
+module, `forClass` returns false for a class the entity does not declare.
 
-- **`host.hasAspect ref`** — `ref`'s host-class content (`nixos`, `darwin`)
-  is in the host's config. A user's homeManager module asking
-  `host.hasAspect steam` gets `true` when the host's own config has Steam,
-  and `false` when Steam came only from that user's includes.
-- **`user.hasAspect ref`** — `ref`'s user-class content (`homeManager`,
-  `user`, …) is in that user's config.
-- **Roles count through their includes.** A content-free role that
-  aggregates features is present wherever one of its features lands.
-- **A provide is its own aspect.** `A.provides.to-users` landing in an
-  entity doesn't make `hasAspect A` true there; what the provide includes
-  counts where it lands.
-- **Forwards count.** A forward into the host's class lands there at any
-  path, except a per-user nest (`home-manager.users.<n>`, `users.users.<n>`),
-  which is that user's.
-- **Exclude-aware** — an aspect excluded from the entity reads as *absent*.
+A content-free role counts where its included features land. A provides
+child has its own identity. Delivering the child does not make the
+parent aspect present by itself. A forward into an OS class counts for
+the host, while a forward into a per-user module namespace counts for
+that user. If an exclusion prevents the aspect from landing, the query
+returns false. See [Where Does My Config Land?](/explanation/where-config-lands/)
+for delivery rules.
 
-The answer comes from the delivery the flake builds each configuration from,
-so content an entity kind above the host delivers (an `environment` whose
-`provides.to-users`, or a host include that takes `{ environment, host, ... }`)
-counts where it lands. Reading it doesn't evaluate any configuration.
-
-In den v2 this is a graph query over finalized delivery edges. den v1 answers
-it from where content is collected and routed while each configuration is
-assembled, and has these limits:
-
-- an entity binding captured outside the class module's arguments, from the
-  aspect function or an include (`{ host, ... }: { nixos = …; }`), is the
-  walk's and keeps the walk's answer;
-- an entity with no entry in the landing index keeps the walk's answer, with
-  no warning: one the flake doesn't instantiate and that isn't below one it
-  does, such as a custom entity kind resolved under the flake root. Hosts and
-  standalone homes the flake instantiates, and the users below them, have
-  entries;
-- in a `mainModule` build, `host.hasAspect` answers about what lands in the
-  configuration the flake builds (`nixosConfigurations`), not about that
-  `mainModule` build. With an entity kind above hosts the build carries the
-  same modules; without one it lacks values the host's pipes collect from
-  other hosts. A host den doesn't place has no such configuration, so its
-  `host.hasAspect` keeps the walk's answer. A `mainModule` class module that
-  reads `host` also forces the flake's resolve;
-- a target query forces every instantiated host's walk, including its
-  includes, but no module bodies or option values: the first entity binding
-  a class module reads forces the head of every host's delivery (its scopes),
-  since the index is keyed across the fleet. The walk already evaluates every
-  host's includes to build any one host, so a host whose include throws fails
-  every host's build, with or without a query;
-- policies, computed `includes` and guards (`den.lib.policy.when`,
-  `includeIf`) still see the walk as it runs, scoped to the current scope plus
-  its ancestors: they decide what lands, so reading what lands would read
-  their own outcome. Only a class module's own arguments see the finalized
-  answer.
+The delivered-content query uses the flake’s output, including content
+delivered by ancestor scopes. It can force the walks of other hosts but
+does not require evaluating their module option values. In a
+`mainModule` build it still reports on the flake output when the entity
+has an entry there. Entities without a delivery entry fall back to the
+walk’s answer. See [Entity resolved](/reference/schema/#entity-resolved)
+for `mainModule` and the entity’s resolved tree.
 
 ### The registry lookup
 
-`den.hosts.<s>.<h>.hasAspect` (and `den.homes.…`) is the registry lookup. It
-isn't the finalized query: it answers whether `ref` is in the entity's
-resolved tree, its own scope and its users' scopes, whether or not the content
-lands. It keeps that answer for every caller, early or late, and while den
-moves to the finalized query the two aren't promised to agree. Content a user
-includes is in the host's tree, for example, so the lookup answers `true` for
-it while `host.hasAspect` taken as a class module's argument answers `false`
-unless it lands on the host.
+A lookup through `den.hosts.<system>.<name>.hasAspect` or
+`den.homes.<system>.<name>.hasAspect` checks the entity’s resolved tree.
+For a host that tree includes its users. In the example,
+`den.hosts.x86_64-linux.igloo.hasAspect den.aspects.editor` is true
+because the editor is in Tux’s tree. The NixOS check above reports
+false because the host receives no editor module.
 
-A policy that reads its own host's registry entry, or two hosts' policies that
-read each other's, recurse, because the lookup resolves the host that runs the
-policy.
+### Choosing during the walk
 
-### The finalized query
+A policy guard checks the aspects reached so far while Den builds the
+tree. Use
+[`policy.when` with an aspect](/reference/aspects/#metaguard--metaaspects--conditional-aspects)
+when a scope should include a feature only if another aspect is present.
+An entity captured by an outer aspect function keeps its
+resolution-time view when the class module later reads it.
 
-A late caller outside a class module (a flake output, a check) will get the
-class-module answer from a finalized query. It exists as a private prototype;
-its public name and shape are pending review.
-
-### Choosing inside a policy
-
-A policy or a computed include that needs a fleet-wide fact shouldn't ask
-what lands, since that's still being decided. Give the fact to it as an
-input instead, a registered role or capability on the entity, and use a
-current-walk guard when the choice is local to one scope.
-
-A cluster policy that picks its members by asking each host's registry
-entry:
-
-```nix
-# before: reads the registry during the walk
-den.policies.cluster-members =
-  { cluster, ... }:
-  lib.concatMap (
-    host: lib.optional (host.hasAspect den.aspects.k3s-server) (resolve.to "host" { inherit host; })
-  ) (builtins.attrValues den.hosts.x86_64-linux);
-```
-
-reads an input the host declares instead:
-
-```nix
-# after: the role is an input, declared with the host
-den.schema.host.options.roles = lib.mkOption {
-  type = lib.types.listOf lib.types.str;
-  default = [ ];
-};
-den.hosts.x86_64-linux.node1.roles = [ "k3s-server" ];
-
-den.policies.cluster-members =
-  { cluster, ... }:
-  lib.concatMap (
-    host: lib.optional (builtins.elem "k3s-server" host.roles) (resolve.to "host" { inherit host; })
-  ) (builtins.attrValues den.hosts.x86_64-linux);
-```
-
-and the host includes `den.aspects.k3s-server` from that role, so the input
-and the content can't disagree.
+<Aside type="caution">
+Keep `hasAspect` out of a computed `includes` list. Asking what is in a
+tree while deciding its includes can fail with `infinite recursion encountered`.
+This applies both to the `host` bound by an aspect function and to a
+registry lookup such as `den.hosts.x86_64-linux.igloo.hasAspect`.
+To select members of a cluster, record a role on each host and have
+both the policy and the host’s aspect selection read that field.
+See [Entities & Schema](/explanation/entities/#freeform-attributes).
+</Aside>
 
 ## Reading the tree: `entity.aspects`
 
-Alongside the boolean functor, every entity exposes `aspects` — a flat list
-of **all resolved aspect nodes** (every depth), taken at its primary class —
-the same class-invariant tree the registry lookup reads, so no class carries a
-different list. The entity root itself and excluded/tombstoned aspects are
-not listed; anonymous aspects are. Each node keeps its `.name`, `.meta`, and `.includes` (its
-resolved subtree), and adds identity accessors:
+Read `entity.aspects` from the entity argument for a flat list of nodes in
+the resolved tree. It includes anonymous nodes and skips the entity’s
+resolution root and excluded nodes. The host’s own aspect is still a node
+in the list. Each node keeps its `name`, `meta`, and `includes`.
+Like the registry lookup, it describes the tree. In the example,
+Igloo’s list contains a named node with identity `"editor"`.
 
 | Field | Meaning |
-|---|---|
-| `.identity` | Base fully-qualified name, ctx-stripped — e.g. `"roles/workstation"` |
-| `.identityKey` | Full unique key incl. `{ctxId}` — distinguishes anonymous instances |
-| `.isNamed` | `false` for anonymous/synthetic aspects (filter on this) |
+| --- | --- |
+| `identity` | The base aspect path without the context suffix |
+| `identityKey` | The full key, which distinguishes anonymous instances |
+| `isNamed` | Whether the node has a meaningful name |
 
-```nix
-den.aspects.report =
-  { host, ... }:
-  {
-    nixos = {
-      environment.etc."aspect-inventory".text =
-        lib.concatMapStringsSep "\n" (n: n.identity) host.aspects;
-    };
-  };
-```
-
-(`aspects` lives on the *entity*, so reach it through the entity arg —
-`host.aspects`, `user.aspects`, `home.aspects` — not through `config`.)
-
-The entity's `hasAspect` record also carries the per-class and union
-counterparts, `aspectsForClass` and `allAspects`, for the same reasons you
-would reach for `forClass` / `forAnyClass` above.
+The registry entity’s `hasAspect` also exposes `aspectsForClass` and
+`allAspects` for a selected class or the union of classes.
+See [Structural introspection helpers](/reference/lib/#structural-introspection-helpers)
+for library-level access.
 
 ## Writing structure: `meta.handleWith`
 
-`meta.handleWith` on an aspect takes a constraint handler record (or a list
-of them) and registers it for the aspect's subtree. Constraints are
-constructed via `den.lib.aspects.fx.constraints`:
+Use `excludes` to omit selected aspects or policies. Use
+`meta.handleWith` for constraints such as replacing an aspect reached later
+in the includer’s include chain. This independent module needs only
+`inputs.den.flakeModule` and a `nixpkgs` input.
 
 ```nix
-den.aspects.secrets-bundle = {
-  includes = [
-    den.aspects.agenix-rekey
-    den.aspects.workstation-role # pulls in sops-nix somewhere below
-  ];
-  # Prefer agenix: sops-nix never resolves under this bundle, whoever pulls it in.
-  meta.handleWith = den.lib.aspects.fx.constraints.exclude den.aspects.sops-nix;
-};
+{ den, ... }:
+let
+  inherit (den.lib.aspects.fx.constraints) substitute;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.hosts.x86_64-linux.iceberg = { };
+
+  den.aspects.old-backup.nixos.environment.etc."old-backup".text = "legacy";
+  den.aspects.new-backup.nixos.environment.etc."new-backup".text = "current";
+
+  den.aspects.bundle = {
+    includes = [ den.aspects.old-backup ];
+    meta.handleWith = substitute den.aspects.old-backup den.aspects.new-backup;
+  };
+
+  den.aspects.igloo.includes = [ den.aspects.bundle ];
+  den.aspects.iceberg.includes = [ den.aspects.old-backup ];
+}
 ```
 
-A constraint is unconditional — it is not a rule that fires when some other
-aspect turns out to be present. Registering it tombstones `ref` throughout
-the registering aspect's subtree, which is what makes it useful against
-aspects you never named yourself: `secrets-bundle` cannot see what
-`workstation-role` includes, but it can state that sops-nix is not welcome
-below it.
+Igloo’s NixOS configuration has `environment.etc.new-backup.text`
+set to `"current"`. It has no `old-backup` entry. Iceberg keeps
+`old-backup` because it is a sibling host scope.
 
-### `exclude ref`
+| Constructor in `den.lib.aspects.fx.constraints` | Effect during the walk |
+| --- | --- |
+| `exclude ref` | Skip the referenced aspect and record its exclusion. |
+| `substitute ref replacement` | Record the exclusion and resolve the replacement at that position. |
+| `filterBy predicate` | Keep nodes for which the predicate returns true. |
 
-Tombstones `ref` — it contributes no modules, and its exclusion is visible
-to `hasAspect` queries (they return `false`) and to traces/diagrams.
+Den registers a constraint when it reaches the aspect containing
+`meta.handleWith`. Registration is unconditional. It does not depend on
+whether another aspect is present. By default the registered include chain
+is the includer’s chain. The rule applies to subsequent aspects in that chain,
+including later siblings of the declaring aspect. If an earlier sibling
+already included `old-backup`, the substitution leaves that contribution
+in place and adds no `new-backup`. Put the bundle under a wrapper and a
+later sibling of the wrapper is outside the default chain.
 
-### `substitute ref replacement`
+A `filterBy` predicate receives the aspect record and keeps it when the
+predicate returns true. Each constructor has a `.global` variant
+(`exclude.global`, `substitute.global`, and `filterBy.global`). These variants
+remove the include-chain check within the registering entity’s subtree.
+For a host, that means the host and its users. All forms stay out of sibling
+host scopes, regardless of which host Den walks first.
 
-Tombstones `ref` **and resolves `replacement` in its place** at the same
-position. The tombstone records `replacedBy` for tracing.
+A filter carried by an aspect in `den.hosts.<system>.<host>.includes`
+doesn’t reach what `den.aspects.<host>` contributes, in either form.
+It still applies to later aspects in that `includes` list, and
+`.global` also reaches the host’s users.
+With Den’s defaults and a user on the host, a plain `filterBy` on
+`den.aspects.<host>.meta.handleWith` leaves an aspect that
+`den.default` also delivers through the user.
 
-### `filterBy predicate`
+See [Policy Activation](/explanation/policy-activation/#deactivation-with-excludes)
+for exclusion timing, [Crossing Scopes](/explanation/crossing-scopes/)
+for excludes on delivered content, and [Diagrams](/reference/diag/)
+for tracing excluded and substituted nodes.
 
-Keeps/drops each aspect in scope by predicate. The predicate receives the
-aspect attrset (with `.name`, `.meta`, `.includes`, …) and returns a bool.
-
-### Scope: `subtree` (default) vs `.global`
-
-Every constructor has a `.global` variant:
-
-```nix
-den.lib.aspects.fx.constraints.exclude den.aspects.sops-nix        # subtree
-den.lib.aspects.fx.constraints.exclude.global den.aspects.sops-nix # global
-```
-
-- **`subtree`** (default) — the constraint applies within the including
-  aspect's own include chain. Two siblings including different aspects are
-  unaffected by each other's constraints.
-- **`global`** — the constraint applies throughout the registering entity's
-  subtree, whatever the include chain: a host's reaches the host and its
-  users, never another host.
-
-`excludes` (the structural key) is the same mechanism in shorthand: each
-excluded ref registers a `subtree`-scoped exclude — and it works on policies
-by name as well as aspects. A host's own aspect (`den.aspects.<host>`) reaches
-further: it is the host, so its `excludes` reach all of the host's content, its
-users' included, as `den.hosts.<system>.<host>.excludes` do. A host's
-`provides.<user>` and `provides.to-users` can't set `excludes`: they are
-delivered after the user's own includes are resolved, so den refuses them.
-
-## Lib-level building blocks
-
-`den.lib.aspects` exposes the pieces the entity options are built from, for
-custom pipelines and tooling (see the [lib reference](/reference/lib/#structural-introspection-helpers)):
-
-- `hasAspectIn { tree, class, ref }` — membership over a resolved tree
-- `collectPathSet { tree, class }` — the raw identity-key path set
-- `mkEntityHasAspect { tree, primaryClass, classes }` — the full
-  `hasAspect`/`aspects` record
-- `mkProjectedHasAspect { pathSetByScope, key }` — pure lookup over an
-  already-computed path set (no pipeline run)
-
-## See also
-
-- [Aspects](/reference/aspects/) — structural keys, `meta`, conditional aspects
-- [Policies](/reference/policies/) — `include`/`exclude` effects and the `when`/`for` combinators
-- [Class Modules](/explanation/class-modules/) — where `hasAspect` is safely readable
-- [Diagrams](/reference/diag/) — excluded/tombstoned aspects are visible in captures
+See [Class Modules](/explanation/class-modules/) for how context is
+bound, and [Policy effects](/reference/policies/#policy-effects) for
+conditional policies and guards.
