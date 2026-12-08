@@ -29,8 +29,9 @@ Git isn't required, but once a flake is inside a git repository Nix only sees th
 ## Demo Directories
 
 The following are **not** `nix flake init` templates — they are demo directories
-that live in the Den repository. Their `flake.nix` references Den via a relative
-`path:../..`, so they only resolve from inside a checkout of the repo. To explore
+that live in the Den repository. `fleet-demo`, `terranix-demo`, and `diagram-demo`
+reference Den via a checkout-relative `path:../..` so they resolve from inside a
+repo checkout, while `scoped-import-tree` fetches `github:denful/den`. To explore
 one, clone the repo and copy `templates/<demo>/` out as your starting point, or run
 the commands on its page from the repo root.
 
@@ -38,6 +39,15 @@ the commands on its page from the repo root.
 |------|----------|:------:|:-----------:|:------------:|
 | [**fleet-demo**](/tutorials/fleet-demo/) | Multi-host fleet with environments | ✓ | ✓ | ✓ |
 | [**terranix-demo**](/tutorials/terranix-demo/) | Terraform config from den hosts | ✓ | ✓ | ✗ |
+| [**diagram-demo**](/tutorials/case-study-diagrams/) | Capture and render fleet diagrams (see `templates/diagram-demo`) | ✓ | ✓ | ✓ |
+| [`scoped-import-tree`](https://github.com/denful/den/tree/main/templates/scoped-import-tree) | Scoped library imports (see [Share with Namespaces](/guides/namespaces/)) | ✓ | ✓ | ✗ |
+
+## Case Studies
+
+- [Kubernetes from a NixOS Fleet](/tutorials/case-study-kubernetes/) — a NixOS fleet that drives Kubernetes and BGP.
+- [Access Control & Environments](/guides/acl-environments/) — host access and user groups across environments.
+- [Disks & Impermanence](/tutorials/case-study-disks-impermanence/) — disko layouts and persistence composed from aspects.
+- [Visualising a Fleet](/tutorials/case-study-diagrams/) — capture and render a fleet's resolution graphs.
 
 ## Quick Start
 
