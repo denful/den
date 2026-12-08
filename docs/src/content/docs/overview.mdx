@@ -1,83 +1,52 @@
 ---
-title: Documentation Overview
-description: Find the right Den documentation page for your starting point or task.
+title: What is Den?
+sidebar:
+  label: Overview
+description: See how Den shares configuration across machines and collects fleet settings.
+tableOfContents: false
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+Den groups settings by feature and applies them to the machines and users you choose.
+The same host data can also configure Linux routing and feed Kubernetes
+manifests. See the [nixidy example](/tutorials/case-study-kubernetes/).
 
-Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and
-custom Nix module systems by feature instead of by host. You write a
-feature once as an aspect, then include it on the hosts, users, or
-standalone homes that need it. Pick the section below that matches what you
-are doing now.
+<span id="the-same-ideas-at-two-scales"></span>
 
-## I'm new
+<h2 id="the-problem">Share settings across your machines</h2>
 
-<CardGrid>
-  <LinkCard title="Build your first host (Minimal)" href="/tutorials/minimal/" description="Build one NixOS host and user from a fresh flake template." />
-  <LinkCard title="Bring your /etc/nixos config" href="/guides/from-zero-to-den/" description="Move an existing non-flake NixOS installation to Den, stage by stage." />
-  <LinkCard title="Templates & Examples" href="/tutorials/overview/" description="Pick a starter template, repository demo, or architecture case study." />
-  <LinkCard title="Why Den?" href="/motivation/" description="Read why Den exists and what problem aspects solve." />
-</CardGrid>
+Alice gets the same Bash alias on her laptop and desktop. Only the laptop
+sets a custom Bash history size. Use the
+[hosted Home Manager setup](/guides/home-manager/#home-manager) to declare
+Alice on each host, then add this module.
 
-## I'm migrating or upgrading
+```nix
+# Partial module. Alice already uses Home Manager on both hosts.
+{ den, ... }:
+{
+  den.aspects.shared-shell.homeManager.programs.bash = {
+    enable = true;
+    shellAliases.ll = "ls -l";
+  };
+  den.aspects."alice@laptop".includes = [ den.aspects.shared-shell ];
+  den.aspects."alice@desktop".includes = [ den.aspects.shared-shell ];
+  den.aspects."alice@laptop".homeManager.programs.bash.historySize = 5000;
+}
+```
 
-<CardGrid>
-  <LinkCard title="Coming from..." href="/explanation/coming-from/" description="How Den fits with NixOS, Home Manager, and flake-parts in an existing configuration." />
-  <LinkCard title="From Flake to Den" href="/guides/from-flake-to-den/" description="Adopt Den one host at a time while keeping your existing flake and modules." />
-  <LinkCard title="Migrating from den.ctx" href="/guides/migrate-ctx/" description="Upgrade a pre-0.17 configuration that uses den.ctx." />
-  <LinkCard title="What's Changed in Den" href="/whats-changed/" description="See what changed in each release and how to upgrade." />
-</CardGrid>
+<h2 id="the-den-way">Update a fleet from one declaration</h2>
 
-## I'm looking something up
+Adding a production web host with the Nginx aspect adds one HAProxy
+backend. See the [runnable Fleet Demo](/tutorials/fleet-demo/#try-it).
 
-<CardGrid>
-  <LinkCard title="Reference overview" href="/reference/" description="Every option namespace, battery, den.lib function, and flake output." />
-  <LinkCard title="Glossary" href="/reference/glossary/" description="Den terms A–Z, each linked to its canonical page." />
-</CardGrid>
+The web aspect publishes the address and port. A policy collects them
+through a pipe. HAProxy uses the resulting backend list for its health
+checks.
 
-## I want to do a task
+```text
+Production web hosts at 10.0.1.10 and 10.0.1.11 → two backends
+Add a production host with the Nginx aspect at 10.0.1.12 → one new backend
+A production host without the aspect and the staging web host → no new backends
+```
 
-<CardGrid>
-  <LinkCard title="Build Guides" href="/guides/" description="Every task guide: hosts, users, homes, aspects, quirks, outputs, and troubleshooting." />
-  <LinkCard title="Choosing a Mechanism" href="/explanation/choosing-a-mechanism/" description="Pick the right mechanism (includes, policies, provides, quirks, or a custom class) first." />
-</CardGrid>
-
-## I want to understand how it works
-
-These are the ideas the rest of the documentation builds on:
-
-- **[Entities](/explanation/entities/)** are what you declare, such as
-  hosts, users, standalone homes, or instances of kinds you define. Each
-  kind's schema defines the data its entities carry.
-- **[Aspects](/explanation/aspects/)** hold the configuration for one
-  feature. An aspect can carry class modules and include other aspects.
-- **[Classes](/explanation/class-modules/)** name where a module goes, such
-  as `nixos`, `darwin`, or `homeManager`, so one aspect can configure
-  several module systems.
-- **[Context](/explanation/parametric/)** is the set of named values, such
-  as `host` and `user`, available while Den resolves a configuration. Den
-  passes it to aspects, class modules, and policies written as functions.
-- **[Policies](/explanation/policies/)** read context and return effects:
-  what Den resolves next, and where content goes.
-- **[Quirks and pipes](/explanation/quirks-and-pipes/)** share named data
-  between aspects. Pipes filter, transform, or move that data between
-  scopes.
-- **[Namespaces](/guides/namespaces/)** group aspects under
-  `den.ful.<name>`, so a flake can publish them and another can import them.
-
-The [Glossary](/reference/glossary/) defines each term.
-
-<CardGrid>
-  <LinkCard title="Core Principles" href="/explanation/core-principles/" description="Configure a feature once and choose which hosts, users, and homes receive it, with a runnable example." />
-  <LinkCard title="Understand Den" href="/explanation/" description="Every conceptual explanation, grouped by the question it answers." />
-  <LinkCard title="Diagrams" href="/explanation/diagrams/" description="Capture and render resolution graphs to see what lands where." />
-</CardGrid>
-
-## Project
-
-- [Versioning](/releases/) — `main` versus `latest`, and versioned manuals.
-- [Community](/community/) — where to get help, ask questions, and browse real configurations.
-- [Contributors Guide](/contributing/) — how to send a change, write docs, or report a bug.
-- [Maintainers Guide](/maintainers/) — how changes are reviewed, merged, and released.
-- [Future: den on gen](/future/) — the roadmap toward Den on gen.
+Keep going by [choosing a starting point](/#pick-your-starting-point),
+[browsing the guides](/guides/), or [reading how Den works](/explanation/).

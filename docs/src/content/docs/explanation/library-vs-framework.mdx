@@ -9,7 +9,8 @@ Den is built in three layers: a domain-agnostic **library** (`inputs.den.lib`),
 a minimal **core module** (`inputs.den.nixModule`), and the full **OS and
 home framework** (`inputs.den.flakeModule`). You can use the library to compose
 aspects for any Nix module system (such as Terranix or nvf) on its own, or
-alongside OS hosts in the same flake.
+alongside OS hosts in the same flake. Den also works [without flakes](/tutorials/noflake/)
+or [without flake-parts](/guides/flake-outputs/#quick-start-without-flake-parts).
 
 ```mermaid
 flowchart TD
