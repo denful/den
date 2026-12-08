@@ -61,6 +61,10 @@ the editor contributes only to `homeManager`. Use `forClass` to select a
 class or `forAnyClass` to check all of the entity’s classes. In a class
 module, `forClass` returns false for a class the entity does not declare.
 
+On a standalone Home Manager home, both `home.hasAspect` and `user.hasAspect`
+query `homeManager` by default. The home's user takes the home's class as
+its primary class.
+
 A content-free role counts where its included features land. A provides
 child has its own identity. Delivering the child does not make the
 parent aspect present by itself. A forward into an OS class counts for
