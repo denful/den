@@ -23,9 +23,11 @@ Den was born not to be yet-another zillionth way to wire-up configurations.
 
 The purpose of Den is *social* more than purely _technical_.
 
-Den can be used with/without flakes, with/without flake-parts, because it is an
-exploration on how to take nix module sharing to a higher-level, literaly, since
-*aspect* modules contain one or more classic _plain_ modules.
+Den can be used with or without flakes, and with or without flake-parts,
+because it is an exploration of how to take Nix module sharing to a higher
+level, literally, since *aspect* modules contain one or more classic _plain_
+modules. An aspect is a reusable piece of configuration that can contain
+ordinary modules for several classes.
 
 ## The history of Den
 
@@ -41,57 +43,87 @@ However, before adopting `unify`, I realized that my re-usability problem was no
 
 Being a fan of functional programming, the most composable things I know are functions.
 
-## **An aspect in Den is a function**
+## An aspect in Den can be a function
 
 ```nix
-# Just like any nixos module can be a function: 
-{ pkgs, ... }: { <nixos-settings> }
-
-# A function returning nixos and darwin configs
-{ host, user }: { 
-  nixos = { pkgs, ... }: { <nixos-settings> }; 
-  darwin = { pkgs, ... }: { <darwin-settings> };
-  # any other nix-configuration class
+# Partial. A NixOS module. Add it to a host's NixOS modules to install Vim.
+{ pkgs, ... }:
+{
+  environment.systemPackages = [ pkgs.vim ];
 }
 ```
 
-The result of that exploration was [flake-aspects](https://github.com/denful/flake-aspects). Which is a dependency free library (usable with/without flakes) that focuses on composability not on wiring/building configurations.
+An aspect can take an argument too. Set `den.aspects.editing` to the function
+below, then include it on an existing NixOS host and a nix-darwin host in a
+flake that imports `inputs.den.flakeModule` and supplies `nixpkgs` and `darwin`.
+Keep the hosts' usual configuration, including their state versions.
+
+```nix
+# Partial. The value of den.aspects.editing; the hosts and includes are separate.
+{ host, ... }:
+let
+  editor = { pkgs, ... }: {
+    environment.systemPackages = [ pkgs.vim ];
+    environment.variables.DEN_EDITOR_HOST = host.name;
+  };
+in
+{
+  nixos = editor;
+  darwin = editor;
+}
+```
+
+The editor module goes to each host's class and `DEN_EDITOR_HOST` takes that
+host's name. The result of that exploration was
+[flake-aspects](https://github.com/denful/flake-aspects), a dependency-free
+library (usable with or without flakes) that focuses on composability, not on
+wiring or building configurations.
 
 
 `flake-aspects` allows for aspects to be parametric by using the Nix [`__functor` pattern](/explanation/aspects/#the-__functor-pattern), it also allows aspects to be nested unlike the flat-structure we had in `flake.modules` which caused people to use weird-named modules `flake.modules.nixos."host/desktop"` or similar for string-based-semantics. It also allows declaring dependencies between aspects themselves, not using **stringly-typed** references like `.modules = [ "base" "gaming" ]` which was one of the shortcomings early-days unify had.
 
-An important point is that parametric aspect's context **are not** _module.args, they do not depend on config. This allows using them for [conditional](https://github.com/denful/den/blob/main/templates/ci/modules/public/c2-policies-outputs/conditional-config.nix) imports.
+An important point is that a parametric aspect's context **is not**
+`_module.args`: it does not depend on `config`. This allows using it for
+[conditional](https://github.com/denful/den/blob/main/templates/ci/modules/public/c2-policies-outputs/conditional-config.nix)
+imports. Den binds arguments like `host` during aspect resolution, before the target
+module system evaluates its `config`. You can use that context to choose an
+import. `_module.args` comes from the evaluated module configuration, so using
+it to choose an import can recurse. See
+[Why Den uses real functions](/explanation/coming-from/#why-den-uses-real-functions-not-module-args).
 
 
 <Aside>
 Some people have found [`flake-aspects`](https://github.com/denful/flake-aspects) enough to implement their own Dendritic setups, or even for mixing with other non-dendritic infra.
 </Aside>
 
-## Den builds upon flake-aspects
+## From flake-aspects to Den
 
-Den, tries to answer some specific issues regarding NixOS/nix-Darwin configurations:
+Den took those ideas from `flake-aspects` into its own aspect library. I wanted
+it to answer some specific questions about NixOS and nix-darwin configurations.
 
-- How to [define entities](/guides/declare-hosts) on your infra:
+- How to [define entities](/guides/declare-hosts/) in your configuration:
   
   `den.hosts.<arch>.<hostName>.users.<userName>`
 
-- How to define common [schemas](/guides/declare-hosts#base-modules) (options) for these entities.
+- How to define common [schemas](/reference/schema/) (options) for these entities.
 
-  `den.schema.host.options.vpn-group = lib.mkOption`
+  `den.schema.host.options.vpn-group = lib.mkOption { type = lib.types.str; };`
 
-- How to [include features](/guides/batteries) that affect all entities
+- How to [include features](/reference/batteries/) that affect all entities.
 
-  `den.default.includes = [ (den.batteries.unfree ["vscode"]) ]`
+  `den.default.includes = [ (den.batteries.unfree [ "vscode" ]) ];`
 
-- How a `Host` can affect its `User`s configurations, and [viceversa](/guides/configure-aspects).
+- How a host can affect its users' configurations, and [vice versa](/guides/mutual/).
 
-- How to [mixin](/guides/namespaces) aspects from remote sources and enhance locally defined ones.
+- How to [mix in](/guides/namespaces/) aspects from remote sources and enhance
+  locally defined ones.
 
-  `den.namespace "omfnix" [ inputs.remote ]`
+  `imports = [ (inputs.den.namespace "omfnix" [ inputs.remote ]) ];`
 
-- How to provide features to the community using a common namespace.
+- How to provide features to the community using a common namespace, published
+  from `den.ful.<name>`.
 
-  `{ omfnix, ... }: { omfnix.niri.nixos = ...; }`
+  `{ omfnix, ... }: { omfnix.niri.nixos = { }; }`
 
 ## From traversals to effects to a graph
 
@@ -101,38 +133,54 @@ attrsets installed into each host's config. Den started as an abstraction over
 that iteration of the infra *structure*: a declarative surface language on top,
 and the procedural code that traverses the topology kept as general as possible.
 In that sense Den is a data transformation pipeline, not a fixpoint the way the
-NixOS module system is. [Are `aspect-oriented`, `context-aware` just buzzwords? (#355)](https://github.com/denful/den/discussions/355)
+NixOS module system is: Den resolves the topology and collects modules before
+the target module system evaluates their configuration. [Are `aspect-oriented`, `context-aware` just buzzwords? (#355)](https://github.com/denful/den/discussions/355)
 and the [v0.9.0 release notes](https://github.com/denful/den/releases/tag/v0.9.0)
 (declarative context definitions, `den.ctx`) cover this view in more depth.
 
-Up to v0.10 the implementation was plain maps and traversals. As people used Den
+Early Den used plain maps and traversals. As people used Den
 for infra far more complex than a few hosts and homes, two needs appeared:
 generalizing beyond hosts and homes to new kinds of entities (fleets, microVMs and
 so on), and correctness, including passing values between entities and typing
-them with schemas. Den's core moved onto [nix-effects](/explanation/effects/), and
-its public API and design were kept while the implementation underneath changed.
+them with schemas. Den's core moved onto [nix-effects](/explanation/effects/) in
+[v0.17](https://github.com/denful/den/releases/tag/v0.17.0), and its public API
+and design were kept while the implementation underneath changed. The same
+release replaced
+[`den.ctx` with aspects, schema includes, and policies](/guides/migrate-ctx/);
+a compatibility shim still forwards basic `den.ctx` definitions, with a
+deprecation warning.
 Work on organizing that effects kernel also led to related projects such as
 [dnzl](https://github.com/denful/dnzl), [nest](https://github.com/denful/nest)
 and [zen](https://github.com/denful/zen).
 
-The next step treats the problem as logic programs over a graph of facts. The
-[gen](https://gen.wtf/) libraries are graph-based libraries meant to replace the
-effects kernel; the public API and domain language stay the same. See
-[Future: den on gen](/future/) for what that design is and what it unlocks.
+The next step treats the problem as logic programs over a graph of facts.
+Den already uses gen-schema for its entity types. The proposal is to use more
+of the [gen](https://gen.wtf/) libraries to determine which modules each target
+receives, while continuing to produce ordinary Nix modules. See
+[Future: den on gen](/future/) for what that design is meant to unlock.
 
 
 ## Den is about sharing functions to configs.
 
-Based on Den sharable aspects (which depend on a minimal surface syntax for namespaces), I'm planning to create [denful](https://github.com/denful/denful). A lazyvim-like configurations distribution that people can include from, just like they do with editor distributions.
+I also started a collection of reusable Dendritic modules, now in the
+[Garden repository](https://github.com/denful/garden). I wanted people to be
+able to include pieces of a configuration the way they pick plugins and
+settings from an editor distribution such as LazyVim.
 
-And this exploration is all part of the `dendrix` initiative. Trying to come up with better ways to share configurations *even* between flakes/no-flakes users. `dendrix` indexes using [`import-tree`](https://github.com/denful/import-tree) collections instead of flakes, because flakes demand all its inputs to be downloaded, a collection of modules in an import-tree can define the inputs they need by using [`flake-file`](https://github.com/denful/flake-file) and these inputs can be propagated to the final user's flake or npins/unflake.
+And this exploration is all part of the `dendrix` initiative, trying to come up
+with better ways to share configurations *even* between flakes and non-flakes
+users. `dendrix` indexes [`import-tree`](https://github.com/denful/import-tree)
+collections instead of flakes, because flakes demand all their inputs to be
+downloaded. A collection of modules in an import-tree can define the inputs it
+needs by using [`flake-file`](https://github.com/denful/flake-file), and these
+inputs can be propagated to the final user's flake or npins/unflake.
 
 So, `dendrix` became something like an index of browsable aspects found in GitHub, my intention was that showing the different aspects each people produces would motivate re-usability, because a major problem I see in the Nix community is most people just copy and paste and/or re-invent the wheel in so many infinite ways. 
 
 Den is more about giving to others (creating useful Nix software/configurations), not just about make things work locally.
 
 <Aside type="tip" title="Support Den development" icon="heart">
-I've been working over a year on these [aspect libs](https://denful.github.io/dendrix/Dendritic-Ecosystem.html#vics-dendritic-libraries), but time is our most scarce resource. If you like my work, consider [sponsoring](https://github.com/sponsors/vic)
+I've been working on these [aspect libs](https://denful.github.io/dendrix/Dendritic-Ecosystem.html#vics-dendritic-libraries), but time is our most scarce resource. If you like my work, consider [sponsoring](https://github.com/sponsors/vic)
 </Aside>
 
 
