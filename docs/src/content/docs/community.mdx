@@ -1,42 +1,57 @@
 ---
 title: Community
-description: Get help, share your work, and contribute to Den.
+description: Get help, find configurations that use Den, and contribute to Den.
 ---
 
-## Get Support
+Everyone is welcome in the Den community. The one rule is to be mindful and
+respectful.
 
-- [GitHub Discussions](https://github.com/denful/den/discussions) — ask questions, share ideas
-- [Zulip Chat](https://oeiuwq.zulipchat.com/#narrow/channel/548534-den) — real-time help
-- [Matrix Channel](https://matrix.to/#/#den-lib:matrix.org) — chat with the community
+## Get help
 
-Everyone is welcome. The only rule: be mindful and respectful.
+- Ask questions and share ideas in
+  [GitHub Discussions](https://github.com/denful/den/discussions).
+- Get real-time help in the `den` channel on the
+  [oeiuwq Zulip](https://oeiuwq.zulipchat.com/#narrow/channel/548534-den).
+- Chat with the community in the
+  [`#den-lib:matrix.org`](https://matrix.to/#/#den-lib:matrix.org) Matrix room.
 
-## Real-World Examples
+## Configurations that use Den
 
-> Want yours featured? Send vic a DM at zulip or matrix.
+To have your configuration listed here, send vic a direct message on Zulip or
+Matrix.
 
-- [`vic/vix`](https://github.com/vic/vix) — Den author's personal infra.
+- [`quasigod.xyz/nixconfig`](https://tangled.org/quasigod.xyz/nixconfig) is a
+  NixOS configuration built with Den by the author of the
+  [Unify](https://codeberg.org/quasigod/unify) framework.
+- [`Adda/nixos-config`](https://codeberg.org/Adda/nixos-config) holds NixOS
+  configurations built with Den.
+- [`drupol/infra`](https://github.com/drupol/infra) is an infrastructure
+  configuration that moved to Den in
+  [pull request #124](https://github.com/drupol/infra/pull/124). Its author
+  describes the approach in
+  [Refactoring My Infrastructure As Code Configurations](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/).
+- [GitHub code search](https://github.com/search?q=denful%2Fden+language%3ANix&type=code)
+  finds more configurations that reference Den.
 
-- [`quasigod.xyz/nixconfig`](https://tangled.org/quasigod.xyz/nixconfig) - From [Unify](https://codeberg.org/quasigod/unify) framework author. Now using Den: beautiful code organization, usage of angle-brackets and provides.
+## Related projects
 
-- [`Adda/nixos-config`](https://codeberg.org/Adda/nixos-config) - A comprehensive system configuration for multiple hosts
+- [flake-aspects](https://github.com/denful/flake-aspects) provides
+  `flake.modules` transposition for aspect-oriented Dendritic Nix, with
+  cross-aspect dependency resolution.
+- [flake-file](https://github.com/denful/flake-file) generates `flake.nix`
+  from module options, with input and output schemas.
+- [import-tree](https://github.com/denful/import-tree) imports the Nix files in
+  a directory tree, skipping paths that contain `/_`.
+- [with-inputs](https://github.com/denful/with-inputs) is a flake-inputs
+  adapter for Nix projects that don't use `flake.nix`.
+- [garden](https://github.com/denful/garden) collects reusable Dendritic
+  modules built on flake-parts. It was previously named `denful`.
+- [Dendrix](https://dendrix.denful.dev/) indexes community-driven Dendritic
+  Nix configurations.
 
-- [`drupol/infra`](https://github.com/drupol/infra/pull/124) - PR from author of famous ["Flipping the Configuration Matrix"](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/) blog-post, adopting Den.
+## Report bugs and contribute
 
-- [GitHub Search](https://github.com/search?q=denful%2Fden+language%3ANix&type=code) — find more
-
-
-# Ecosystem
-
-- [flake-aspects](https://github.com/denful/flake-aspects) — aspect composition library
-- [flake-file](https://github.com/denful/flake-file) — real Nix input definitions and output schemas
-- [import-tree](https://github.com/denful/import-tree) — recursive module imports
-- [with-inputs](https://github.com/denful/with-inputs) — flake resolved inputs for non-flakes
-- [denful](https://github.com/denful/denful) — community aspect distribution
-- [dendrix](https://dendrix.denful.dev/) — index of dendritic aspects
-
-## Reporting bugs and contributing
-
-- [Bug Reproduction](/tutorials/bogus/) — build a minimal `denTest` reproduction for an issue.
-- [Contributors Guide](/contributing/) — send a pull request or help improve the docs.
-
+- To report a bug, write a minimal `denTest` reproduction, as
+  [Bug Reproduction](/tutorials/bogus/) shows.
+- To send a pull request or help improve the documentation, read the
+  [Contributors Guide](/contributing/).
