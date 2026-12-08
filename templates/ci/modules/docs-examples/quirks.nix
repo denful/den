@@ -1,0 +1,618 @@
+# Backs docs/src/content/docs/guides/quirks.mdx.
+# Evaluates every printed block on den's real defaults (plain lib.evalModules + inputs.den.flakeModule).
+{ inputs, lib, ... }:
+let
+  evalReal =
+    modules:
+    (lib.evalModules {
+      specialArgs = { inherit inputs; };
+      modules = [ inputs.den.flakeModule ] ++ modules;
+    }).config;
+
+  iglooOf = modules: (evalReal modules).flake.nixosConfigurations.igloo.config;
+
+  # Block 1: Quick start: firewall ports
+  quickstart =
+    { den, lib, ... }:
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo = { };
+      den.quirks.firewall.description = "Firewall port declarations";
+
+      den.aspects.nginx = {
+        nixos.services.nginx.enable = true;
+        firewall.ports = [
+          80
+          443
+        ];
+      };
+
+      den.aspects.postgres = {
+        nixos.services.postgresql.enable = true;
+        firewall.ports = [ 5432 ];
+      };
+
+      den.aspects.networking.nixos =
+        { firewall, ... }:
+        {
+          networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan (
+            lib.concatMap (f: f.ports or [ ]) firewall
+          );
+        };
+
+      den.aspects.igloo.includes = [
+        den.aspects.nginx
+        den.aspects.postgres
+        den.aspects.networking
+      ];
+    };
+
+  # Block 2: Scoping base module
+  scopingBase =
+    { den, lib, ... }:
+    {
+      den.default.includes = [ den.batteries.define-user ];
+      den.default.nixos.system.stateVersion = "25.11";
+      den.default.homeManager.home.stateVersion = "25.11";
+      den.schema.user.classes = [ "homeManager" ];
+      den.hosts.x86_64-linux.igloo.users = {
+        tux = { };
+        alice = { };
+      };
+      den.quirks.q.description = "Scoped test values";
+
+      den.aspects.igloo = {
+        q = "from-igloo";
+        nixos =
+          { q, ... }:
+          {
+            environment.etc.host-q.text = builtins.toJSON (lib.sort builtins.lessThan q);
+          };
+      };
+
+      den.aspects.tux.homeManager =
+        { q, ... }:
+        {
+          home.sessionVariables.TUX_Q = builtins.toJSON (lib.sort builtins.lessThan q);
+        };
+
+      den.aspects.alice.q = "from-alice";
+    };
+
+  # Block 3: Partial scoping addition (pipe.expose)
+  scopingExpose =
+    { den, ... }:
+    {
+      den.aspects.tux.q = "from-tux";
+      den.policies.expose-q =
+        { user, ... }: [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
+      den.schema.user.includes = [ den.policies.expose-q ];
+    };
+
+  # Block 4: Partial scoping addition (host-scope bind-q)
+  scopingBind =
+    { den, ... }:
+    {
+      den.policies.bind-q = { host, ... }: [ (den.lib.policy.pipe.from "q" [ ]) ];
+      den.schema.host.includes = [ den.policies.bind-q ];
+    };
+
+  # Block 5: Shape the pool with a pipe policy
+  chainedPipe =
+    { den, lib, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+    in
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo = { };
+      den.quirks.firewall.description = "Firewall rules";
+
+      den.aspects.web.firewall = [
+        {
+          port = 80;
+          proto = "tcp";
+        }
+        {
+          port = 53;
+          proto = "udp";
+        }
+      ];
+
+      den.aspects.networking.nixos =
+        { firewall, ... }:
+        {
+          networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan firewall;
+        };
+
+      den.policies.tcp-ports =
+        { host, ... }:
+        [
+          (pipe.from "firewall" [
+            (pipe.filter (r: r.proto == "tcp"))
+            (pipe.transform (r: r.port))
+            (pipe.append 443)
+          ])
+        ];
+
+      den.aspects.igloo.includes = [
+        den.aspects.web
+        den.aspects.networking
+        den.policies.tcp-ports
+      ];
+    };
+
+  # Block 6: Targeted delivery with pipe.to
+  targetedSecrets =
+    { den, lib, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+    in
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo = { };
+      den.quirks.secrets.description = "Secret file paths";
+
+      den.aspects.shared.secrets = {
+        public-note = "untargeted";
+      };
+
+      den.aspects.backup.nixos =
+        { secrets, ... }:
+        {
+          environment.etc."backup-secret-path".text = (builtins.head secrets).db-password;
+        };
+
+      den.aspects.other.nixos =
+        { secrets, ... }:
+        {
+          environment.etc.other-secrets.text = builtins.toJSON secrets;
+        };
+
+      den.policies.backup-secrets =
+        { host, ... }:
+        [
+          (pipe.from "secrets" [
+            (pipe.filter (_: false))
+            (pipe.append { db-password = "/run/secrets/db-pass"; })
+            (pipe.for (vs: [ (lib.mergeAttrsList vs) ]))
+            (pipe.to [ den.aspects.backup ])
+          ])
+        ];
+
+      den.schema.host.includes = [ den.policies.backup-secrets ];
+      den.aspects.igloo.includes = [
+        den.aspects.shared
+        den.aspects.backup
+        den.aspects.other
+      ];
+    };
+
+  # Block 7: Derived quirks with pipe.as
+  derivedMonitoring =
+    { den, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+    in
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo = { };
+      den.quirks.backends.description = "Backend addresses";
+      den.quirks.monitoring-targets.description = "Prometheus scrape targets";
+
+      den.aspects.web.backends = [
+        {
+          addr = "10.0.0.1";
+          port = 80;
+        }
+        {
+          addr = "10.0.0.2";
+          port = 443;
+        }
+      ];
+
+      den.aspects.monitor.nixos =
+        { monitoring-targets, ... }:
+        {
+          services.prometheus.scrapeConfigs = [
+            {
+              job_name = "backends";
+              static_configs = [ { targets = monitoring-targets; } ];
+            }
+          ];
+        };
+
+      den.aspects.raw-reader.nixos =
+        { backends, ... }:
+        {
+          environment.etc.raw-backends.text = builtins.toJSON backends;
+        };
+
+      den.policies.backends-to-monitoring =
+        { host, ... }:
+        [
+          (pipe.from "backends" [
+            (pipe.transform (b: "${b.addr}:${toString b.port}"))
+            (pipe.as "monitoring-targets")
+          ])
+        ];
+
+      den.schema.host.includes = [ den.policies.backends-to-monitoring ];
+      den.aspects.igloo.includes = [
+        den.aspects.web
+        den.aspects.monitor
+        den.aspects.raw-reader
+      ];
+    };
+
+  # Block 8: Context-parametric producers
+  contextParametric =
+    { den, lib, ... }:
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.schema.host.options.addr = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+      };
+      den.hosts.x86_64-linux.igloo.addr = "10.0.0.10";
+      den.quirks.prometheus-targets.description = "Per-host Prometheus targets";
+
+      den.aspects.node-exporter = {
+        nixos.services.prometheus.exporters.node.enable = true;
+        prometheus-targets =
+          { host, ... }:
+          {
+            hostname = host.name;
+            inherit (host) addr;
+            port = 9100;
+          };
+      };
+
+      den.aspects.igloo = {
+        includes = [ den.aspects.node-exporter ];
+        nixos =
+          { prometheus-targets, ... }:
+          {
+            environment.etc.targets.text = builtins.toJSON prometheus-targets;
+          };
+      };
+    };
+
+  # Block 9: Config-dependent thunk (host-local)
+  configThunkHost =
+    { den, lib, ... }:
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo = { };
+      den.quirks.firewall.description = "Firewall port declarations";
+
+      den.aspects.ssh = {
+        nixos.services.openssh = {
+          enable = true;
+          ports = [ 2222 ];
+          openFirewall = false;
+        };
+        firewall =
+          { config, ... }:
+          {
+            ports = config.services.openssh.ports;
+          };
+      };
+
+      den.aspects.networking.nixos =
+        { firewall, ... }:
+        {
+          networking.firewall.allowedTCPPorts = lib.concatMap (f: f.ports or [ ]) firewall;
+        };
+
+      den.aspects.igloo.includes = [
+        den.aspects.ssh
+        den.aspects.networking
+      ];
+    };
+
+  # Block 10: Config-dependent thunk (user HM + osConfig exposed to host)
+  configThunkUser =
+    { den, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+    in
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.default.homeManager.home.stateVersion = "25.11";
+      den.schema.user.classes = [ "homeManager" ];
+      den.hosts.x86_64-linux.igloo.users.tux = { };
+      den.quirks.dev.description = "User device tags";
+
+      den.policies.expose-dev = { user, ... }: [ (pipe.from "dev" [ pipe.expose ]) ];
+      den.schema.user.includes = [ den.policies.expose-dev ];
+
+      den.aspects.tux = {
+        includes = [ den.batteries.define-user ];
+        dev = { config, osConfig, ... }: [ "${config.home.username}@${osConfig.networking.hostName}" ];
+      };
+
+      den.aspects.igloo.nixos =
+        { dev, ... }:
+        {
+          networking.hostName = "igloo";
+          environment.etc.user-devs.text = builtins.toJSON dev;
+        };
+    };
+in
+{
+  flake.tests.docs-quirks = {
+    test-quickstart-firewall = {
+      expr = (iglooOf [ quickstart ]).networking.firewall.allowedTCPPorts;
+      expected = [
+        80
+        443
+        5432
+      ];
+    };
+
+    test-quickstart-no-producers = {
+      expr =
+        (iglooOf [
+          quickstart
+          (
+            { den, ... }:
+            {
+              den.aspects.igloo.includes = lib.mkForce [ den.aspects.networking ];
+            }
+          )
+        ]).networking.firewall.allowedTCPPorts;
+      expected = [ ];
+    };
+
+    test-scoping-isolated = {
+      expr =
+        let
+          igloo = iglooOf [ scopingBase ];
+        in
+        {
+          host = builtins.fromJSON igloo.environment.etc.host-q.text;
+          tux = builtins.fromJSON igloo.home-manager.users.tux.home.sessionVariables.TUX_Q;
+        };
+      expected = {
+        host = [ "from-igloo" ];
+        tux = [ ];
+      };
+    };
+
+    test-scoping-expose = {
+      expr =
+        let
+          igloo = iglooOf [
+            scopingBase
+            scopingExpose
+          ];
+        in
+        builtins.fromJSON igloo.environment.etc.host-q.text;
+      expected = [
+        "from-alice"
+        "from-igloo"
+        "from-tux"
+      ];
+    };
+
+    test-scoping-bind-silent-vs-emitting-user = {
+      expr =
+        let
+          silent = iglooOf [
+            scopingBase
+            scopingBind
+          ];
+          emitting = iglooOf [
+            scopingBase
+            scopingBind
+            { den.aspects.tux.q = "from-tux"; }
+          ];
+        in
+        {
+          silent = builtins.fromJSON silent.home-manager.users.tux.home.sessionVariables.TUX_Q;
+          emitting = builtins.fromJSON emitting.home-manager.users.tux.home.sessionVariables.TUX_Q;
+        };
+      expected = {
+        silent = [ "from-igloo" ];
+        emitting = [ "from-tux" ];
+      };
+    };
+
+    test-scoping-pipe-as-needs-host-bind-for-user = {
+      expr =
+        let
+          userReadsHostQ = {
+            den.quirks.host-q.description = "Host q for users";
+            den.aspects.tux = {
+              q = "from-tux";
+              homeManager =
+                { host-q, ... }:
+                {
+                  home.sessionVariables.HOST_Q = builtins.toJSON host-q;
+                };
+            };
+          };
+          asOnly = iglooOf [
+            scopingBase
+            userReadsHostQ
+            (
+              { den, ... }:
+              {
+                den.policies.copy-host-q =
+                  { host, ... }: [ (den.lib.policy.pipe.from "q" [ (den.lib.policy.pipe.as "host-q") ]) ];
+                den.schema.host.includes = [ den.policies.copy-host-q ];
+              }
+            )
+          ];
+          asPlusBind = iglooOf [
+            scopingBase
+            userReadsHostQ
+            (
+              { den, ... }:
+              {
+                den.policies.copy-host-q =
+                  { host, ... }:
+                  [
+                    (den.lib.policy.pipe.from "q" [ (den.lib.policy.pipe.as "host-q") ])
+                    (den.lib.policy.pipe.from "host-q" [ ])
+                  ];
+                den.schema.host.includes = [ den.policies.copy-host-q ];
+              }
+            )
+          ];
+        in
+        {
+          asOnly = builtins.fromJSON asOnly.home-manager.users.tux.home.sessionVariables.HOST_Q;
+          asPlusBind = builtins.fromJSON asPlusBind.home-manager.users.tux.home.sessionVariables.HOST_Q;
+        };
+      expected = {
+        asOnly = [ ];
+        asPlusBind = [ "from-igloo" ];
+      };
+    };
+
+    test-scoping-user-nixos-reads-user-pool = {
+      expr =
+        let
+          igloo = iglooOf [
+            scopingBase
+            (
+              { den, ... }:
+              {
+                den.schema.host.includes = [ den.batteries.user-aspects ];
+                den.aspects.tux = {
+                  q = "from-tux";
+                  nixos =
+                    { q, ... }:
+                    {
+                      environment.etc.tux-nixos-q.text = builtins.toJSON q;
+                    };
+                };
+              }
+            )
+          ];
+        in
+        builtins.fromJSON igloo.environment.etc.tux-nixos-q.text;
+      expected = [ "from-tux" ];
+    };
+
+    test-chained-pipe-policy = {
+      expr = (iglooOf [ chainedPipe ]).networking.firewall.allowedTCPPorts;
+      expected = [
+        80
+        443
+      ];
+    };
+
+    test-targeted-secrets = {
+      expr =
+        let
+          igloo = iglooOf [ targetedSecrets ];
+        in
+        {
+          backupSecretPath = igloo.environment.etc."backup-secret-path".text;
+          otherSecrets = builtins.fromJSON igloo.environment.etc.other-secrets.text;
+        };
+      expected = {
+        backupSecretPath = "/run/secrets/db-pass";
+        otherSecrets = [ { public-note = "untargeted"; } ];
+      };
+    };
+
+    test-derived-quirk = {
+      expr =
+        let
+          igloo = iglooOf [ derivedMonitoring ];
+        in
+        {
+          targets =
+            (builtins.head (builtins.head igloo.services.prometheus.scrapeConfigs).static_configs).targets;
+          rawBackends = builtins.fromJSON igloo.environment.etc.raw-backends.text;
+        };
+      expected = {
+        targets = [
+          "10.0.0.1:80"
+          "10.0.0.2:443"
+        ];
+        rawBackends = [
+          {
+            addr = "10.0.0.1";
+            port = 80;
+          }
+          {
+            addr = "10.0.0.2";
+            port = 443;
+          }
+        ];
+      };
+    };
+
+    test-derived-self-target-throws = {
+      expr =
+        let
+          igloo = iglooOf [
+            (
+              { den, ... }:
+              {
+                den.default.nixos.system.stateVersion = "25.11";
+                den.hosts.x86_64-linux.igloo = { };
+                den.quirks.q.description = "Self target test";
+                den.aspects.igloo = {
+                  q = "x";
+                  nixos =
+                    { q, ... }:
+                    {
+                      environment.etc.q.text = builtins.toJSON q;
+                    };
+                };
+                den.policies.bad =
+                  { host, ... }: [ (den.lib.policy.pipe.from "q" [ (den.lib.policy.pipe.as "q") ]) ];
+                den.schema.host.includes = [ den.policies.bad ];
+              }
+            )
+          ];
+        in
+        igloo.environment.etc.q.text;
+      expectedError = {
+        type = "ThrownError";
+        msg = "pipe.as targets its own pipe";
+      };
+    };
+
+    test-context-parametric = {
+      expr = builtins.fromJSON (iglooOf [ contextParametric ]).environment.etc.targets.text;
+      expected = [
+        {
+          addr = "10.0.0.10";
+          hostname = "igloo";
+          port = 9100;
+        }
+      ];
+    };
+
+    test-config-thunk-host = {
+      expr = (iglooOf [ configThunkHost ]).networking.firewall.allowedTCPPorts;
+      expected = [ 2222 ];
+    };
+
+    test-config-thunk-host-without-consumer = {
+      expr =
+        (iglooOf [
+          configThunkHost
+          (
+            { den, ... }:
+            {
+              den.aspects.igloo.includes = lib.mkForce [ den.aspects.ssh ];
+            }
+          )
+        ]).networking.firewall.allowedTCPPorts;
+      expected = [ ];
+    };
+
+    test-config-thunk-user-exposed = {
+      expr = builtins.fromJSON (iglooOf [ configThunkUser ]).environment.etc.user-devs.text;
+      expected = [ "tux@igloo" ];
+    };
+  };
+}
