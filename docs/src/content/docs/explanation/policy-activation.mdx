@@ -226,6 +226,10 @@ the result, it also gives them distinct positions. That lets two
 includes from one firing contribute separately while the pipeline
 can recognize repeated walks of the same contribution.
 
+A nested aspect such as `den.aspects.foo.bar` keeps its path identity,
+`foo/bar`. Den applies it once per scope, whether one firing includes it
+twice or two firings include it in the same scope.
+
 ## See also
 
 - [Policies](/explanation/policies/) for how effects connect entities.
