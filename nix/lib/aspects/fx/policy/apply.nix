@@ -32,7 +32,10 @@ let
             # dedup collisions in the class collector.
             suffix = if len > 1 then "[${toString idx}]" else "";
             child =
-              if policyName != null && builtins.isAttrs e.value && !(e.value ? name) then
+              # A nested aspect carries its identity in __aspectChain (normalize names it).
+              if
+                policyName != null && builtins.isAttrs e.value && !(e.value ? name) && !(e.value ? __aspectChain)
+              then
                 e.value // { name = "<policy:${policyName}>${suffix}"; }
               else
                 e.value;
