@@ -279,13 +279,22 @@ in
           builtins.filter (k: builtins.elem k (den.schema._kindNames or [ ])) (builtins.attrNames sctx)
         )
       );
+      # A standalone home's user is evaluated as the home itself.
+      homeOf =
+        let
+          home = sctx.home or null;
+        in
+        if builtins.isAttrs home && e ? id_hash && (home.user.id_hash or null) == e.id_hash then
+          entryOf home
+        else
+          null;
     in
     if direct != null then
       direct
     else if owners != [ ] then
       (belowOf (lib.head owners)).${e.id_hash}
     else
-      null;
+      homeOf;
   config.den.lib.__hasLandedAspect =
     {
       entity,
