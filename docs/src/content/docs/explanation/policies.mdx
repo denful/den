@@ -114,7 +114,8 @@ The host gets `banner`, `details`, and `notice` in `environment.etc`. Add
 That removes `banner` and its `details` include. The direct module still
 supplies `notice`.
 
-Den deduplicates named included aspects by identity within a scope.
+Den deduplicates named included aspects by identity within a scope,
+including nested aspects with their own path identities.
 For direct provides from a named policy, the key includes the policy
 name, class, path, and position among that firing’s provides. A provide
 with a receiver also keys on the source entity and target scope. Den
