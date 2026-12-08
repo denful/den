@@ -1,98 +1,153 @@
 ---
 title: Choosing a Mechanism
-description: includes, class keys, parametric aspects, schema includes, policies, provides, quirks, custom classes -- which one to reach for, by what you are trying to do.
+description: Choose how to apply, deliver, or share configuration and data in Den.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-den has several ways to get configuration from where you write it to where it
-applies. They overlap on purpose, which makes the first question "which one
-do I use?". This page answers it by goal.
+Start with what you want to move and which scope should receive it. Class
+keys carry modules. Quirks carry data. An aspect’s `includes` composes
+configuration in the including scope. Policies and provides can connect
+different scopes.
+
+When two mechanisms both work, choose the one that keeps the aspect
+independent of who uses it. Keep the decision about recipients with the
+configuration that assigns the aspect. See
+[Core Principles](/explanation/core-principles/) for why Den separates
+the two.
 
 ## By goal
 
-| I want to… | Use | Guide |
-|---|---|---|
-| bundle aspects so one brings the others | `includes = [ … ]` on the aspect | [Configure Aspects](/guides/configure-aspects/) |
-| configure one module system (NixOS, darwin, home-manager) | a class key: `nixos`, `darwin`, `homeManager`, … | [Class Modules](/explanation/class-modules/) |
-| vary config by host or user | a class module taking `{ host, ... }`, or an aspect that is a function of `{ host, ... }` | [Parametric Aspects](/explanation/parametric/) |
-| apply an aspect to every host / user / home | `den.schema.<kind>.includes`, or `den.default.includes` for all | [Schema reference](/reference/schema/) |
-| give an aspect per-host tunables | the settings pattern (a reserved `settings` key) | [Aspect Settings](/guides/aspect-settings/) |
-| attach an aspect to entities by a rule ("every server gets X") | a policy returning `policy.include` | [Policies](/explanation/policies/) |
-| include something only when other aspects are present | `policy.when` with `hasAspect` | [den.aspects reference](/reference/aspects/#metaguard--metaaspects--conditional-aspects) |
-| create entities (users on a host, hosts in an environment) | a policy returning `policy.resolve.to` | [Policy reference](/reference/policies/) |
-| send config from a host to its users, or from a user to its host | see [Where Does My Config Land?](/explanation/where-config-lands/) | [Mutual Config](/guides/mutual/) |
-| change the host from a user aspect | the `user` class for the user's own account; `provides.<host>` or `provides.to-hosts` for anything else, never untargeted `nixos` ([#694](https://github.com/denful/den/issues/694)) | [Where Does My Config Land?](/explanation/where-config-lands/#have-a-user-contribute-to-the-hosts-os) |
-| write a new class that lands inside another (`user` → `users.users.<name>`) | `den.classes.<name>` plus a `policy.route` policy | [Custom Nix Classes](/guides/custom-classes/) |
-| share data (ports, addresses, extension lists) rather than modules | a quirk, plus pipes if it must cross scopes | [Quirks & Pipes](/guides/quirks/) |
-| offer optional parts of an aspect for others to pick | nested aspects, `den.aspects.<aspect>.<name>` | [Configure Aspects](/guides/configure-aspects/#nested-aspects) |
-| stop an aspect or policy from applying in a subtree | `excludes` | [Policy reference](/reference/policies/#deactivation) |
+| I want to… | Use | Details |
+| --- | --- | --- |
+| Configure NixOS, Darwin, or Home Manager | A class key such as `nixos`, `darwin`, or `homeManager` | [Class Modules](/explanation/class-modules/) |
+| Bring several aspects into the same scope | `includes` on the aspect that needs them | [Configure Aspects](/guides/configure-aspects/) |
+| Apply an aspect to every entity of a kind | `den.schema.<kind>.includes`. Use `den.default` for shared host, user, and home configuration | [Global Defaults](/guides/configure-aspects/#global-defaults) |
+| Change configuration according to host or user data | Take context in the class module for one module’s settings, or in a parametric aspect to choose its content or includes | [Parametric Aspects](/explanation/parametric/) |
+| Give an aspect typed per-host settings | The reserved `settings` pattern | [Aspect Settings](/guides/aspect-settings/) |
+| Offer an optional part of an aspect | A named child, selected explicitly by its path | [Nested aspects](/guides/configure-aspects/#nested-aspects) |
+| Select recipients by a rule | Activate a policy that returns `policy.include` in the matching scopes | [Policy Activation](/explanation/policy-activation/) |
+| Include something based on which other aspects are present | A conditional aspect with `policy.when` and `hasAspect` | [Conditional aspects](/reference/aspects/#metaguard--metaaspects--conditional-aspects) |
+| Resolve another entity, such as a host in an environment | A policy returning `policy.resolve.to` with the target kind and bindings | [Policies](/explanation/policies/#enrichment-vs-entity-resolution) |
+| Send a host’s settings to all or some of its users | `provides.to-users`, `provides.<user>`, or a policy that selects the users | [Where Does My Config Land?](/explanation/where-config-lands/#apply-home-manager-config-to-every-user-on-a-host) |
+| Configure a user’s own OS account | The user’s `user` class | [Where Does My Config Land?](/explanation/where-config-lands/#have-a-user-contribute-to-the-hosts-os) |
+| Send a user’s host-wide settings to a host | `provides.<host>` or `provides.to-hosts` with `mutual-provider` on the receiver, or a policy delivery that names its receiver | [Crossing Scopes](/explanation/crossing-scopes/) |
+| Move modules from one class into another | Register the source in `den.classes`, then use `policy.route` or `den.batteries.forward` | [Custom Nix Classes](/guides/custom-classes/) |
+| Share values such as ports, addresses, or extension lists | A quirk. Add a pipe when values need to cross scopes or be transformed | [Quirks & Pipes](/guides/quirks/) |
+| Suppress an aspect or policy in a subtree | `excludes` | [Policy Activation](/explanation/policy-activation/#deactivation-with-excludes) |
 
-## Three pairs people mix up
+The host-side [`user-aspects` battery](/reference/batteries/user-aspects/)
+accepts host-class output from selected users, including untargeted
+modules, `provides.<host>`, and `provides.to-hosts`. Its `users` filter
+excludes other users’ contributions once
+`den.migrations.user-host-content.acknowledged = true`. Until then, the
+[transition defaults](/explanation/crossing-scopes/#the-transition-defaults)
+still deliver unselected users’ host-class output and warn about those
+contributions.
 
-### `provides.to-users` versus a policy
+When naming an optional part on a host, account for
+[host-qualified aspect lookup](/explanation/entities/#host-qualified-aspects).
+A direct child named after one of the host’s users can be selected
+automatically for that user.
 
-Both deliver config from a host to its users. `provides.to-users` lives
-inside the aspect that holds the behaviour; a policy lives beside it.
+## `provides.to-users` or a policy
+
+Use `provides.to-users` when the host decides what its users get. Use a
+policy when the recipient rule should be reusable separately from the
+aspect it assigns.
+
+Import this setup module and one of the modules in the tabs into a flake
+that imports `inputs.den.flakeModule` and supplies `nixpkgs` and
+`home-manager`. Keep your existing state versions if you adapt the setup
+to a machine you already use.
 
 ```nix
-# provides: the relationship is written inside the behaviour
-den.aspects.igloo.provides.to-users.homeManager.programs.git.enable = true;
+{ den, ... }:
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.schema.user.classes = [ "user" "homeManager" ];
 
-# policy: the behaviour is a plain aspect, the relationship is a rule
-den.aspects.git.homeManager.programs.git.enable = true;
-den.policies.git-for-igloo-users = { host, user, ... }:
-  lib.optional (host.name == "igloo") (den.lib.policy.include den.aspects.git);
-den.schema.user.includes = [ den.policies.git-for-igloo-users ];
+  den.hosts.x86_64-linux.igloo.users = {
+    tux = { };
+    pingu = { };
+  };
+  den.hosts.x86_64-linux.iceberg.users.tux = { };
+}
 ```
 
-`provides` is shorter and stays supported. For new configurations prefer the
-policy: the `git` aspect stays reusable anywhere, and "who gets it" is
-visible as a rule instead of buried in one host's aspect.
+<Tabs>
+<TabItem label="Every user on a host">
 
-### `policy.route` versus `den.batteries.forward`
+```nix
+{
+  den.aspects.igloo.provides.to-users.homeManager.programs.git.enable = true;
+}
+```
 
-Both move a custom class's content into another class. `forward` is the
-older battery with more options in one call; `policy.route` is the policy
-effect it is built from. Den's own `os`, `user` and `wsl` classes use
-`route`. Reach for `route` in new code and for `forward` when you need one
-of its extras (per-item `each`, adapter modules) in a single expression.
+Git is enabled in the Home Manager settings for both users on `igloo`.
+The Home Manager configuration for `tux` on `iceberg` keeps its default.
 
-### A quirk versus a class key
+</TabItem>
+<TabItem label="Recipients selected by a rule">
 
-A class key carries **modules** into one module system. A quirk carries
-**data** (records, lists, packages) that any aspect can read and turn into
-config for whatever module system it writes. If the thing you are sharing
-is "open port 443", that is data: a quirk lets the firewall aspect,
-a monitoring aspect and a reverse proxy all read it. If it is
-"set `services.nginx.enable`", that is a module: use `nixos`.
+```nix
+{ den, lib, ... }:
+{
+  den.aspects.git.homeManager.programs.git.enable = true;
+  den.policies.git-for-selected-users = { host, user, ... }:
+    lib.optional (host.name == "igloo" && user.name == "tux") (
+      den.lib.policy.include den.aspects.git
+    );
+  den.schema.user.includes = [ den.policies.git-for-selected-users ];
+}
+```
+
+Git is enabled for `tux` on `igloo`. The policy returns an empty list
+for `pingu` on `igloo` and for `tux` on `iceberg`. The same `git`
+aspect can be included by another rule.
+
+</TabItem>
+</Tabs>
+
+## `policy.route` or `den.batteries.forward`
+
+Use `policy.route` when the pipeline has already collected modules in
+the source class and you want to send them into a target class.
+Use `den.batteries.forward` when you need to select a source aspect or
+entity for each item, or supply an adapter module. Both support delivery
+to a named receiver when the content needs to cross scopes. See
+[Custom Nix Classes](/guides/custom-classes/) and the
+[forward reference](/reference/batteries/forward/).
+
+## A quirk or a class key
+
+A port number is data. Emit it on a quirk if a firewall module, a monitor,
+and a reverse proxy all need to read it. Each consumer can use the
+number in its own configuration. A pipe can combine or move those
+values when the consumers live in different scopes.
+
+`services.nginx.enable = true` is already a NixOS setting. Put it under
+`nixos` so it reaches the appropriate module system.
 
 ## A decision path
 
 ```mermaid
 flowchart TD
-  Q1{"Is it NixOS / darwin / home-manager config?"}
-  Q1 -- "no, it's data others read" --> QK["quirk (+ pipes to cross scopes)"]
-  Q1 -- yes --> Q2{"Does it depend on which host or user?"}
-  Q2 -- yes --> PA["class module taking host / user, or a parametric aspect"]
-  Q2 -- no --> Q3{"Who should get it?"}
-  PA --> Q3
-  Q3 -- "one aspect's users" --> INC["includes"]
-  Q3 -- "every entity of a kind" --> SCH["den.schema.kind.includes / den.default"]
-  Q3 -- "entities matching a rule" --> POL["policy + policy.include"]
-  Q3 -- "only if other aspects are present" --> WHEN["policy.when + hasAspect"]
-  Q3 -- "the other side: host to users, user to host" --> WHERE["see Where Does My Config Land?"]
+  value{"What are you sharing?"}
+  value -- "values for consumers" --> quirk["quirk; use a pipe across scopes"]
+  value -- "configuration modules" --> klass["choose the class key"]
+  klass --> scope{"Where should it land?"}
+  scope -- "the including scope" --> inc["aspect includes"]
+  scope -- "every entity of a kind" --> schema["schema includes"]
+  scope -- "recipients selected by a rule" --> policy["policy include"]
+  scope -- "if another aspect is present" --> when["policy.when with hasAspect"]
+  scope -- "from a user into their OS account" --> account["user class"]
+  scope -- "from a user into the host at large" --> host["host delivery or user-aspects"]
+  scope -- "from a host to its users" --> provides["provides.to-users or a policy"]
+  scope -- "into another class" --> route["route or forward"]
 ```
 
-<Aside type="tip">
-When two mechanisms both work, pick the one that keeps the aspect ignorant
-of who uses it. Aspects that only describe behaviour can be moved, shared
-through namespaces, and reused in another flake unchanged.
-</Aside>
-
-## See also
-
-- [Core Principles](/explanation/core-principles/) -- why den separates behaviour from assignment
-- [Where Does My Config Land?](/explanation/where-config-lands/) -- scope rules for class content
-- [Policies](/explanation/policies/) and [Policy Activation](/explanation/policy-activation/)
-- [Quirks & Pipes](/guides/quirks/)
+See [Where Does My Config Land?](/explanation/where-config-lands/) when
+an aspect resolves but its modules are missing from the output you expected.
