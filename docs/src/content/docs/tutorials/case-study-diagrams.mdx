@@ -68,9 +68,8 @@ nix eval --raw --override-input den github:denful/den .#diagrams.scope-topology 
 
 The filter drops the embedded theme directive, class definitions and
 node styles. The gallery uses this filter and trims trailing blank lines.
-den-diagram 3ba2e47f doesn't escape double quotes inside node labels, so
-the gallery escapes them by hand as `#quot;`. It also leaves edge labels
-with parentheses unquoted, so the gallery quotes them, as in `-->|"…"|`.
+den-diagram 268bdbd9 doesn't escape double quotes inside node labels, so
+the gallery escapes them by hand as `#quot;`.
 
 ## A gallery
 
@@ -156,7 +155,7 @@ graph TD
   end
   subgraph ctx_host_devbox["host: devbox"]
   monitoring__alerting[/"monitoring/alerting"\]:::monitoring__alerting_c
-  backup["backup"]:::backup_c
+  backup{{"backup"}}:::backup_c
   desktop["desktop"]:::desktop_c
   virtualization__docker[/"virtualization/docker"\]:::virtualization__docker_c
   gdm["gdm"]:::gdm_c
@@ -226,6 +225,7 @@ graph TD
   end
   subgraph ctx_host_devbox["host: devbox"]
   monitoring__alerting[/"monitoring/alerting"\]:::monitoring__alerting_c
+  backup{{"backup"}}:::backup_c
   desktop["desktop"]:::desktop_c
   gdm["gdm"]:::gdm_c
   monitoring["monitoring"]:::monitoring_c
@@ -240,6 +240,7 @@ graph TD
   devbox --> server
   devbox --> workstation
   server --> monitoring__alerting
+  server --> backup
   server --> monitoring
   server --> monitoring__nginx_exporter
   server --> monitoring__node_exporter
@@ -257,13 +258,15 @@ graph TD
 ### Which policies fired, and where
 
 The Fleet Demo's `diagrams.policy-resolution` labels each parent-to-child
-edge with recorded policy names for the parent's entity kind. An edge can
-list several names. For example, the host-to-user edges show collector
-policies as well as `env-users`. The template's `env-users` policy
-grants Alice access to both environments and Bob access to staging.
+edge with the policy that created the child scope, which `captureFleet`
+records as `scopeSourcePolicy`. From the `flake` root, `to-fleet` creates
+the fleet and `flake-to-systems` the per-system scope. Each host-to-user
+edge names `env-users`, the template's policy that grants Alice access to
+both environments and Bob access to staging.
 
 ```mermaid
 graph TD
+  flake(["flake"])
   environment_prod_fleet_fleet{{"environment: prod"}}
   environment_prod_fleet_fleet_host_lb_prod["host: lb-prod"]
   environment_prod_fleet_fleet_host_lb_prod_user_alice(["user: alice"])
@@ -280,15 +283,17 @@ graph TD
 
   fleet_fleet -->|fleet-to-envs| environment_prod_fleet_fleet
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_lb_prod
-  environment_prod_fleet_fleet_host_lb_prod -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_prod_fleet_fleet_host_lb_prod_user_alice
+  environment_prod_fleet_fleet_host_lb_prod -->|env-users| environment_prod_fleet_fleet_host_lb_prod_user_alice
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_web_prod_1
-  environment_prod_fleet_fleet_host_web_prod_1 -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_prod_fleet_fleet_host_web_prod_1_user_alice
+  environment_prod_fleet_fleet_host_web_prod_1 -->|env-users| environment_prod_fleet_fleet_host_web_prod_1_user_alice
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_web_prod_2
-  environment_prod_fleet_fleet_host_web_prod_2 -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_prod_fleet_fleet_host_web_prod_2_user_alice
+  environment_prod_fleet_fleet_host_web_prod_2 -->|env-users| environment_prod_fleet_fleet_host_web_prod_2_user_alice
   fleet_fleet -->|fleet-to-envs| environment_staging_fleet_fleet
   environment_staging_fleet_fleet -->|env-to-hosts| environment_staging_fleet_fleet_host_web_staging
-  environment_staging_fleet_fleet_host_web_staging -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_staging_fleet_fleet_host_web_staging_user_alice
-  environment_staging_fleet_fleet_host_web_staging -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_staging_fleet_fleet_host_web_staging_user_bob
+  environment_staging_fleet_fleet_host_web_staging -->|env-users| environment_staging_fleet_fleet_host_web_staging_user_alice
+  environment_staging_fleet_fleet_host_web_staging -->|env-users| environment_staging_fleet_fleet_host_web_staging_user_bob
+  flake -->|to-fleet| fleet_fleet
+  flake -->|flake-to-systems| system_x86_64_linux
 ```
 
 ### Who feeds whom
