@@ -97,9 +97,12 @@ let
         alreadyDispatched = ((state.dispatchedPolicies or (_: { })) null) ? ${dispatchKey};
         # Policies fire where they're registered — scope-local only.
         # Cascade happens through effects (resolves/includes), not re-dispatch.
-        aspectPolicies = withRegistrants state scope (
+        # A kind pushed onto an existing scope (microvm-host on host) does not
+        # re-run what that scope's earlier dispatch ran: kind is not part of an instance.
+        ranHere = ((state.installDispatched or (_: { })) null).${scope} or { };
+        aspectPolicies = removeAttrs (withRegistrants state scope (
           ((state.scopedAspectPolicies or (_: { })) null).${scope} or { }
-        );
+        )) (builtins.attrNames ranHere);
         resolveCtx = currentCtx // {
           __entityKind = entityKind;
         };
