@@ -28,14 +28,14 @@ import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/
 ## Pick your starting point
 
 <CardGrid>
-  <LinkCard title="Build your first host" href="/tutorials/minimal/" description="Start from a fresh flake template and build a working NixOS host in minutes." />
+  <LinkCard title="Build your first host" href="/tutorials/minimal/" description="Build one NixOS configuration with Den's minimal flake template." />
   <LinkCard title="Bring your /etc/nixos config" href="/guides/from-zero-to-den/" description="Move an existing non-flake NixOS installation to Den, stage by stage." />
-  <LinkCard title="Migrate a flake" href="/guides/from-flake-to-den/" description="Adopt Den incrementally inside an existing flake, one host or module at a time." />
+  <LinkCard title="Migrate a flake" href="/guides/from-flake-to-den/" description="Adopt Den one host at a time while keeping your existing flake and modules." />
   <LinkCard title="Look up an option or function" href="/reference/" description="Exact reference for every den.* option, battery, den.lib function, and flake output." />
   <LinkCard title="Find a task" href="/guides/" description="Task-oriented guides for hosts, users, homes, quirks, overlays, and extensions." />
   <LinkCard title="Which mechanism?" href="/explanation/choosing-a-mechanism/" description="Choose between includes, policies, provides, quirks, or a custom class." />
   <LinkCard title="Documentation overview" href="/overview/" description="Browse the full site map organised by what you are trying to do." />
-  <LinkCard title="Why Den?" href="/motivation/" description="Why feature-oriented aspects replace duplicated host-first Nix files." />
+  <LinkCard title="Why Den?" href="/motivation/" description="How and why Den came to be: sharing reusable, cross-class Nix configurations." />
 </CardGrid>
 
 ## Testimonials
@@ -63,12 +63,12 @@ import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/
 
 Traditional Nix configurations are host-first. Enabling Bluetooth on three machines means repeating configuration across hosts and splitting it again between NixOS and Home Manager:
 
-```nix
+```text
 # Without Den — duplicated across hosts and module systems
 hosts/laptop/configuration.nix   # hardware.bluetooth.enable = true
 hosts/laptop/home.nix            # services.blueman-applet.enable = true
 hosts/desktop/configuration.nix  # hardware.bluetooth.enable = true (again)
-hosts/mac/darwin.nix             # homebrew.casks = [ "blueutil" ] (different syntax)
+hosts/mac/darwin.nix             # homebrew.brews = [ "blueutil" ] (different syntax)
 ```
 
 ## The Den Way
@@ -76,22 +76,32 @@ hosts/mac/darwin.nix             # homebrew.casks = [ "blueutil" ] (different sy
 Write each feature once as an **aspect**, covering every platform it touches:
 
 ```nix
-# With Den — one aspect configures every platform
+# Partial: a module taking { den, lib, ... }. The hosts laptop, desktop
+# (NixOS) and mac (nix-darwin) and their Home Manager users are declared elsewhere.
 den.aspects.bluetooth = {
   nixos.hardware.bluetooth.enable = true;
-  homeManager.services.blueman-applet.enable = true;
-  darwin.homebrew.casks = [ "blueutil" ];
+  darwin.homebrew.brews = [ "blueutil" ];
+  # blueman-applet is Linux-only, so send it to the users of NixOS hosts.
+  provides.to-users = { host, ... }: lib.optionalAttrs (host.class == "nixos") {
+    homeManager.services.blueman-applet.enable = true;
+  };
 };
 
-# Every host that includes it receives the right config for its platform
+# Every host that includes it receives the config for its platform
 den.aspects.laptop.includes = [ den.aspects.bluetooth ];
 den.aspects.desktop.includes = [ den.aspects.bluetooth ];
+den.aspects.mac.includes = [ den.aspects.bluetooth ];
 ```
+
+Laptop and desktop get Bluetooth and their users get the Blueman applet;
+mac gets a `blueutil` entry in its nix-darwin Brewfile. nix-darwin installs it
+only when `homebrew.enable = true`, `homebrew.user` is set and Homebrew is
+installed on the Mac.
 
 Host and user data flow into class modules automatically alongside standard NixOS module arguments — without manual `specialArgs` wiring:
 
 ```nix
-# Den context args and NixOS module args coexist in one function
+# Partial: Den context args and NixOS module args coexist in one function
 den.aspects.laptop.nixos = { host, config, pkgs, ... }: {
   networking.hostName = host.name;
 };
@@ -99,15 +109,15 @@ den.aspects.laptop.nixos = { host, config, pkgs, ... }: {
 
 ## How It Works
 
-Den lets you organize NixOS, nix-darwin, Home Manager, hjem, nix-maid, and custom module systems around reusable [aspects](/explanation/core-principles/). A pure [algebraic effects](/explanation/effects/) pipeline resolves your aspects per host and user, giving you extensible [policies](/explanation/policies/) for fleet topology, [diagrams](/explanation/diagrams/) of what lands where, and [custom classes](/guides/custom-classes/) for any other Nix module domain.
+Den lets you organize NixOS, nix-darwin, Home Manager, hjem, nix-maid, and custom module systems around reusable [aspects](/explanation/aspects/). A pure [algebraic effects](/explanation/effects/) pipeline resolves your aspects per host and user, giving you extensible [policies](/explanation/policies/) for fleet topology, [diagrams](/explanation/diagrams/) of what lands where, and [custom classes](/guides/custom-classes/) for any other Nix module domain.
 
 <div style="display: grid; grid-template-columns: 1fr 1fr; grid-gap: 20px;">
 <div>
 ```mermaid
 graph LR
-  H["host stage {host}"] --> U["user stage {host, user} (for each user)"]
-  U --> HM["aspect provides homeManager/home class"]
-  H --> OS["aspect provides nixos/darwin class"]
+  H["host scope {host}"] --> U["user scope {host, user} (for each user)"]
+  U --> HM["homeManager / user class modules"]
+  H --> OS["nixos / darwin class modules"]
 ```
 </div>
 <div>
@@ -121,8 +131,8 @@ flowchart BT
   n --> server["server (NixOS)"]
   n --> laptop["laptop (NixOS)"]
   d --> mac["mac (Darwin)"]
-  h --> laptop
-  h --> mac
+  h -->|"to its users"| laptop
+  h -->|"to its users"| mac
   h --> standalone["alice (standalone HM)"]
 ```
 </div>
@@ -138,7 +148,7 @@ Browse all starter templates, repository demos, and architecture case studies in
   <LinkCard title="Case Study: Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
   <LinkCard title="Quirk Recipes" href="/guides/quirk-recipes/" description="Language aspects that configure every editor, per-aspect persistence, and shared overlays." />
   <LinkCard title="Fleet Demo" href="/tutorials/fleet-demo/" description="Environments, many hosts, and cross-host data in a runnable repository demo." />
-  <LinkCard title="MicroVM" href="/tutorials/microvm/" description="Model MicroVM guests as custom Den entities." />
+  <LinkCard title="MicroVM" href="/tutorials/microvm/" description="Run a MicroVM on its own, or configure a guest as part of a NixOS host." />
 </CardGrid>
 
 ## Den as a library
@@ -147,13 +157,13 @@ Use `den.lib` directly to compose any Nix module domain outside NixOS, Darwin, a
 
 <CardGrid>
   <Card title="Aspect-Oriented" icon="puzzle">
-    [Aspects](/explanation/aspects/) bundle NixOS, Darwin, Home Manager, or [custom class](/guides/custom-classes/) config in one composable unit. Includes form a DAG and aspects nest cleanly.
+    [Aspects](/explanation/aspects/) bundle NixOS, Darwin, Home Manager, or [custom class](/guides/custom-classes/) config in one composable unit. Aspects include and nest other aspects, and Den includes each named aspect once per scope.
   </Card>
   <Card title="Extensible Effects Pipeline" icon="right-arrow">
     Built on [algebraic effects](/explanation/effects/) via `nix-effects`. [Policies](/explanation/policies/) shape entity topology and bind context without hardcoding host-user hierarchies.
   </Card>
   <Card title="No Lock-in" icon="open-book">
-    Works with flake-parts, plain flakes, or [without flakes at all](/tutorials/noflake/). Apply the same aspect composition to Terraform, NixVim, or your own Nix module domain.
+    Works with flake-parts, plain flakes, or [without flakes at all](/tutorials/noflake/). Apply the same aspect composition to [Terranix](/tutorials/terranix-demo/), [nvf](/tutorials/nvf-standalone/), or your own Nix module domain.
   </Card>
   <Card title="Shareable Aspects & Diagrams" icon="star">
     Publish and consume aspect libraries with [Namespaces](/guides/namespaces/), and inspect resolution graphs with [Diagrams](/explanation/diagrams/).
@@ -166,7 +176,7 @@ On top of `den.lib`, Den ships ready-made schemas, policies, and batteries for N
 
 ```mermaid
 flowchart LR
-  Schema["den.hosts / den.homes"] --> Pipeline["den.policies pipeline"]
+  Schema["den.hosts / den.users / den.homes"] --> Pipeline["den.policies pipeline"]
   Aspects["den.aspects"] --> Pipeline
   Batteries["den.batteries"] --> Pipeline
   Pipeline --> Resolve["Resolution"]
@@ -175,7 +185,7 @@ flowchart LR
 
 <Steps>
 1. **Schema** — `den.hosts`, `den.users`, and `den.homes` declare machines, shared users, and standalone homes with extensible `den.schema` modules.
-2. **Aspects** — `den.aspects.*` bundles per-class configs (`nixos`, `darwin`, `homeManager`, or any custom class) with `.includes` forming a DAG and nested aspects forming a tree.
+2. **Aspects** — `den.aspects.*` bundles per-class configs (`nixos`, `darwin`, `homeManager`, or any custom class) with `includes` referencing other aspects and nested aspects forming a tree.
 3. **Policies & Batteries** — `den.policies` fan out across entity kinds (`{host}` → `{host, user}`, `{home}`) and bind context. Built-in batteries integrate Home Manager, hjem, nix-maid, WSL, and common host/user patterns.
 4. **Resolution** — Functions receive entity data automatically based on their argument shape. [Class modules](/explanation/class-modules/) accept Den context and NixOS module arguments in one function.
 5. **Output** — Each host or home is instantiated into `nixosConfigurations`, `darwinConfigurations`, or `homeConfigurations` (or your own flake outputs).
