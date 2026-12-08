@@ -317,5 +317,89 @@ in
       }
     );
 
+    # The flake-parts-modules template's shape, without a flake-parts input:
+    # routes into class `flake-parts` with no receiver collect a host's
+    # package and a user's test through a policy that resolves the hosts
+    # under the flake-parts scope. The evalModules below stands in for
+    # perSystem, which reads the same flat resolve (modules/outputs.nix).
+    test-flake-parts-route-collects-host-and-user-content = denTest (
+      { den, ... }:
+      let
+        toFlakeParts = fromClass: path: [
+          (den.lib.policy.route {
+            inherit fromClass path;
+            intoClass = "flake-parts";
+            collectSubtree = true;
+          })
+        ];
+        perSystem = lib.evalModules {
+          modules = [
+            {
+              options.packages = lib.mkOption {
+                type = lib.types.lazyAttrsOf lib.types.raw;
+                default = { };
+              };
+              options.nix-unit.tests = lib.mkOption {
+                type = lib.types.lazyAttrsOf lib.types.raw;
+                default = { };
+              };
+            }
+            (den.lib.aspects.resolve "flake-parts" (den.lib.resolveEntity "flake-parts" { }))
+          ];
+        };
+      in
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.classes.tests = { };
+        den.schema.flake-parts.isEntity = true;
+        den.policies.packages-into-flake-parts = _: toFlakeParts "packages" [ "packages" ];
+        den.policies.tests-into-flake-parts =
+          _:
+          toFlakeParts "tests" [
+            "nix-unit"
+            "tests"
+          ];
+        den.policies.flake-parts-resolves-hosts =
+          _:
+          map (host: den.lib.policy.resolve.to "host" { inherit host; }) (
+            builtins.concatMap builtins.attrValues (builtins.attrValues den.hosts)
+          );
+        den.schema.flake-parts.includes = [
+          den.policies.packages-into-flake-parts
+          den.policies.tests-into-flake-parts
+          den.policies.flake-parts-resolves-hosts
+        ];
+        den.aspects.igloo.packages.host-package = "from-igloo";
+        den.aspects.tux.tests.test-from-tux = {
+          expr = 1;
+          expected = 1;
+        };
+
+        expr = {
+          packages = builtins.attrNames perSystem.config.packages;
+          tests = builtins.attrNames perSystem.config.nix-unit.tests;
+        };
+        expected = {
+          packages = [ "host-package" ];
+          tests = [ "test-from-tux" ];
+        };
+      }
+    );
+
+    # The flake-parts exemption leaves #694's boundary in place: once the
+    # migration is acknowledged, a user's own `nixos` content stays with the
+    # user and does not reach the host.
+    test-user-nixos-content-stays-with-user = denTest (
+      { den, igloo, ... }:
+      {
+        den.migrations.user-host-content.acknowledged = true;
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.tux.nixos.environment.etc.user-leak.text = "from tux";
+
+        expr = igloo.environment.etc ? user-leak;
+        expected = false;
+      }
+    );
+
   };
 }
