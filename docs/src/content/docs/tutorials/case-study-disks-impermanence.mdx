@@ -9,8 +9,8 @@ import { Aside } from '@astrojs/starlight/components';
 Adapted from a production NixOS fleet flake where every server wipes its root
 on boot. Hostnames and disk ids here are placeholders. The den-side flow on
 this page (per-host device, `persist` and `persistHome` collection, rollback
-gating, a host without impermanence) was checked with a `denTest` probe
-against stub `disko` and `impermanence` modules.
+gating, a host without impermanence) was evaluated against the real `disko`,
+`impermanence` and `home-manager` flake inputs.
 </Aside>
 
 ## The problem
@@ -56,6 +56,47 @@ The answer below keeps each fact in one place:
    `environment.persistence`.
 5. The rollback that runs on boot is picked by which layout the host includes.
 
+## Before you start
+
+The modules on this page add disks and persistence to hosts that are
+otherwise complete. Each host still needs its usual base: state versions, a
+user account, a boot loader and, on ZFS, a `networking.hostId`. The fleet on
+this page was evaluated with this base:
+
+```nix
+# Partial. A stand-in base for this walkthrough. Use each machine's real boot
+# loader, host ID and state versions.
+{ den, ... }:
+{
+  den.default.nixos = {
+    system.stateVersion = "26.05";
+    boot.loader.systemd-boot.enable = true;
+  };
+  den.default.homeManager.home.stateVersion = "26.05";
+  den.default.includes = [ den.batteries.define-user ];
+
+  # ZFS needs a host ID. forceImportRoot = false is the setting NixOS recommends.
+  den.aspects.igloo.nixos = {
+    networking.hostId = "8425e349";
+    boot.zfs.forceImportRoot = false;
+  };
+
+  # floe has no disk layout aspect, so it brings its own root filesystem.
+  den.aspects.floe.nixos.fileSystems."/" = {
+    device = "/dev/disk/by-label/nixos";
+    fsType = "ext4";
+  };
+}
+```
+
+`den.batteries.define-user` creates each user's account. Without it, `tux`
+has no home directory (`/var/empty`), and impermanence would keep
+`/var/empty/.local/share/nvim` instead of `/home/tux/.local/share/nvim`.
+
+The device setting below also needs the `settings` generator: follow steps 1
+to 3 of the [Aspect Settings quick start](/guides/aspect-settings/#quick-start)
+(`den.reservedKeys`, `_settings-type.nix` and the host `settings` option).
+
 ## The pieces
 
 ### 1. Import a module where it is used
@@ -64,6 +105,7 @@ A flake input's NixOS module is ordinary module content, so it goes into the
 `imports` of the aspect that sets its options:
 
 ```nix
+# Partial. The disko layout is elided; the full one is in step 2.
 { inputs, ... }:
 {
   den.aspects.disk.zfs.nixos = {
@@ -101,10 +143,10 @@ host option defaulting to `hosts/<name>/facter.json`).
 
 The source config has one aspect per layout: `disk.zfs-disk-single` (an
 encrypted ZFS pool) and `disk.btrfs-disko` (LUKS plus btrfs subvolumes). This
-page shortens them to `disk.zfs` and `disk.btrfs`. Both produce the same mount
-points, `/`, `/nix`, `/home`, `/persist` (and `/cache`, see
-[below](#a-second-lifetime-cache)), so nothing above the disk layer has to
-know which one a host uses.
+page shortens them to `disk.zfs` and `disk.btrfs`. Both mount `/`, `/nix`,
+`/home` and `/persist`, so nothing above the disk layer has to know which one
+a host uses. A `/cache` volume can be added to both; see
+[below](#a-second-lifetime-cache).
 
 <Aside type="note" title="Rolling back with ZFS and btrfs snapshots">
 ZFS and btrfs both take **snapshots**: a read-only, instant copy of a
@@ -184,8 +226,9 @@ The ZFS layout, trimmed to the parts that matter here:
         };
       };
 
-      # impermanence bind-mounts from /persist during early boot
+      # impermanence bind-mounts from /persist into / and /home during early boot
       fileSystems."/persist".neededForBoot = true;
+      fileSystems."/home".neededForBoot = true;
     };
   };
 }
@@ -195,6 +238,8 @@ The btrfs layout has the same shape. Its root is a subvolume plus a read-only
 `root-blank` snapshot taken in `postCreateHook`:
 
 ```nix
+# Partial. Goes in a module like the ZFS one (needs `lib` and `inputs`); leaves
+# out LUKS, the ESP and swap.
 den.aspects.disk.btrfs = {
   settings.device = lib.mkOption { type = lib.types.str; };
 
@@ -217,12 +262,14 @@ den.aspects.disk.btrfs = {
           subvolumes = {
             "/root"    = { mountpoint = "/"; };
             "/nix"     = { mountpoint = "/nix"; };
+            "/home"    = { mountpoint = "/home"; };
             "/persist" = { mountpoint = "/persist"; };
           };
         };
       };
     };
     fileSystems."/persist".neededForBoot = true;
+    fileSystems."/home".neededForBoot = true;
   };
 };
 ```
@@ -250,6 +297,8 @@ disk, or an `abort` asking for `device_id` if there are several. That logic
 is user code inside the aspect's `nixos` module:
 
 ```nix
+# Partial. A binding inside the layout's `nixos` module, where `cfg` is the
+# aspect's settings and `config` the host's NixOS config.
 disk-device =
   if cfg.device_id != "" then cfg.device_id
   else
@@ -268,6 +317,7 @@ disk-device =
 has the short version of this pattern. Four quirks, one per volume and level:
 
 ```nix
+# Partial. Module body; the aspects that emit these quirks follow.
 den.quirks.persist.description     = "System paths kept on /persist";
 den.quirks.cache.description       = "System paths kept on /cache";
 den.quirks.persistHome.description = "Home paths kept on /persist";
@@ -277,6 +327,7 @@ den.quirks.cacheHome.description   = "Home paths kept on /cache";
 A service aspect lists its paths next to the config that creates them:
 
 ```nix
+# Partial. Module body; uses the quirks declared above.
 den.aspects.postgres = {
   nixos.services.postgresql.enable = true;
   persist.directories = [ "/var/lib/postgresql" ];
@@ -287,9 +338,9 @@ den.aspects.openssh = {
   persist.directories = [ "/etc/ssh" ];
 };
 
-den.aspects.vscode = {
-  homeManager.programs.vscode.enable = true;
-  persistHome.directories = [ ".config/Code" ];
+den.aspects.neovim = {
+  homeManager.programs.neovim.enable = true;
+  persistHome.directories = [ ".local/share/nvim" ];
 };
 ```
 
@@ -307,7 +358,6 @@ and includes the collector and the rollbacks:
     includes = [
       den.aspects.impermanence.collect
       den.aspects.impermanence.rollback-zfs
-      den.aspects.impermanence.rollback-btrfs
     ];
 
     settings.wipeRootOnBoot = lib.mkOption {
@@ -319,7 +369,10 @@ and includes the collector and the rollbacks:
     nixos = {
       imports = [ inputs.impermanence.nixosModules.impermanence ];
       environment.persistence."/persist" = {
+        # optional: hide the bind mounts from file managers (default false)
         hideMounts = true;
+        # users and groups without a fixed uid/gid keep them across reboots
+        directories = [ "/var/lib/nixos" ];
         files = [
           "/etc/machine-id"
           "/etc/adjtime"
@@ -336,6 +389,7 @@ list with one entry per aspect that set it, so the collector flattens and
 de-duplicates:
 
 ```nix
+# Partial. Module body; reads the quirks declared above.
 den.aspects.impermanence.collect = {
   nixos = { persist, lib, ... }: {
     environment.persistence."/persist" = {
@@ -368,6 +422,7 @@ on the layout the host includes, with
 [`host.hasAspect`](/explanation/structural-introspection/#reading-structure-entityhasaspect):
 
 ```nix
+# Partial. Module body; needs `den` in scope for `host.hasAspect`.
 den.aspects.impermanence.rollback-zfs.nixos = { host, config, lib, ... }: {
   config = lib.mkIf (host.hasAspect den.aspects.disk.zfs && host.settings.impermanence.wipeRootOnBoot) {
     boot.initrd.systemd.services.rollback-root = {
@@ -384,9 +439,10 @@ den.aspects.impermanence.rollback-zfs.nixos = { host, config, lib, ... }: {
 };
 ```
 
-`rollback-btrfs` is the same, gated on `disk.btrfs`, with a script that
-mounts the top-level volume, deletes `root` (and any subvolumes nested under
-it first), and snapshots `root-blank` back to `root`.
+This page doesn't print `rollback-btrfs`. Write it the same way, gated on
+`disk.btrfs`, with a script that mounts the top-level volume, deletes `root`
+(and any subvolumes nested under it first), and snapshots `root-blank` back
+to `root`. Then add it to `impermanence.includes` next to `rollback-zfs`.
 
 Gating happens inside `config = lib.mkIf …`, not around the whole module, so
 the module's structure stays the same whatever the condition is.
@@ -399,7 +455,7 @@ Two impermanent hosts with different layouts, and one ordinary host:
 { den, ... }:
 {
   den.hosts.x86_64-linux.igloo = {
-    users.tux = { };
+    users.tux.classes = [ "user" "homeManager" ];
     settings.disk.zfs.device = "/dev/disk/by-id/nvme-EXAMPLE_0001";
   };
 
@@ -423,7 +479,7 @@ Two impermanent hosts with different layouts, and one ordinary host:
   ];
   den.aspects.floe.includes = [ den.aspects.openssh ];
 
-  den.aspects.tux.includes = [ den.batteries.host-aspects den.aspects.vscode ];
+  den.aspects.tux.includes = [ den.batteries.host-aspects den.aspects.neovim ];
 }
 ```
 
@@ -432,13 +488,13 @@ What each host gets:
 | | igloo | iceberg | floe |
 |---|---|---|---|
 | `disko.devices.disk.main.device` | `…nvme-EXAMPLE_0001` | `…ata-EXAMPLE_0002` | no disko |
-| `environment.persistence."/persist".directories` | `/etc/ssh`, `/var/lib/postgresql` | `/etc/ssh` | no option |
+| `environment.persistence."/persist".directories` | `/var/lib/nixos`, `/etc/ssh`, `/var/lib/postgresql` | `/var/lib/nixos`, `/etc/ssh` | no option |
 | rollback service in initrd | yes (ZFS) | no (`wipeRootOnBoot = false`) | no |
-| tux's `home.persistence."/persist".directories` | `.config/Code` | | |
+| tux's `home.persistence."/persist".directories` | `.local/share/nvim` | | |
 
-Each row was checked by the probe, with stub modules standing in for disko
-and impermanence. The probe had only the ZFS rollback, so the iceberg cell
-shows that the ZFS rollback stays off on a btrfs host.
+Each row was checked against the real disko, impermanence and Home Manager
+flake inputs, using the base from [Before you start](#before-you-start) and
+the modules printed on this page.
 
 Adding `postgres` to `iceberg` adds `/var/lib/postgresql` to its persistence
 list, with no edit to the impermanence aspect. Removing `openssh` from a host
@@ -456,7 +512,7 @@ flowchart LR
     PG["postgres<br/>persist"]
   end
   subgraph TX["aspects tux includes"]
-    VS["vscode<br/>persistHome"]
+    VS["neovim<br/>persistHome"]
   end
   C["impermanence.collect"]
   RB["impermanence.rollback-zfs<br/>mkIf host.hasAspect disk.zfs"]
@@ -486,10 +542,10 @@ config. Without it, `home.persistence."/persist"` is never set: the flake
 still evaluates, and the home paths just aren't kept.
 
 With `host-aspects`, the `persistHome` pool holds both the user's own
-entries (`vscode` included by `tux`) and entries from aspects the host
+entries (`neovim` included by `tux`) and entries from aspects the host
 includes. If `igloo` also included a `firefox` aspect with
 `persistHome.directories = [ ".mozilla" ]`, tux's list would be
-`.mozilla` and `.config/Code`.
+`.mozilla` and `.local/share/nvim`.
 
 If you don't want `host-aspects`, include the collector on the user instead
 (`den.aspects.tux.includes = [ den.aspects.impermanence.collect ];`); then
@@ -523,6 +579,8 @@ separate dataset with its own snapshot and backup policy. The `cache` and
 `cacheHome` quirks and a second block in the collector are the whole cost:
 
 ```nix
+# Partial. Replaces the collector's `nixos` module above; the `/cache` volume
+# is not in the layouts printed here.
 den.aspects.impermanence.collect.nixos = { persist, cache, lib, ... }:
   let
     merge = entries: {
@@ -537,9 +595,11 @@ den.aspects.impermanence.collect.nixos = { persist, cache, lib, ... }:
 den.aspects.attic.cache.directories = [ "/var/lib/atticd" ];
 ```
 
-The `/cache` entry in `environment.persistence` also needs `hideMounts` and a
-`/cache` dataset in each layout. The probe measured only the `persist` and
-`persistHome` pools; `cache` works the same way.
+The `/cache` entry also needs a `/cache` dataset or subvolume in each layout,
+mounted in the initrd like `/persist`
+(`fileSystems."/cache".neededForBoot = true`), because impermanence
+bind-mounts from it during early boot. This page's check covered only the
+`persist` and `persistHome` pools; `cache` works the same way.
 
 ## Pitfalls
 
@@ -591,8 +651,10 @@ On btrfs, delete subvolumes nested under `root` (systemd creates some for
 containers) before deleting `root` itself.
 
 **`/persist` must be mounted in the initrd.** Set
-`fileSystems."/persist".neededForBoot = true` in each layout. The source
-config sets it for `/nix`, `/home` and `/cache` too.
+`fileSystems."/persist".neededForBoot = true` in each layout, and the same for
+`/home` when it is a separate volume and users persist home paths; otherwise
+impermanence's assertion stops the build. The source config sets it for
+`/nix` and `/cache` too.
 
 **Check directory permissions impermanence creates.** When impermanence
 creates `/var/lib` and `/var/lib/private` for bind mounts, they can end up
