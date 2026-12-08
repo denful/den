@@ -21,6 +21,7 @@ pattern, not a battery — copy it and adapt the data model to your fleet.
 With den's defaults, users are declared per host:
 
 ```nix
+# Partial. Host declarations only.
 den.hosts.x86_64-linux.igloo.users.tux = { };
 den.hosts.x86_64-linux.iceberg.users.tux = { };
 den.hosts.x86_64-linux.iceberg.users.alice = { };
@@ -94,9 +95,13 @@ only sees the entities the policies resolve.
 ## Worked example
 
 Three files, for any flake-parts + `import-tree` den flake with home-manager
-wired (the [`default` template](/tutorials/default/) is enough). They replace
-its host and user declarations; keep your own `den.default` for
-`stateVersion` and hardware.
+wired (the [`default` template](/tutorials/default/) is enough). In the
+template, delete `modules/hosts.nix` and `modules/tux.nix`, which declare the
+sample host, user and a `tux` aspect whose `primary-user` battery adds other
+groups, and add the hardware stub `defaults.nix` gives `igloo` for `iceberg`
+too. Keep your own `den.default` for hardware and
+`stateVersion`, including `den.default.homeManager.home.stateVersion`: the
+`userType` below puts every ACL user in the `homeManager` class.
 
 ### 1. Schema
 
@@ -186,7 +191,9 @@ entry type from the kind itself, so any `den.schema.environment.imports` /
 `den.schema.user.imports` you add later apply to registry entries too, and
 passing `strict = den.schema.<kind>.isStrict` closes the entries whenever
 the kind is [strict](/explanation/entities/#strict-mode). A plain
-`types.submodule` that imports the kind stays open.
+`types.submodule` that imports the kind refuses every undeclared field
+whatever `isStrict` says, and its entries lack the `name` and `resolved` den's
+entities carry (see [Define Your Own Entity Kind](/guides/custom-entity-kinds/#2-the-registry-instances-of-the-kind)).
 
 An `mkInstanceType` entry already declares `name`, defaulting to its
 attribute key, so read it as `config.name` (or the `name` module argument)
@@ -252,7 +259,12 @@ in
 
   den.schema.flake.includes = [ den.policies.to-environments ];
   den.schema.environment.includes = [ den.policies.environment-to-hosts ];
-  den.schema.host.includes = [ den.policies.acl-users ];
+  # user-aspects lets each host take its admitted users' nixos content,
+  # here the POSIX groups below.
+  den.schema.host.includes = [
+    den.policies.acl-users
+    den.batteries.user-aspects
+  ];
 
   # The environment walk replaces den's default host and user walks.
   den.schema.host.excludes = [ den.policies.host-to-users ];
@@ -277,14 +289,26 @@ in
 }
 ```
 
+The POSIX groups are `nixos` content written in each user's scope. A user's
+host-class content stays with the user unless the host accepts it, so the
+hosts include [`den.batteries.user-aspects`](/reference/batteries/user-aspects/).
+Without it the groups reach a host only through den's
+[transition default](/explanation/crossing-scopes/#the-transition-defaults),
+which warns, and once you set
+`den.migrations.user-host-content.acknowledged = true` every `extraGroups`
+list is empty.
+
 `acl-users` destructures `environment` although it runs at host scope: a
 host resolved under an environment scope inherits that binding, so the policy
 sees the host's own environment without looking it up.
 
 <Aside>
-Excluding `host-to-users` means `den.hosts.<sys>.<host>.users` is ignored.
-Every user now comes from `acl.users`. To keep a few hand-declared users,
-leave `host-to-users` in place and make sure the two sets do not overlap.
+Excluding `host-to-users` stops den's default user walk, but a home
+environment battery still resolves its own class's users from
+`den.hosts.<sys>.<host>.users`. A user listed there with the `homeManager`
+class is not an `acl.users` record, so the POSIX-group aspect fails on it
+(`attribute 'groups' missing`) and the host doesn't evaluate. Declare every
+user in `acl.users`, and leave `den.hosts.<sys>.<host>.users` empty.
 </Aside>
 
 ### 3. Data
@@ -386,6 +410,8 @@ Any class module or parametric aspect under a host can take `environment`
 as a context argument, exactly like `host` or `user`:
 
 ```nix
+# Partial. A module body; include acme on the hosts, for example through
+# den.default.includes.
 den.aspects.acme.nixos =
   { environment, ... }:
   {
@@ -404,6 +430,8 @@ Quirk emitters can take `environment` too, so records collected across hosts can
 environment:
 
 ```nix
+# Partial. A module body; include node-exporter on the hosts and add a
+# collecting policy, as in Quirks & Pipes.
 den.quirks.monitoring-targets.description = "Scrape targets";
 
 den.aspects.node-exporter.monitoring-targets =
@@ -440,7 +468,10 @@ in
       { host, user }:
       {
         name = "login-users/${user.userName}@${host.name}";
-        login-users = { inherit (user) name groups; };
+        login-users = {
+          name = user.userName;
+          inherit (user) groups;
+        };
       }
     )
   ];
@@ -468,6 +499,8 @@ every user (admitted anywhere or not) and every group labelled
 `let` or a `_module.args` value):
 
 ```nix
+# Partial. let bindings in a module with config and lib, and closure
+# from acl-policies.nix in scope.
 oauthGroups = lib.filterAttrs (_: g: lib.elem "oauth-grant" g.labels) config.acl.groups;
 membersOf = group:
   lib.attrNames (lib.filterAttrs (_: u: lib.elem group (closure u.groups)) config.acl.users);
