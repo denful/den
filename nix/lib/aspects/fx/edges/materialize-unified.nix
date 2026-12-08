@@ -295,7 +295,9 @@ let
         if (r.collectSubtree or false) || r.intoClass == "flake" then
           subtreeScopes {
             inherit scopeParent;
-            isolated = if r.intoClass == "flake" then scopeIsolated else entityBoundary;
+            # flake-parts output routes have no receiver, so they are not the #694 leak.
+            isolated =
+              if r.intoClass == "flake" || r.intoClass == "flake-parts" then scopeIsolated else entityBoundary;
             root = r.sourceScopeId;
             allScopeIds = producerScopes;
           }

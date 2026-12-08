@@ -352,7 +352,8 @@ let
       provenanceLocs ? { },
     }:
     let
-      isFlakeRoute = route.intoClass == "flake";
+      # flake-parts output routes have no receiver, so they are not the #694 leak.
+      isFlakeRoute = route.intoClass == "flake" || route.intoClass == "flake-parts";
     in
     if (route.__fromProvenance or null) != null then
       byProvenance provenanceLocs route (
