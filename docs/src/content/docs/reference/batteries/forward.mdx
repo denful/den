@@ -1,0 +1,46 @@
+---
+title: "den.batteries.forward"
+description: "Send collected class modules to a target class and option path."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A generic forwarding primitive that creates custom Nix classes by routing module contents from one class into a target submodule path. The `homeManager`, `hjem`, and `maid` integrations use it internally. (The `os`, `user`, and `wsl` classes use the lighter `den.lib.policy.route` instead -- see [Policies](/reference/policies/).)
+
+Call the factory and include the returned aspect. See [Custom Nix Classes](/guides/custom-classes/) for defining the source class and choosing the delivery mechanism.
+
+```nix
+# Partial. Declare igloo and iceberg and register the ssh-host-key class.
+den.aspects.iceberg.includes = [
+  ({ host }:
+    den.batteries.forward {
+      each = lib.filter (h: h.name != host.name) (lib.attrValues den.hosts.${host.system});
+      fromClass = _: "ssh-host-key";
+      intoClass = _: host.class;
+      intoPath = _: [ ];
+    })
+];
+```
+
+If `igloo` emits a file through `ssh-host-key`, the example forwards it into `iceberg`’s OS configuration. The source’s own OS configuration receives no file through this include.
+
+| Argument | Use |
+| --- | --- |
+| `each` | List of source items. Required. |
+| `fromClass` | Function from item to source class name. Required. |
+| `intoClass` | Function from item to destination class. Defaults to the source class’s `forwardTo.class`; evaluation fails when neither is set. |
+| `intoPath` | Function from item to option path. Defaults to `forwardTo.path` or `[ ]`. The returned path can also be a function of target module arguments. |
+| `fromAspect` | Function from item to source aspect. Defaults to the item’s `resolved` attribute if present and otherwise to the item. |
+| `fromCtx` | Function from item to context bindings for an attribute-set source, including a callable aspect. Den skips it for a plain function. |
+| `mapModule` | Function from item to a transformer of the collected module. Defaults to the identity transformer. |
+| `receiver` | Optional entity record to receive the modules. Normally the delivery uses its current scope. |
+| `guard` | Optional function of target arguments. Return a bool to allow or suppress the module, or return a function that selects the wrapper for this item. |
+| `adaptArgs` | Optional function that transforms target module arguments. It can return an argument set or a function of the item returning that set. |
+| `adapterModule` | Optional module for the adapter, as an attribute set or a function of the item. |
+| `evalConfig` | Defaults to `false`. On the direct path, `true` evaluates the source module and inserts its configuration at the target path. |
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/forward.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/forward.nix)
+</Aside>
+
+[All batteries](/reference/batteries/)
