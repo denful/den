@@ -88,7 +88,7 @@ writes to the partition of `currentScope`. The main ones:
 | `scopedAspectPolicies` | Policies registered while walking the scope |
 | `scopedDeferredIncludes` | Includes waiting for context the scope doesn't have yet |
 | `scopedIncludesChain` | The include ancestry of the aspect being walked |
-| `scopedConstraintRegistry` | Exclude and substitute constraints registered in the scope; their filters live in `flatConstraintFilters` |
+| `scopedConstraintRegistry` | Exclude and substitute constraints registered in the scope. Aspect predicates registered by `filterBy` live separately in `scopedConstraintFilters`, keyed by the registering scope |
 | `scopedRoutes`, `scopedProvides` | `policy.route` and `policy.provide` effects |
 | `scopedInstantiates` | `policy.instantiate` effects |
 | `scopedPipeEffects` | Quirk pipe effects |
