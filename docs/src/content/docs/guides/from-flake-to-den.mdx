@@ -31,8 +31,12 @@ Suppose you have a flake like this with a `nixosConfigurations.igloo`:
 ```nix
 # flake.nix
 {
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
+  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+  inputs.darwin.url = "github:nix-darwin/nix-darwin";
+  inputs.home-manager = {
+    url = "github:nix-community/home-manager";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
   outputs = inputs: 
   {
@@ -54,7 +58,7 @@ Suppose you have a flake like this with a `nixosConfigurations.igloo`:
 ### Step 1. A basic `modules/den.nix`
 
 <Aside>
-See [*From Zero To Den*](/guides/from-zero-to-den) for all the details about this.
+See [*From Zero To Den*](/guides/from-zero-to-den/) for all the details about this.
 
 Also read the **No Monoliths** aside in that page about splitting this example configuration.
 </Aside>
@@ -63,6 +67,9 @@ Also read the **No Monoliths** aside in that page about splitting this example c
 # modules/den.nix
 { inputs, den, lib, ... }: {
   imports = [ inputs.den.flakeModule ];
+
+  den.default.nixos.system.stateVersion = lib.mkDefault "25.11";
+  den.default.homeManager.home.stateVersion = lib.mkDefault "25.11";
 
   den.schema.user.classes = lib.mkDefault [ "homeManager" ];
 
@@ -82,6 +89,8 @@ Also read the **No Monoliths** aside in that page about splitting this example c
 }
 ```
 
+Setting `den.schema.user.classes = lib.mkDefault [ "homeManager" ];` enables Home Manager for each user (which requires `inputs.home-manager` and a `home.stateVersion`). If you do not use Home Manager yet, omit `inputs.home-manager`, `home.stateVersion`, and the `den.schema.user.classes` line.
+
 Den batteries like `den.batteries.define-user` and `den.batteries.primary-user` work cross-platform, on NixOS, Darwin and WSL.
 
 ### Step 2. Use `igloo` NixOS module in your **current flake**
@@ -89,9 +98,13 @@ Den batteries like `den.batteries.define-user` and `den.batteries.primary-user` 
 ```diff lang="nix" ".mainModule"
 # flake.nix
 {
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
-+  inputs.import-tree.url = "github:denful/import-tree";
+  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+  inputs.darwin.url = "github:nix-darwin/nix-darwin";
+  inputs.home-manager = {
+    url = "github:nix-community/home-manager";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
++  inputs.import-tree.url = "github:vic/import-tree";
 +  inputs.den.url = "github:denful/den";
   
   outputs = inputs: 
@@ -151,9 +164,13 @@ you can have a flake like this:
 ```nix "den.flake.nixosConfigurations"
 # flake.nix
 {
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
-  inputs.import-tree.url = "github:denful/import-tree";
+  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+  inputs.darwin.url = "github:nix-darwin/nix-darwin";
+  inputs.home-manager = {
+    url = "github:nix-community/home-manager";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+  inputs.import-tree.url = "github:vic/import-tree";
   inputs.den.url = "github:denful/den";
   
   outputs = inputs: 
@@ -179,9 +196,13 @@ Even more, if you have defined all flake outputs as aspect-oriented
 ```nix "config.flake"
 # flake.nix
 {
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
-  inputs.import-tree.url = "github:denful/import-tree";
+  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+  inputs.darwin.url = "github:nix-darwin/nix-darwin";
+  inputs.home-manager = {
+    url = "github:nix-community/home-manager";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+  inputs.import-tree.url = "github:vic/import-tree";
   inputs.den.url = "github:denful/den";
   
   outputs = inputs: 
@@ -192,19 +213,98 @@ Even more, if you have defined all flake outputs as aspect-oriented
 }
 ```
 
+## Importing legacy modules incrementally with `den.batteries.import-tree`
+
+You do not need to rewrite existing NixOS or Home Manager files into aspects all at once. Include [`den.batteries.import-tree`](/reference/batteries/import-tree/) to load plain module directories per host, user, or standalone home alongside your new Den aspects (requires `inputs.import-tree`).
+
+Paths in `modules/legacy.nix` resolve relative to `modules/legacy.nix`, so point at repo-root `hosts/` and `users/` with `../hosts` and `../users`:
+
+```nix
+# Partial module body (modules/legacy.nix).
+{ den, ... }:
+{
+  den.schema.host.includes = [
+    (den.batteries.import-tree.provides.host ../hosts)
+  ];
+  den.schema.user.includes = [
+    (den.batteries.import-tree.provides.user ../users)
+  ];
+}
+```
+
+Group legacy files under `_<class>/` subdirectories named after the class they belong to:
+
+```text
+modules/
+  den.nix
+  legacy.nix
+hosts/
+  igloo/
+    _nixos/
+      hardware.nix
+      networking.nix
+users/
+  tux/
+    _homeManager/
+      git.nix
+    _user/
+      groups.nix
+```
+
+Each directory lands according to the receiving entity's classes and acceptance rules:
+
+- `hosts/igloo/_nixos/` imports into `igloo`'s `nixos` class automatically.
+- `users/tux/_homeManager/` imports into `home-manager.users.tux` when `tux` lists `"homeManager"` in `classes` (with `inputs.home-manager` and `home.stateVersion` set as in Step 1).
+- `users/tux/_user/` imports into `users.users.tux` automatically for any hosted user on an OS host (no `classes` entry is needed).
+- Legacy `users/<name>/_nixos/` modules require the host to accept user-scope OS content (such as [`den.batteries.user-aspects`](/reference/batteries/user-aspects/)), or move host-level modules under `hosts/<host>/_nixos/`.
+
+### Extracting legacy modules into aspects
+
+Move one feature at a time out of `hosts/` or `users/` into reusable aspects under `modules/`, include them on the host or user that needs them, and delete the replaced legacy files:
+
+```nix
+# Partial module body (modules/dev-tools.nix).
+{
+  den.aspects.dev-tools = {
+    nixos = { pkgs, ... }: {
+      environment.systemPackages = [ pkgs.git pkgs.tmux ];
+    };
+    homeManager.programs.git.enable = true;
+  };
+}
+```
+
+```nix
+# Partial module body (modules/igloo.nix).
+{ den, ... }:
+{
+  den.aspects.igloo.includes = [ den.aspects.dev-tools ];
+  den.aspects.tux.includes = [ den.aspects.dev-tools ];
+}
+```
+
+`igloo` gets `git` and `tmux` in `environment.systemPackages`, and `tux` gets `home-manager.users.tux.programs.git.enable = true`. Once every legacy directory is empty, delete `modules/legacy.nix`.
+
+## Migration tips
+
+- **Start with one host.** Move one machine first so you can validate the workflow before touching the rest of your fleet.
+- **Keep legacy files working alongside aspects.** `den.batteries.import-tree` merges existing plain modules with Den aspects so you can extract one feature at a time.
+- **Replace boilerplate with batteries.** Swap hand-written user creation, login shells, and Home Manager wiring for [`den.batteries.*`](/reference/batteries/).
+- **Check before switching.** Run `nix flake check` (or boot the QEMU VM if you started from the [Default template](/tutorials/default/)) before deploying to hardware.
+- **Upgrading an older Den config?** See [Migrating from den.ctx](/guides/migrate-ctx/) and [What's Changed in Den](/whats-changed/).
+
 ## Next Steps
 
 <Aside type="tip" title="You Are Done!">
 
-Your flake can continue to work as usual and ready for incrementally
-moving parts of your configuration into `modules/`
+Your flake continues to work as usual and is ready for incrementally moving parts of your configuration into `modules/`.
 
 </Aside>
 
 You can now head over to other guides or the reference:
 
-- [den.schema](/reference/schema)
-- [den.aspects](/reference/aspects)
-- [den.policies](/reference/policies)
-- [den.batteries](/reference/batteries)
+- [den.schema](/reference/schema/)
+- [den.aspects](/reference/aspects/)
+- [den.policies](/reference/policies/)
+- [den.batteries](/reference/batteries/)
 
