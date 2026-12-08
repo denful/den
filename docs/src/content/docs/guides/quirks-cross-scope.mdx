@@ -149,11 +149,18 @@ that boundary.
 
 ## Collect with provenance
 
-Track where collected data came from:
+Track where collected data came from by appending [`pipe.withProvenance`](/reference/quirks/#pipewithprovenance). Use `pipe.collect` for sibling scopes, or `pipe.collectAll` to gather from every matching host in the fleet:
 
 ```nix
+# Sibling hosts only
 pipe.from "http-backends" [
   (pipe.collect ({ host, ... }: true))
+  pipe.withProvenance
+]
+
+# Every host in the fleet, with provenance
+pipe.from "http-backends" [
+  (pipe.collectAll ({ host, ... }: true))
   pipe.withProvenance
 ]
 ```
