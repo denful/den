@@ -457,9 +457,20 @@ let
         in
         {
           resume = null;
-          state = state // {
-            flatConstraintFilters = (state.flatConstraintFilters or [ ]) ++ [ filterEntry ];
-          };
+          # Scope-keyed like excludes: a sibling entity's filter must not apply here.
+          state =
+            let
+              all = (state.scopedConstraintFilters or (_: { })) null;
+            in
+            state
+            // {
+              scopedConstraintFilters =
+                _:
+                all
+                // {
+                  ${currentScope}.filters = (all.${currentScope}.filters or [ ]) ++ [ filterEntry ];
+                };
+            };
         }
       else
         let
@@ -538,7 +549,12 @@ let
         }
       else
         let
-          scopedFilters = filterByScope currentChain (state.flatConstraintFilters or [ ]);
+          scopedFilters = filterByScope currentChain (
+            (collectScopedConstraints ((state.scopedConstraintFilters or (_: { })) null) (
+              (state.scopeParent or (_: { }))
+              null
+            ) state.currentScope).filters or [ ]
+          );
           failedFilter =
             if aspect != null then lib.findFirst (f: !(f.predicate aspect)) null scopedFilters else null;
         in
