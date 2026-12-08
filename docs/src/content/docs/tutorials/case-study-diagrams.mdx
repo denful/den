@@ -1,60 +1,26 @@
 ---
 title: "Case Study: Visualising a Fleet with den-diagram"
-description: Wire den's capture layer to den-diagram in a flake, then read six generated diagrams of the diagram-demo and fleet-demo templates.
+description: Generate six Mermaid views from the Diagram Demo and Fleet Demo templates.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
-
-<Aside title="Source" icon="github">
-The flake wiring is adapted from the diagrams module of a production
-multi-host flake. Every diagram on this page was generated from the
-[`diagram-demo`](https://github.com/denful/den/tree/main/templates/diagram-demo)
-and [`fleet-demo`](https://github.com/denful/den/tree/main/templates/fleet-demo)
-templates with [den-diagram](https://github.com/denful/den-diagram), with
-only the colour directives filtered out so the site theme applies. None of
-them was drawn by hand.
-</Aside>
-
-## Why diagram a den config
-
-A den configuration is spread over many small files: aspects include other
-aspects, policies fire when their context arguments are present, scopes nest
-per host and user, and pipes move data between hosts. The resulting
-`nixosConfiguration` is correct or it is not, but it does not tell you how it
-was assembled. A diagram answers the questions you would otherwise answer
-with `nix repl` and `builtins.trace`:
-
-- **Which aspects reach this host?** And which were excluded or replaced
-  on the way.
-- **Where did this class module come from?** Which chain of includes put a
-  `nixos` module into a host.
-- **How do scopes nest?** Which users exist on which hosts, and under which
-  environment.
-- **Which policies fired?** At which scope, and what they resolved.
-- **Who feeds whom?** Which hosts emit into a pipe and which collect from it.
-
-The diagrams are generated from the same pipeline run that builds the
-configuration, so they cannot drift from it.
+Use these six views to trace how Den assembles a configuration. The
+[Diagram Demo](https://github.com/denful/den/tree/main/templates/diagram-demo)
+shows which scopes and aspects reach a host. The
+[Fleet Demo](https://github.com/denful/den/tree/main/templates/fleet-demo)
+shows policy dispatch and data moving between hosts.
 
 ## The two-step pattern in a flake
 
-Diagrams take two steps. [`den.lib.capture`](/reference/diag/#trace-capture)
-runs the fx pipeline with tracing handlers and records what happened.
-den-diagram turns that record into a graph IR, filters it, and renders it.
-den does not depend on den-diagram; a flake that wants diagrams adds it as
-an input:
+Make a separate copy of each template from a Den checkout. Both templates
+already have a `den-diagram` input. Save this module as
+`modules/gallery-repro.nix` in each copy.
+
+[Capture](/reference/diag/#trace-capture) walks the flake's aspect
+resolution again with tracing enabled. The module reuses one fleet capture
+for the fleet views and projects each host's subtree out of it.
 
 ```nix
-# flake.nix
-inputs.den-diagram.url = "github:denful/den-diagram";
-```
-
-The module below is the smallest useful wiring. It captures the whole fleet
-once and exposes Mermaid source as plain strings under `flake.diagrams`, so
-`nix eval --raw` prints a diagram without building anything:
-
-```nix
-# modules/diagrams.nix
+# modules/gallery-repro.nix
 { den, lib, inputs, ... }:
 let
   diagram = inputs.den-diagram.lib;
@@ -92,76 +58,31 @@ in
 }
 ```
 
-Three choices in it are worth copying:
+From your copy of Diagram Demo, print the scope tree. The override selects
+Den from main and bypasses the template's checkout-relative Den input.
 
-- **Capture once.** `captureFleet` walks the whole scope tree from the flake
-  root. Per-host graphs come from `projectScope` over that one capture rather
-  than from a fresh pipeline run per host.
-- **Renderers are pure.** `diagram.renderers { }` needs no `pkgs`, so the
-  Mermaid source can live outside `perSystem`. Only turning it into SVG needs
-  `pkgs` and mermaid-cli.
-- **Filters before renderers.** `aspectsOnly` and `classSlice "nixos"` are
-  functions from graph to graph. They compose, and any renderer takes their
-  result. The [reference](/reference/diag/#filters) lists them all.
-
-### Going further: SVGs, galleries and a write script
-
-The production flake this is modelled on keeps the same capture and adds the
-export side of den-diagram. A `renderContext` bundles a theme, Mermaid
-settings and SVG builders; `export.entityEntries` expands a list of view
-definitions into one Markdown and one SVG derivation per view; and
-`export.mkWriteScript` copies the lot into the repository:
-
-```nix
-perSystem = { pkgs, ... }:
-  let
-    rc = diagram.renderContext {
-      inherit pkgs;
-      theme = diagram.themeFromBase16 { inherit pkgs; scheme = "catppuccin-mocha"; };
-      mermaidConfig.layout = "elk";
-    };
-
-    hostEntries = lib.concatMap (host:
-      let entity = hostGraphs.${host.name}; in   # projectScope, as above
-      diagram.export.entityEntries { inherit pkgs rc; } {
-        inherit entity;
-        inherit (host) name;
-        dir = "hosts/${host.name}";
-        viewDefs = rc.views.host ++ rc.views.classViews [ "nixos" "homeManager" ];
-      }) hosts;
-  in
-  {
-    # legacyPackages, not packages: the eval cache walks packages.*,
-    # and that would force the fleet capture on every evaluation.
-    legacyPackages.diagrams = diagram.export.entriesToPackages hostEntries // {
-      write-diagrams = diagram.export.mkWriteScript pkgs {
-        entries = hostEntries;
-        destExpr = ''"$(${pkgs.git}/bin/git rev-parse --show-toplevel)"'';
-      };
-    };
-  };
+```sh
+nix eval --raw --override-input den github:denful/den .#diagrams.scope-topology \
+  | grep -Ev '^[[:space:]]*(%%\{init|classDef|style )'
 ```
 
-It also writes a `TOPOLOGY.md` that embeds the fleet views inline, so GitHub
-renders them. For that it drops the `%%{init: …}%%` line den-diagram puts at
-the top of each diagram, so the Mermaid source falls back to the viewer's own
-theme. The two templates do the same in full: `diagram-demo` renders every
-host, user and home view, and `fleet-demo` assembles its README from the
-fleet views.
+The filter drops the embedded theme directive, class definitions and
+node styles. The gallery uses this filter and trims trailing blank lines.
+den-diagram 3ba2e47f doesn't escape double quotes inside node labels, so
+the gallery escapes them by hand as `#quot;`. It also leaves edge labels
+with parentheses unquoted, so the gallery quotes them, as in `-->|"…"|`.
 
 ## A gallery
 
-The diagrams below are the output of the module above, run against the two
-templates. `diagram-demo` has three hosts (`laptop`, `server`, `devbox`) under
-den's default scope tree. `fleet-demo` builds its own tree, flake → fleet →
-environment → host → user, and shares data between hosts through two pipes.
-
-One change was made to each source before embedding it here. den-diagram
-colours every node and cluster itself, and this site styles diagrams from its
-own palette, so the `%%{init}%%`, `classDef` and `style` lines were filtered
-out. The shapes, edges and labels are exactly as generated.
+Swap the output name in that command to reproduce another diagram. Use
+the Diagram Demo copy for the first three views and the Fleet Demo copy
+for the last three.
 
 ### The scope tree
+
+The Diagram Demo's `diagrams.scope-topology` shows that each user gets
+a scope under each host. Alice has two user scopes and a separate
+standalone home scope.
 
 ```mermaid
 graph TD
@@ -185,63 +106,65 @@ graph TD
   host_server_system_x86_64_linux --> host_server_system_x86_64_linux_user_deploy
 ```
 
-`toScopeTopologyMermaid` draws the scopes the pipeline created in
-`diagram-demo`. Every host and standalone home hangs off the per-system
-scope, and each user gets a scope of their own under each host that declares
-them. `alice` appears twice because she is a user on two hosts. Those are
-two scopes, each with its own context.
-
-<details>
-<summary>How this was generated</summary>
-
-```sh
-# in a copy of templates/diagram-demo with the module above as modules/diagrams.nix
-nix eval --raw .#diagrams.scope-topology \
-  | grep -Ev '^\s*(%%\{init|classDef|style )'
-```
-
-The same source, with its theme, is in the template's own
-`nix build ./templates/diagram-demo#fleet-scope-topology`.
-
-</details>
-
 ### Which aspects reach a host
+
+The Diagram Demo's `diagrams.devbox-aspects` shows the paths that bring
+aspects to `devbox`. The crossed edges show attempts to include
+`tailscale` and `virtualization/docker` that constraints excluded.
+The dotted `replaced` edge shows where the desktop greeter substitution
+took effect. The solid edge from `desktop` to `gdm` shows what arrived.
 
 ```mermaid
 graph TD
   devbox([devbox]):::root
 
+  subgraph ctx_user_alice["user: alice"]
+  user___policy_hm_user_detect__1__user_alice[/"user/<policy:hm-user-detect>[1]"\]:::user___policy_hm_user_detect__1__user_alice_c
+  alice{{"alice"}}:::alice_c
+  alice__to_hosts["alice/to-hosts"]:::alice__to_hosts_c
+  define_user_account_user_alice["define-user-account"]:::define_user_account_user_alice_c
+  user__den_provides_to_host_alice__to_hosts[/"user/den-provides-to-host=alice/to-hosts"\]:::user__den_provides_to_host_alice__to_hosts_c
+  user__den_provides_to_host_hyprland__to_hosts[/"user/den-provides-to-host=hyprland/to-hosts"\]:::user__den_provides_to_host_hyprland__to_hosts_c
+  hm_user_detect_user_alice["hm-user-detect"]:::hm_user_detect_user_alice_c
+  hyprland__to_hosts["hyprland/to-hosts"]:::hyprland__to_hosts_c
+  os_to_host_user_alice["os-to-host"]:::os_to_host_user_alice_c
+  primary_user_host_settings_user_alice["primary-user-host-settings"]:::primary_user_host_settings_user_alice_c
+  unfree_host___nvidia_settings___nvidia_x11___["unfree-host([#quot;nvidia-settings#quot;,#quot;nvidia-x11#quot;])"]:::unfree_host___nvidia_settings___nvidia_x11____c
+  unfree_host___vscode____user_alice["unfree-host([#quot;vscode#quot;])"]:::unfree_host___vscode____user_alice_c
+  user_to_host_user_alice["user-to-host"]:::user_to_host_user_alice_c
+  user__den_provides_to_host_alice__to_hosts --> alice__to_hosts
+  user__den_provides_to_host_hyprland__to_hosts --> hyprland__to_hosts
+  end
   subgraph ctx_user_bob["user: bob"]
-  user___policy_hm_user_detect__0_[/"user/<policy:hm-user-detect>[0]"\]:::user___policy_hm_user_detect__0__c
+  user___policy_hm_user_detect__1__user_bob[/"user/<policy:hm-user-detect>[1]"\]:::user___policy_hm_user_detect__1__user_bob_c
   bob{{"bob"}}:::bob_c
+  define_user_account_user_bob["define-user-account"]:::define_user_account_user_bob_c
+  user__den_provides_to_host_gnome__to_hosts[/"user/den-provides-to-host=gnome/to-hosts"\]:::user__den_provides_to_host_gnome__to_hosts_c
   dev_tools["dev-tools"]:::dev_tools_c
   gnome["gnome"]:::gnome_c
+  gnome__to_hosts["gnome/to-hosts"]:::gnome__to_hosts_c
   hm_user_detect_user_bob["hm-user-detect"]:::hm_user_detect_user_bob_c
   os_to_host_user_bob["os-to-host"]:::os_to_host_user_bob_c
   den__batteries__primary_user_bob_devbox__user_bob{{"den/batteries/primary-user(bob@devbox)"}}:::den__batteries__primary_user_bob_devbox__user_bob_c
+  primary_user_host_settings_user_bob["primary-user-host-settings"]:::primary_user_host_settings_user_bob_c
+  unfree_host___vscode____user_bob["unfree-host([#quot;vscode#quot;])"]:::unfree_host___vscode____user_bob_c
   user_to_host_user_bob["user-to-host"]:::user_to_host_user_bob_c
   bob --> dev_tools
   bob --> gnome
   bob --> den__batteries__primary_user_bob_devbox__user_bob
-  end
-  subgraph ctx_user_alice["user: alice"]
-  user___policy_hm_user_detect__1_[/"user/<policy:hm-user-detect>[1]"\]:::user___policy_hm_user_detect__1__c
-  alice{{"alice"}}:::alice_c
-  alice__to_hosts["alice/to-hosts"]:::alice__to_hosts_c
-  hm_user_detect_user_alice["hm-user-detect"]:::hm_user_detect_user_alice_c
-  os_to_host_user_alice["os-to-host"]:::os_to_host_user_alice_c
-  user_to_host_user_alice["user-to-host"]:::user_to_host_user_alice_c
-
+  user__den_provides_to_host_gnome__to_hosts --> gnome__to_hosts
   end
   subgraph ctx_host_devbox["host: devbox"]
   monitoring__alerting[/"monitoring/alerting"\]:::monitoring__alerting_c
-  backup{{"backup"}}:::backup_c
+  backup["backup"]:::backup_c
   desktop["desktop"]:::desktop_c
   virtualization__docker[/"virtualization/docker"\]:::virtualization__docker_c
   gdm["gdm"]:::gdm_c
   host_to_hm_users["host-to-hm-users"]:::host_to_hm_users_c
   host_to_users["host-to-users"]:::host_to_users_c
   monitoring["monitoring"]:::monitoring_c
+  mutual_provider["mutual-provider"]:::mutual_provider_c
+  mutual_provider__transition_default["mutual-provider/transition-default"]:::mutual_provider__transition_default_c
   networking["networking"]:::networking_c
   monitoring__nginx_exporter[/"monitoring/nginx-exporter"\]:::monitoring__nginx_exporter_c
   monitoring__node_exporter[/"monitoring/node-exporter"\]:::monitoring__node_exporter_c
@@ -252,6 +175,7 @@ graph TD
   regreet["regreet"]:::regreet_c
   server["server"]:::server_c
   tailscale["tailscale"]:::tailscale_c
+  user_aspects_all___transition_default["user-aspects(all)/transition-default"]:::user_aspects_all___transition_default_c
   virtualization["virtualization"]:::virtualization_c
   workstation["workstation"]:::workstation_c
   desktop --> gdm
@@ -275,50 +199,33 @@ graph TD
   end
 ```
 
-`aspectsOnly` over `devbox`, which includes both the `workstation` and the
-`server` role. The dashed `-x` edges are exclusions: `devbox` removes
-`tailscale` and `virtualization/docker` with `constraints.exclude`, and the
-diagram still shows who tried to include them. The `replaced` edge is
-`constraints.substitute` swapping the `regreet` greeter for `gdm`. Hexagons
-are parametric aspects, trapezoids are sub-aspects reached through
-`provides`, and the loose nodes (`host-to-users`, `os-to-host`, …) are the
-policies that fired in each scope.
-
-<details>
-<summary>How this was generated</summary>
-
-```sh
-# in a copy of templates/diagram-demo with the module above as modules/diagrams.nix
-nix eval --raw .#diagrams.devbox-aspects \
-  | grep -Ev '^\s*(%%\{init|classDef|style )'
-```
-
-The template's own `nix build ./templates/diagram-demo#devbox-aspects` renders
-the same graph left to right, in its theme and with the ELK layout.
-
-</details>
-
 ### One class at a time
+
+The Diagram Demo's `diagrams.devbox-nixos` uses `classSlice "nixos"` to
+keep the NixOS contributors and their ancestors. Follow the edges
+from `devbox` through `server` to `monitoring/nginx-exporter` to find
+one contributor. An edge marked `provides` connects a parent aspect
+to its provided child.
 
 ```mermaid
 graph TD
   devbox([devbox]):::root
 
-  subgraph ctx_user_bob["user: bob"]
-  bob{{"bob"}}:::bob_c
-  gnome["gnome"]:::gnome_c
-  den__batteries__primary_user_bob_devbox__user_bob{{"den/batteries/primary-user(bob@devbox)"}}:::den__batteries__primary_user_bob_devbox__user_bob_c
-  bob --> gnome
-  bob --> den__batteries__primary_user_bob_devbox__user_bob
-  end
   subgraph ctx_user_alice["user: alice"]
-  alice{{"alice"}}:::alice_c
   alice__to_hosts["alice/to-hosts"]:::alice__to_hosts_c
-
+  user__den_provides_to_host_alice__to_hosts[/"user/den-provides-to-host=alice/to-hosts"\]:::user__den_provides_to_host_alice__to_hosts_c
+  user__den_provides_to_host_hyprland__to_hosts[/"user/den-provides-to-host=hyprland/to-hosts"\]:::user__den_provides_to_host_hyprland__to_hosts_c
+  hyprland__to_hosts["hyprland/to-hosts"]:::hyprland__to_hosts_c
+  user__den_provides_to_host_alice__to_hosts --> alice__to_hosts
+  user__den_provides_to_host_hyprland__to_hosts --> hyprland__to_hosts
+  end
+  subgraph ctx_user_bob["user: bob"]
+  user__den_provides_to_host_gnome__to_hosts[/"user/den-provides-to-host=gnome/to-hosts"\]:::user__den_provides_to_host_gnome__to_hosts_c
+  gnome__to_hosts["gnome/to-hosts"]:::gnome__to_hosts_c
+  user__den_provides_to_host_gnome__to_hosts --> gnome__to_hosts
   end
   subgraph ctx_host_devbox["host: devbox"]
   monitoring__alerting[/"monitoring/alerting"\]:::monitoring__alerting_c
-  backup{{"backup"}}:::backup_c
   desktop["desktop"]:::desktop_c
   gdm["gdm"]:::gdm_c
   monitoring["monitoring"]:::monitoring_c
@@ -326,18 +233,13 @@ graph TD
   monitoring__nginx_exporter[/"monitoring/nginx-exporter"\]:::monitoring__nginx_exporter_c
   monitoring__node_exporter[/"monitoring/node-exporter"\]:::monitoring__node_exporter_c
   virtualization__podman[/"virtualization/podman"\]:::virtualization__podman_c
-  den__batteries__primary_user_alice_devbox_{{"batteries/primary-user(alice@devbox)"}}:::den__batteries__primary_user_alice_devbox__c
-  den__batteries__primary_user_bob_devbox__host_devbox{{"den/batteries/primary-user(bob@devbox)"}}:::den__batteries__primary_user_bob_devbox__host_devbox_c
   server["server"]:::server_c
   virtualization["virtualization"]:::virtualization_c
   workstation["workstation"]:::workstation_c
   desktop --> gdm
-  devbox --> den__batteries__primary_user_alice_devbox_
-  devbox --> den__batteries__primary_user_bob_devbox__host_devbox
   devbox --> server
   devbox --> workstation
   server --> monitoring__alerting
-  server --> backup
   server --> monitoring
   server --> monitoring__nginx_exporter
   server --> monitoring__node_exporter
@@ -352,31 +254,16 @@ graph TD
   end
 ```
 
-`classSlice "nixos"` keeps the aspects whose `nixos` content reached
-`devbox`, plus the chain of includes above each one. That answers "where did
-this NixOS module come from": follow the arrows back from a node to the host.
-The excluded and replaced aspects are gone, as are the policies, and the
-dotted `provides` edges show which parent aspect a sub-aspect was taken from.
-
-<details>
-<summary>How this was generated</summary>
-
-```sh
-# in a copy of templates/diagram-demo with the module above as modules/diagrams.nix
-nix eval --raw .#diagrams.devbox-nixos \
-  | grep -Ev '^\s*(%%\{init|classDef|style )'
-```
-
-The template's own `nix build ./templates/diagram-demo#devbox-class-nixos`
-renders the same slice left to right.
-
-</details>
-
 ### Which policies fired, and where
+
+The Fleet Demo's `diagrams.policy-resolution` labels each parent-to-child
+edge with recorded policy names for the parent's entity kind. An edge can
+list several names. For example, the host-to-user edges show collector
+policies as well as `env-users`. The template's `env-users` policy
+grants Alice access to both environments and Bob access to staging.
 
 ```mermaid
 graph TD
-  flake(["flake"])
   environment_prod_fleet_fleet{{"environment: prod"}}
   environment_prod_fleet_fleet_host_lb_prod["host: lb-prod"]
   environment_prod_fleet_fleet_host_lb_prod_user_alice(["user: alice"])
@@ -393,44 +280,22 @@ graph TD
 
   fleet_fleet -->|fleet-to-envs| environment_prod_fleet_fleet
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_lb_prod
-  environment_prod_fleet_fleet_host_lb_prod -->|env-users| environment_prod_fleet_fleet_host_lb_prod_user_alice
+  environment_prod_fleet_fleet_host_lb_prod -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_prod_fleet_fleet_host_lb_prod_user_alice
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_web_prod_1
-  environment_prod_fleet_fleet_host_web_prod_1 -->|env-users| environment_prod_fleet_fleet_host_web_prod_1_user_alice
+  environment_prod_fleet_fleet_host_web_prod_1 -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_prod_fleet_fleet_host_web_prod_1_user_alice
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_web_prod_2
-  environment_prod_fleet_fleet_host_web_prod_2 -->|env-users| environment_prod_fleet_fleet_host_web_prod_2_user_alice
+  environment_prod_fleet_fleet_host_web_prod_2 -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_prod_fleet_fleet_host_web_prod_2_user_alice
   fleet_fleet -->|fleet-to-envs| environment_staging_fleet_fleet
   environment_staging_fleet_fleet -->|env-to-hosts| environment_staging_fleet_fleet_host_web_staging
-  environment_staging_fleet_fleet_host_web_staging -->|env-users| environment_staging_fleet_fleet_host_web_staging_user_alice
-  environment_staging_fleet_fleet_host_web_staging -->|env-users| environment_staging_fleet_fleet_host_web_staging_user_bob
-  flake -->|to-fleet| fleet_fleet
-  flake -->|flake-to-systems| system_x86_64_linux
+  environment_staging_fleet_fleet_host_web_staging -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_staging_fleet_fleet_host_web_staging_user_alice
+  environment_staging_fleet_fleet_host_web_staging -->|"collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default"| environment_staging_fleet_fleet_host_web_staging_user_bob
 ```
-
-`toPolicyResolutionMapMermaid` is the scope tree of `fleet-demo` with the
-policies on the edges: each edge names the policy that created the scope it
-points to. At the root, `to-fleet` creates the fleet and `flake-to-systems`
-the per-system scope. `fleet-to-envs` fans the fleet out into environments
-and `env-to-hosts` places each host in one. Users come from a registry, not
-from `den.hosts`: `env-users` grants `alice` (group `admin`) every host, and
-`bob` (group `deploy`) only the staging one. Nothing hangs from
-`flake-system`: den still creates the per-system scope, but `fleet-demo`
-places its hosts under `fleet` instead.
-
-<details>
-<summary>How this was generated</summary>
-
-```sh
-# in a copy of templates/fleet-demo with the module above as modules/diagrams.nix
-nix eval --raw .#diagrams.policy-resolution \
-  | grep -Ev '^\s*(%%\{init|classDef|style )'
-```
-
-Byte-identical after the same filter to the template's own
-`nix build ./templates/fleet-demo#fleet-policy-resolution`.
-
-</details>
 
 ### Who feeds whom
+
+The Fleet Demo's `diagrams.pipe-flow` shows production web servers feeding
+`http-backends` to `lb-prod`. The three production hosts exchange
+`host-addrs`. Staging has one host, so its group has no edges.
 
 ```mermaid
 graph LR
@@ -462,29 +327,12 @@ graph LR
   linkStyle 7 stroke:#2da44e,stroke-width:2px
 ```
 
-`toPipeFlowMermaid` draws the two pipes of `fleet-demo`, grouped by the
-environment that bounds them. `http-backends` runs one way, from the `nginx`
-hosts into the load balancer. `host-addrs` runs between every pair of prod
-hosts, because each emits its address and each collects its peers'. Each node
-label lists which aspect emitted into which pipe. `web-staging` emits into
-both pipes but has no edges, because it is the only host in `staging`: the
-pipes stop at the environment boundary.
-
-<details>
-<summary>How this was generated</summary>
-
-```sh
-# in a copy of templates/fleet-demo with the module above as modules/diagrams.nix
-nix eval --raw .#diagrams.pipe-flow \
-  | grep -Ev '^\s*(%%\{init|classDef|style )'
-```
-
-Byte-identical after the same filter to the template's own
-`nix build ./templates/fleet-demo#fleet-pipe-flow`.
-
-</details>
-
 ### The same pipes as a sequence
+
+The Fleet Demo's `diagrams.pipe-sequence` gives each host a lifeline.
+Notes name the emitting aspects and arrows identify the collectors.
+Use the arrow order to read the diagram. It carries no guarantee about
+the order in which hosts evaluate.
 
 ```mermaid
 sequenceDiagram
@@ -515,65 +363,46 @@ sequenceDiagram
     web_prod_2 -->> lb_prod: http-backends
 ```
 
-`toPipeSequenceMermaid` shows the same data as emit and collect steps, one
-lifeline per host, boxed by environment. It reads well when a pipe has many
-producers and one consumer. The order of the arrows is not an evaluation
-order: `pipe.collect` gathers peer emissions as an unordered list.
-
-<details>
-<summary>How this was generated</summary>
-
-```sh
-# in a copy of templates/fleet-demo with the module above as modules/diagrams.nix
-nix eval --raw .#diagrams.pipe-sequence \
-  | grep -Ev '^\s*(%%\{init|classDef|style )'
-```
-
-Byte-identical after the same filter to the template's own
-`nix build ./templates/fleet-demo#fleet-pipe-sequence`.
-
-</details>
-
 ## Producing them yourself
 
-Both templates already expose their views as packages, one Markdown file per
-view (and an SVG next to it, suffixed `-mmd-svg`). From a checkout of den:
+Both templates also expose their views as packages, built with each
+template's pinned `den-diagram`. Each view is a Markdown file with a
+Mermaid block, plus an SVG of it under the same name with an `-mmd-svg`
+suffix. Run these from the root of a Den checkout:
 
 ```sh
-# list what a template exposes
+# list the packages a template exposes
 nix eval --override-input den . ./templates/diagram-demo#packages.x86_64-linux \
   --apply builtins.attrNames
 
-# one view, as Markdown with a mermaid block
-nix build --override-input den . ./templates/diagram-demo#devbox-aspects && cat result
+# one view as Markdown with a mermaid block
+cat "$(nix build --no-link --print-out-paths \
+  --override-input den . ./templates/diagram-demo#devbox-aspects)"
 
-# the rendered SVG of the same view
-nix build --override-input den . ./templates/diagram-demo#devbox-aspects-mmd-svg
-
-# every view, written into the template directory
-nix run ./templates/diagram-demo#write-diagrams
-nix run ./templates/fleet-demo#write-diagrams
+# the scope tree rendered as SVG
+nix build --no-link --print-out-paths \
+  --override-input den . ./templates/diagram-demo#fleet-scope-topology-mmd-svg
 ```
 
-In your own flake, add the `den-diagram` input and the module from
-[the two-step pattern](#the-two-step-pattern-in-a-flake), then:
+The Diagram Demo lists 127 packages, from `alice-aspects` to
+`write-diagrams`, including `devbox-aspects`, `devbox-class-nixos` and
+`fleet-scope-topology`. Some views, such as `devbox-aspects-mmd-svg`,
+build an SVG that only says "Mermaid render unavailable", because their
+Mermaid source has the unescaped quotes noted above. Their Markdown file
+still holds that source. `nix run ./templates/diagram-demo#write-diagrams`
+writes every view into `templates/diagram-demo` of that checkout.
 
-```sh
-nix eval .#diagrams --apply builtins.attrNames         # the views you have
-nix eval --raw .#diagrams.<host>-aspects > host.mmd
-mmdc -i host.mmd -o host.svg                           # mermaid-cli, if you want an image
-```
-
-For the fleet views, `fleetCapture` is all you need, and it already holds
-every host. For a single host with nothing else in the flake, the
-[reference](/reference/diag/#two-step-pattern) shows the lower-level
-`captureWithPathsWith` + `diagram.context` form.
+For your own flake, add `inputs.den-diagram.url = "github:denful/den-diagram"`
+to `flake.nix` and use the module above. The [two-step reference](/reference/diag/#two-step-pattern)
+also shows how to capture a single root and render it with `diagram.context`.
+The [render context and export helpers](/reference/diag/#render-context-and-views)
+cover SVG derivations and galleries.
 
 ## See also
 
-- [Diagrams](/explanation/diagrams/): the capture, graph, filter and render stages
-- [den.lib.capture & den-diagram](/reference/diag/): every filter, renderer and export helper
-- [Fleet Demo](/tutorials/fleet-demo/): the template behind the fleet diagrams
-- [Cross-Scope Pipes](/guides/quirks-cross-scope/): what the pipe diagrams are drawing
-- [Policies reference](/reference/policies/): `resolve.to` and the policies in the resolution map
-- [den-diagram](https://github.com/denful/den-diagram): the rendering library
+- [Diagrams](/explanation/diagrams/)
+- [Capture and den-diagram reference](/reference/diag/)
+- [Fleet Demo](/tutorials/fleet-demo/)
+- [Cross-Scope Pipes](/guides/quirks-cross-scope/)
+- [Policies reference](/reference/policies/)
+- [den-diagram source](https://github.com/denful/den-diagram)
