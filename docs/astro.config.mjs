@@ -173,6 +173,7 @@ export default defineConfig({
 							collapsed: false,
 							items: [
 								{ label: 'nixpkgs: Overlays, Channels and Patches', slug: 'guides/nixpkgs' },
+								{ label: 'Multi-channel Fleet', slug: 'guides/nixpkgs/multi-channel-fleet' },
 								{ label: 'Flake Outputs from Aspects', slug: 'guides/flake-outputs' },
 							],
 						},
@@ -209,6 +210,7 @@ export default defineConfig({
 								{ label: 'Default', slug: 'tutorials/default' },
 								{ label: 'No-Flake', slug: 'tutorials/noflake' },
 								{ label: 'Example', slug: 'tutorials/example' },
+								{ label: 'MicroVM', slug: 'tutorials/microvm' },
 								{ label: 'Flake Parts Modules', slug: 'tutorials/flake-parts-modules' },
 								{ label: 'NVF Standalone', slug: 'tutorials/nvf-standalone' },
 							],
@@ -218,7 +220,6 @@ export default defineConfig({
 							collapsed: false,
 							items: [
 								{ label: 'Fleet Demo', slug: 'tutorials/fleet-demo' },
-								{ label: 'MicroVM', slug: 'tutorials/microvm' },
 								{ label: 'Terranix Demo', slug: 'tutorials/terranix-demo' },
 							],
 						},
