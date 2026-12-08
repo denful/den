@@ -3,33 +3,40 @@ title: den.policies
 description: Policy registry, effect types, combinators, and built-in policies.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside } from "@astrojs/starlight/components";
+
+Define named policies with `den.policies`. Include them on a schema, an
+aspect or `den.default` to run them where their required context is available.
+See [Policies](/explanation/policies/) for the resolution model.
 
 <Aside title="Source" icon="github">
-[`nix/lib/aspects/policy-type.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/policy-type.nix) --
-[`nix/lib/policy-effects.nix`](https://github.com/denful/den/blob/main/nix/lib/policy-effects.nix) --
-[`modules/policies/core.nix`](https://github.com/denful/den/blob/main/modules/policies/core.nix) --
-[`modules/policies/flake.nix`](https://github.com/denful/den/blob/main/modules/policies/flake.nix)
+[Policy registry type](https://github.com/denful/den/blob/main/nix/lib/aspects/policy-type.nix) ·
+[Policy constructors](https://github.com/denful/den/blob/main/nix/lib/policy-effects.nix) ·
+[Core traversal](https://github.com/denful/den/blob/main/modules/policies/core.nix) ·
+[Flake traversal](https://github.com/denful/den/blob/main/modules/policies/flake.nix)
 </Aside>
-
-See [Policies](/explanation/policies/) for conceptual background.
 
 ## `den.policies`
 
-**Type:** `lazyAttrsOf policyFunction`
+Type `lazyAttrsOf policyFunction`. Default `{ }` before Den’s built-in definitions.
 
-A registry of named policies. Each entry is a function from context to a
-list of policy effects. The module system wraps bare functions into
-`{ __isPolicy = true; name; fn; }` records automatically.
+Each entry accepts a function from context to a list of effects or a policy
+record. Den wraps a bare function as a record with `name` and `fn` and uses
+the registry key as the name. Aspects have their own `policies` registry with
+the same type. See [Aspects](/reference/aspects/).
 
 ```nix
-den.policies.my-policy = { host, ... }: [
-  (policy.resolve { enriched = true; })
-];
+# Partial. Define igloo and import this as a Den module.
+{ den, ... }: {
+  den.policies.my-policy = { host, ... }: [
+    (den.lib.policy.include { nixos.environment.variables.MARKER = host.name; })
+  ];
+  den.aspects.igloo.includes = [ den.policies.my-policy ];
+}
 ```
 
-Declaring a policy here only **registers** it. Activation happens via
-`includes` — see [Activation](#activation).
+On NixOS this sets `environment.variables.MARKER` to `"igloo"`. Remove the
+include to leave the policy registered and the variable unset.
 
 ## Policy effects
 
@@ -38,9 +45,11 @@ of these effects.
 
 ### `policy.resolve bindings`
 
-Create a new scope with `bindings` merged into the current context.
+Resolve a branch with `bindings` merged into the current context. Use the
+shared variants when the branch should share its parent’s state.
 
 ```nix
+# Partial. Return this effect from a policy.
 policy.resolve { myFlag = true; }
 ```
 
@@ -57,14 +66,14 @@ policy.resolve { myFlag = true; }
 Inject an aspect into the current resolution:
 
 ```nix
+# Partial. Return this effect from a policy.
 policy.include { nixos.environment.variables.MARKER = "yes"; }
 ```
 
 The aspect lands in the scope where the policy fires. A policy that binds
-`{ host, user }` fires at the user scope, so host-class content it includes
-stays in the user ([#694](https://github.com/denful/den/issues/694)). To reach
-the host, deliver it:
-`policy.provide { receiver = host; class = host.class; module = …; }`.
+`{ host, user }` fires at the user scope. To send its host-class content to
+the host, use `include.at` or name the host as the `receiver` of a delivery.
+See [Crossing Scopes](/explanation/crossing-scopes/) for the user-aspects channel.
 
 ### `policy.include.at entity aspect`
 
@@ -76,10 +85,15 @@ receiver's `admits`. The entity must be one of the policy instance's relata
 [Receiving Content](/explanation/receiving-content/#includeat-name-the-entity).
 
 ```nix
-den.aspects.tux.policies.to-host =
+# Partial. Declare tux on a NixOS host and import into your Den module.
+den.policies.to-host =
   { host, user, ... }:
   [ (den.lib.policy.include.at host { nixos.environment.etc.at.text = user.name; }) ];
+den.aspects.tux.includes = [ den.policies.to-host ];
 ```
+
+With `tux` declared on the host and delivery allowed, that host’s
+`environment.etc.at.text` is `"tux"`.
 
 ### `policy.include.atClass class entity aspect`
 
@@ -87,24 +101,31 @@ The same, resolved for `class` instead of the entity's own class: for an
 entity with no class (an environment), or to deliver another class's part.
 
 ```nix
+# Partial. Return from a policy with environment in scope.
 [ (den.lib.policy.include.atClass "nixos" environment { nixos.environment.etc.env.text = "x"; }) ]
 ```
 
 ### `policy.exclude aspect`
 
-Remove an aspect via the constraint registry:
+Exclude an aspect or an exact policy record. A policy listed in an aspect’s
+`includes` can register the constraint early enough to stop a matching include.
+An exclude returned by a policy that was itself included through a
+`policy.include` effect can arrive after gating. Use an aspect’s `excludes`
+list when the exclusion is known up front.
 
 ```nix
+# Partial. Return from an early policy with unwanted defined.
 policy.exclude den.aspects.unwanted
 ```
 
 ### `policy.deliver spec`
 
-The user-facing **delivery primitive**: declare one delivery edge from a source
-into a target class at a path, with an explicit mode. `route` and `provide`
-(below) are sugar shims over `deliver`.
+Deliver collected class content or a new module into class `to`. Set `from`
+to a class name or `{ module = …; }`. The path `at` defaults to `[ ]`. Use
+`route` or `provide` when you need to name a receiving entity.
 
 ```nix
+# Partial. Return either effect from a policy with the source class and target option declared.
 # Class source — move a class's collected content (the `route` case):
 policy.deliver {
   from = "myClass";              # class name → collect that class's bucket
@@ -115,20 +136,19 @@ policy.deliver {
 
 # Module source — inject a NEW module (the `provide` case):
 policy.deliver {
-  from = { module = { pkgs, ... }: { ... }; };
+  from = { module.environment.etc.delivered.text = "yes"; };
   to = "nixos";
 }
 ```
 
-`mode` is exhaustive and explicit:
+The mode accepts `"merge"` (default), `"nest"`, or `"verbatim"`. Use
+`"merge"` for the class root and `"nest"` for a non-empty `at`. Den uses
+the path to distinguish those two cases. An unknown mode throws.
 
-- `merge` (default) — union into the target class bucket (use with `at = []`).
-- `nest` — evaluate and place the source at `at`.
-- `verbatim` — place the collected module wrappers _by reference_ so a target
-  whose option `merge` re-instantiates them (e.g. a microvm guest config) sees
-  the live modules together with its base modules. There is **no
-  `reinstantiate` flag** — verbatim is requested by `mode` directly. `verbatim`
-  applies only to class sources, not module sources.
+`"verbatim"` keeps collected module wrappers for the target to instantiate,
+for example a MicroVM option with its own module merge. A module source
+throws with this mode. `mode = "verbatim"` is the equivalent of
+`route` with `reinstantiate = true`.
 
 Class sources accept two optional fields:
 
@@ -141,8 +161,8 @@ Class sources accept two optional fields:
   (e.g. inject `osConfig = config`); at the root (`at = []`), it adapts the
   args each module function receives.
 
-`deliver` deliberately does **not** expose `appendToParent` (parent-targeting is
-constructor-internal) — use a class source whose `to` already names the target.
+`guard` and `adaptArgs` apply to class sources. For a module source, put the
+condition and argument handling in the module itself.
 
 ### `policy.route spec`
 
@@ -152,6 +172,7 @@ permanent sugar shim over [`policy.deliver`](#policydeliver-spec) —
 `mode = "verbatim"`:
 
 ```nix
+# Partial. Return from a policy with myClass declared and the target option defined.
 policy.route {
   fromClass = "myClass";
   intoClass = "nixos";
@@ -161,10 +182,11 @@ policy.route {
 
 Additional spec fields (passed through to the underlying edge):
 
-- `intoPath = item: path` — public alias for `path` that pairs with
-  `fromClass`/`intoClass` (the `forward` battery's naming). Passing **both**
-  `path` and `intoPath` is an error.
-- `guard` / `adaptArgs` — same semantics as on `deliver` (see above).
+- `intoPath` is an alias for the target path. Use a list of attribute names.
+  Supplying both `path` and `intoPath` throws.
+- `guard` / `adaptArgs` — same semantics as on `deliver`.
+- `receiver` — entity record identifying the receiving scope. A receiver
+  outside the source scope’s chain is an error. The receiver’s `admits` applies.
 - `collectSubtree = true` — also collect the source class's content from the
   scope's descendant scopes, not just the scope itself. Used by the built-in
   flake-parts policy so per-system `packages` gather host/user contributions.
@@ -177,15 +199,22 @@ source (`class`→`to`, `module`→`from.module`, `path`→`at`; `mode` is deriv
 from `path` — `merge` at the root, `nest` under a non-empty `path`):
 
 ```nix
-policy.provide { class = "nixos"; module = { pkgs, ... }: { ... }; }
+# Partial. Return this effect from a policy in a NixOS scope.
+policy.provide { class = "nixos"; module.environment.etc.provided.text = "yes"; }
 ```
+
+This contributes `environment.etc.provided.text = "yes"` to the target
+NixOS config. To deliver to another entity, specify `receiver` as for
+`route`. See [Admission and enforcement](#admission-and-enforcement).
 
 ### `policy.instantiate spec`
 
 Request post-pipeline instantiation. Pass an entity to use its own
-`instantiate`/`intoAttr` metadata:
+`instantiate` and `intoAttr` metadata. Instantiating an `external` host
+throws. The built-in host traversal skips empty output paths.
 
 ```nix
+# Partial. Return from a policy with igloo declared.
 policy.instantiate den.hosts.x86_64-linux.igloo
 ```
 
@@ -193,6 +222,7 @@ Or pass a custom spec to instantiate something that isn't an entity (e.g.
 a third-party builder fed by a den class — the terranix pattern):
 
 ```nix
+# Partial. Return from a policy with host bound and the terranix class declared.
 policy.instantiate {
   name = "${host.name}-tf";
   class = "terranix";              # which class bucket to collect
@@ -209,19 +239,23 @@ sees fleet-wide pipe values. `classes` defaults to the spawning entity's
 classes at the drain site when `null`:
 
 ```nix
+# Partial. Return either form from a policy in a user scope.
 policy.spawn { }
 policy.spawn { classes = [ "homeManager" ]; }
 ```
 
 ### `policy.pipe`
 
-See [den.quirks reference](/reference/quirks/) for the pipe builder API.
+`pipe.from pipeNameOrRef stages` returns a policy effect that attaches
+stages to a named quirk. See [den.quirks](/reference/quirks/) for the
+signatures and results of every stage.
 
 ### `policy.pipelineOnly value`
 
-Tag a value with `collisionPolicy = "class-wins"` — when the value
-collides with a module-system arg (e.g., NixOS provides `lib`), the
-class value wins silently.
+Tag a function or an attribute set as `collisionPolicy = "class-wins"`.
+When that binding collides with a class module argument, the module system
+supplies the value. See [Class module collision policy](/reference/aspects/#class-module-collision-policy)
+for when validation reports a warning.
 
 ---
 
@@ -231,6 +265,7 @@ Policies are activated by including them in `includes` lists. The pipeline
 distinguishes policies from aspects by the `__isPolicy` tag.
 
 ```nix
+# Partial. Use an include that fits where you want the policy to run.
 # For all entities of a kind
 den.schema.host.includes = [ den.policies.my-policy ];
 
@@ -249,6 +284,7 @@ Create a named policy record for direct use in `includes`. Use this when
 defining inline policies that don't need the `den.policies` registry:
 
 ```nix
+# Partial. Import into a Den module with den in scope.
 den.default.includes = [
   (den.lib.policy.mkPolicy "host-guards" ({ host, ... }: [
     (den.lib.policy.resolve {
@@ -267,26 +303,46 @@ as a policy and routes it to the dispatch system.
 Use `excludes` to prevent a policy from firing in a subtree:
 
 ```nix
+# Partial. Import into a Den module with blocked registered.
 den.aspects.igloo = {
   excludes = [ den.policies.blocked ];
 };
 ```
 
-Excludes are **authoritative** — parent excludes cannot be overridden by
-child includes. The constraint registry uses the policy's identity for
-matching.
+An exclude is scoped to its subtree. Den matches policy records by identity.
+A registrant’s enforcement controls which entities can exclude its policies.
+Including the same record deeper in an excluded subtree leaves it excluded.
 
 
 ---
+
+## Admission and enforcement
+
+| Option | Where to set it | Result |
+| --- | --- | --- |
+| `admits.default` | `den.schema.<kind>` or the receiving entity’s aspect | `null` (default), `"allow"`, or `"deny"`. Any layer’s `"deny"` wins, even if another sets `"allow"`. With no deny, the effective default is allow. |
+| `admits.allow`, `admits.deny` | Same | Lists of policy records or origin aspects. The lists default to `[ ]`. Den matches the origin, and deny wins when both match. |
+| `policyEnforcement` | `den.schema.<kind>` or the registrant’s aspect | `"lenient"` lets relata exclude, `"per-policy"` honors a policy’s `strict` wrapper, and `"strict"` reserves exclusion for the registrant. Den uses the strictest configured layer. |
+
+Admission controls a delivery to a receiver. A matching `deny` withholds
+that delivery. Under `default = "deny"`, an unlisted delivery raises an error.
+Den’s built-in channels such as `den.policies.user-to-host` are implicitly
+allowed unless a matching `admits.deny` entry withholds them. The
+`user-aspects` transition default still requires an explicit `admits.allow`
+entry for the battery or `den.migrations.user-host-content.acknowledged = true`.
+Enforcement controls which entities can exclude a policy. The options and examples are in
+[Schema](/reference/schema/#admits-and-policyenforcement) and the delivery
+rules are in [Receiving Content](/explanation/receiving-content/).
 
 ## Combinators
 
 ### `den.lib.policy.for entity policyOrList`
 
-Wrap a policy to fire only when a specific entity is in context, matched
-by `id_hash`:
+Wrap a policy to fire only when a matching entity is in context. Pass one
+entity record or a list of records. Den matches their `id_hash` values.
 
 ```nix
+# Partial. Use in an includes list with the host and policy defined.
 den.lib.policy.for den.hosts.x86_64-linux.igloo den.policies.igloo-only
 ```
 
@@ -298,10 +354,15 @@ Wrap a policy to fire only when a predicate over the current context
 returns true:
 
 ```nix
+# Partial. Use in an includes list with wsl-setup registered.
 den.lib.policy.when ({ host, ... }: host.wsl.enable) den.policies.wsl-setup
 ```
 
-Accepts a single policy or a list. Identity is preserved.
+Accepts one policy or a list. An inline aspect or plain `include` effect
+becomes a conditional aspect. Passing `include.at` or `include.atClass`
+directly creates a local conditional aspect and drops the target. To retain
+the target, wrap the policy function that returns the effect. Wrapping
+another effect directly throws.
 
 ### `den.lib.policy.strict policy`
 
@@ -313,6 +374,7 @@ reaches it while it is unmodified. See
 [Receiving Content](/explanation/receiving-content/#policyenforcement-who-may-exclude-a-policy).
 
 ```nix
+# Partial. Register this policy, then include it on a host.
 den.policies.hp = den.lib.policy.strict (
   { host, user, ... }: [ (den.lib.policy.include { homeManager.home.sessionVariables.HP = "x"; }) ]
 );
@@ -323,6 +385,7 @@ den.policies.hp = den.lib.policy.strict (
 Combinators compose:
 
 ```nix
+# Partial. Use in an includes list with entity and my-policy in scope.
 den.lib.policy.when (ctx: ctx.flag or false)
   (den.lib.policy.for entity den.policies.my-policy)
 ```
@@ -339,15 +402,30 @@ den.lib.policy.when (ctx: ctx.flag or false)
 
 ### Battery-driven class routing
 
-These fire automatically with their battery (most via `den.default.includes`,
-so they are active without any explicit inclusion):
+Den activates OS, user and WSL routing through its own includes. The home
+integrations carry their policies on battery aspects.
 
 | Policy | Source | Behavior |
 |---|---|---|
 | `os-to-host` | [`os` class](/reference/batteries/#os-class) | Route `os` class content to the host's class (`nixos`/`darwin`, or a class with `receivesOs`) in every host/user scope |
 | `user-to-host` | [`user` class](/reference/batteries/#user-class) | Route `user` class content to `users.users.<userName>`, injecting `osConfig` |
-| `host-to-hm-users` / `hm-user-detect` | [`homeManager` class](/reference/batteries/#homemanager-class) | Import the HM OS module; forward each HM user's `homeManager` class into `home-manager.users.<name>`. The `*-user-detect` policy covers users resolved by registry/policy rather than `host.users`. `hjem` and `maid` batteries register the same family (`host-to-hjem-users`, `host-to-maid-users`, …) |
+| `host-to-hm-users` / `hm-user-detect` | [`homeManager` class](/reference/batteries/#homemanager-class) | Import the HM OS module; forward each HM user's `homeManager` class into `home-manager.users.<name>`. The detect policy handles user scopes introduced through schema includes. See the home integration entries below |
 | `host-to-wsl-host` / `wsl-to-host` | [`wsl` class](/reference/batteries/#wsl-class) | Resolve the `wsl-host` entity when `host.wsl.enable` on a `nixos` host; route `wsl` class content to the host's OS at `wsl` |
+
+For each home integration, the labels below belong to policy records on its
+battery aspects rather than entries in the top-level registry.
+
+| Integration | Host scope | User scope |
+| --- | --- | --- |
+| Home Manager | `host-to-hm-users`, `host-to-hm-schema-includes` | `hm-user-detect`, `hm-os-user-class-fwd-host` |
+| hjem | `host-to-hjem-users`, `host-to-hjem-schema-includes` | `hjem-user-detect`, `hjem-os-user-class-fwd-host` |
+| nix-maid | `host-to-maid-users`, `host-to-maid-schema-includes` | `maid-user-detect`, `maid-os-user-class-fwd-host` |
+
+The host-side records set up the integration for listed users and its schema
+includes. The `*-user-detect` record forwards the user’s home class and
+delivers the host OS integration module. The `*-os-user-class-fwd-host`
+record forwards host-class output from `os-user-class-fwd` where defined.
+See [Home Environments](/guides/home-manager/).
 
 ### Flake-parts (`policies/flake-parts.nix`, opt-in via `den.schema`)
 
@@ -365,11 +443,16 @@ The `flake-scope` battery carries its own internal policy
 
 ### Flake output traversal (`flake.nix`)
 
+The per-output policies route to the named output for the current system
+when the corresponding `flake` option is available. Use the [flake output
+modules](/reference/output/) to declare those options when evaluating Den
+without flake-parts.
+
 | Policy | From | To | Behavior |
 |---|---|---|---|
 | `flake-to-systems` | `flake` | `flake-system` | One `{ system }` per `den.systems` entry |
-| `system-to-os-outputs` | `flake-system` | `host` | One `{ host }` per host + instantiate |
-| `system-to-hm-outputs` | `flake-system` | `home` | One `{ home }` per home + instantiate |
+| `system-to-os-outputs` | `flake-system` | `host` | Resolve and instantiate hosts on that system with non-empty `intoAttr` |
+| `system-to-hm-outputs` | `flake-system` | `home` | Resolve and instantiate homes on that system with non-empty `intoAttr` |
 | `packages-to-flake` | `flake-system` | — | Route `packages` class to flake output |
 | `apps-to-flake` | `flake-system` | — | Route `apps` class to flake output |
 | `checks-to-flake` | `flake-system` | — | Route `checks` class to flake output |
@@ -384,6 +467,7 @@ Lightweight inspection utility that calls resolve functions directly
 without running the full pipeline:
 
 ```nix
+# Partial. Evaluate with igloo declared and den in scope.
 den.lib.policyInspect.inspect {
   kind = "host";
   context = { host = den.hosts.x86_64-linux.igloo; };
@@ -394,8 +478,11 @@ den.lib.policyInspect.inspect {
 - `kind` — entity kind string
 - `context` — attrset representing the current pipeline context
 
-**Returns** an attrset keyed by policy name with resolved targets,
-routing type, and other metadata.
+Returns an attrset keyed by policy name with `targetKey`, `targets`, `from`,
+`to`, `as`, and `routing`. It calls top-level registry entries whose
+required arguments are present. Only non-empty resolve bindings become
+targets. A matching entry can have an empty target list. Use pipeline
+traces to see which policies actually ran.
 
 ## See also
 
