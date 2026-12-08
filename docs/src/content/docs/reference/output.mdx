@@ -3,13 +3,6 @@ title: Output
 description: How Den builds flake outputs from host and home declarations.
 ---
 
-import { Aside, Steps } from '@astrojs/starlight/components';
-
-<Aside title="Source" icon="github">
-[`modules/outputs/*.nix`](https://github.com/denful/den/blob/main/modules/outputs) --
-[`modules/outputs.nix`](https://github.com/denful/den/blob/main/modules/outputs.nix) --
-[`per system tests`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c2-policies-outputs/packages-merge.nix)
-</Aside>
 
 ## Build pipeline
 
@@ -64,8 +57,26 @@ include or policy can bind it, or ask `mainModule ? imports`, but reading the
 modules inside it while den is still resolving the fleet is a cycle. Read them
 from a class module, a flake output or the repl, after the walk.
 
-The result is placed at `flake.<intoAttr>` -- by default
-`flake.nixosConfigurations.<name>` or `flake.darwinConfigurations.<name>`.
+The result is placed at `flake.<intoAttr>`. The default depends on the host's
+class:
+
+| Class | Default `intoAttr` |
+| --- | --- |
+| `nixos` | `[ "nixosConfigurations" <name> ]` |
+| `darwin` | `[ "darwinConfigurations" <name> ]` |
+| `systemManager` | `[ "systemConfigs" <name> ]` |
+| `external` | `[ ]` (no output) |
+
+See [`instantiate` defaults](/reference/schema/#instantiate-defaults) for the
+builder each class uses.
+
+`intoAttr` is the path den asks for, and the published name can differ from it.
+When entities on different systems ask for the same path, den publishes each
+under `<name>@<system>`: hosts named `igloo` on `x86_64-linux` and
+`aarch64-linux` both keep `intoAttr = [ "nixosConfigurations" "igloo" ]` and
+appear as `nixosConfigurations."igloo@x86_64-linux"` and
+`nixosConfigurations."igloo@aarch64-linux"`. Entities whose paths differ get no
+suffix.
 
 ### Home instantiation
 
@@ -78,38 +89,73 @@ home.instantiate {
 }
 ```
 
-The result lands at `flake.homeConfigurations.<name>` by default.
+The result lands at `flake.homeConfigurations.<name>` by default. When homes on
+two systems share a name, each is published as `<name>@<system>`: `alice`
+on `x86_64-linux` and `aarch64-linux` gives `homeConfigurations."alice@x86_64-linux"`
+and `homeConfigurations."alice@aarch64-linux"`.
 
-## `outputs.nix` -- flake-parts compatibility
+## The `flake` option without flake-parts
 
-When `inputs.flake-parts` is absent, Den defines its own `options.flake`
-option so that output generation works identically with or without flake-parts.
+When the flake has no `flake-parts` input, Den declares the `flake` option
+itself (`inputs.den.flakeOutputs.flake`). Den then produces
+`nixosConfigurations`, `darwinConfigurations`, `systemConfigs`,
+`homeConfigurations` and any attribute an aspect's `flake` class writes, as it does under flake-parts.
 
-This means Den can produce `nixosConfigurations`, `darwinConfigurations`,
-`homeConfigurations`, and any custom output attribute regardless of
-whether flake-parts is loaded.
+## `inputs.den.flakeOutputs`
+
+Modules that declare merge-aware `flake.*` options for use without
+flake-parts. Import the ones you need. Each is keyed, so importing one from
+several files declares it once.
+
+| Attribute | Declares |
+| --- | --- |
+| `nixosConfigurations`, `darwinConfigurations`, `homeConfigurations` | `flake.<name>` |
+| `packages`, `apps`, `checks`, `devShells`, `legacyPackages`, `tests` | `flake.<name>.<system>` |
+| `flake` | the whole `flake` option, shaped by `den.schema.flake` |
+| `all` | the nine output modules above, not `flake` |
+
+Under flake-parts, don't import the ones flake-parts already declares, such as
+`nixosConfigurations` or `packages`: a second declaration fails with
+``The option `flake.<name>' … is already declared``. An output flake-parts
+doesn't declare, such as `tests`, can still be imported. See [Flake Outputs from Aspects](/guides/flake-outputs/).
 
 ## Custom output paths
 
 Override `intoAttr` on any host or home to place outputs at a custom path:
 
 ```nix
+# Partial. A module body.
 den.hosts.x86_64-linux.myhost = {
   intoAttr = [ "nixosConfigurations" "custom-name" ];
 };
 ```
 
-Use `intoAttr = [ ]` to skip placing the configuration.
+`flake.nixosConfigurations.custom-name` is the result. Use `intoAttr = [ ]` to
+skip placing the configuration: the host is then neither placed nor walked by
+the output policies.
 
 ## Custom instantiation
 
 Override `instantiate` to use a different builder or add `specialArgs`:
 
 ```nix
+# Partial. A module body with `inputs` in scope and a nixos-unstable input.
 den.hosts.x86_64-linux.myhost = {
   instantiate = inputs.nixos-unstable.lib.nixosSystem;
 };
 ```
+
+To pass `specialArgs`, wrap the builder:
+
+```nix
+# Partial. A module body with `inputs` in scope.
+den.hosts.x86_64-linux.myhost.instantiate = args:
+  inputs.nixpkgs.lib.nixosSystem (args // {
+    specialArgs = (args.specialArgs or { }) // { site = "example.com"; };
+  });
+```
+
+A `myhost` class module can then take `{ site, ... }` and gets `"example.com"`.
 
 ## `den.systems`
 
@@ -117,56 +163,36 @@ The list of systems the flake walks. Drives the `flake-to-systems` policy --
 one `flake-system` scope per entry, which fans out to that system's hosts
 and homes.
 
-**Type:** `listOf str` · **Default:** the union of the system keys of
-`den.hosts` and `den.homes`; if you declare neither, `lib.systems.flakeExposed`.
+**Type:** `listOf str` · **Default:** the system keys of `den.hosts`, then
+those of `den.homes`, without duplicates; if you declare neither,
+`lib.systems.flakeExposed`. A host on `x86_64-linux` and a home on
+`aarch64-linux` give `[ "x86_64-linux" "aarch64-linux" ]`.
 
 ```nix
-# Explicit -- e.g. to pin the system set or add a system with no hosts yet:
+# Partial. A module body. Explicit, e.g. to pin the system set or add a
+# system with no hosts yet:
 den.systems = [ "x86_64-linux" ];
 ```
 
-## Flake outputs like `packages`, `checks`, etc.
+## Per-system outputs (`packages`, `checks`, …)
 
-Den aspects can directly contribute to `packages` and similar flake outputs.
+Aspects produce `packages`, `apps`, `checks`, `devShells` and
+`legacyPackages` through classes of those names, and the `flake` class writes
+top-level attributes. Without flake-parts, import the matching
+`inputs.den.flakeOutputs.<name>` first: without it, `flake.packages` doesn't
+exist at all, even for a single package.
 
-The following example are for `packages` but same applies for `checks`, `devShells`,
-`legacyPackages` and other per system outputs.
+```nix
+# Partial. Without flake-parts: declare the output, then produce it.
+{ inputs, den, ... }:
+{
+  imports = [ inputs.den.flakeOutputs.packages ];
 
-<Steps>
+  den.aspects.foo.packages = { pkgs, ... }: { inherit (pkgs) hello; };
+  den.schema.flake-system.includes = [ den.aspects.foo ];
+}
+```
 
-1. Define `flake.packages` output.
-
-     This is only needed if you don't use flake-parts and will have more than one package,
-     because the Nix module system needs to know how to merge both output definitions:
-
-     ```nix
-     # modules/outputs.nix
-     { inputs, ... }:
-     {
-       imports = [ inputs.den.flakeOutputs.packages ];
-     }
-     ```
-
-2. Allow aspects to produce `packages`.
-
-     ```nix
-     # ANY Host or User aspect can produce outputs:
-     # The system-to-os-outputs policy handles per-host fan-out.
-     # To include aspects in flake outputs:
-     den.schema.flake-system.includes = [ den.aspects.foo ];
-     ```
-
-     For a walkthrough of every output class and where each is collected from,
-     see [Flake Outputs from Aspects](/guides/flake-outputs/).
-
-3. Use the `packages` class on your aspects:
-
-     ```nix
-     den.aspects.foo = {
-        packages = { pkgs, ... }: { inherit (pkgs) hello; };
-     };
-     ```
-
-</Steps>
-
-See [`packages-merge.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c2-policies-outputs/packages-merge.nix) for worked examples.
+`flake.packages.<system>.hello` then exists for every system in `den.systems`.
+[Flake Outputs from Aspects](/guides/flake-outputs/) covers every output
+class, where each is collected from, and the flake-parts routes.
