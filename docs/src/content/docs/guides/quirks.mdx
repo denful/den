@@ -1,100 +1,84 @@
 ---
 title: Quirks & Pipes
-description: Hands-on guide to structured data flow between aspects using quirks and pipe policies.
+description: Declare quirks, control which scopes see them, shape values with pipe policies, and read producer config.
 ---
 
-import { Aside, Steps } from '@astrojs/starlight/components';
+import { Aside } from '@astrojs/starlight/components';
 
-<Aside title="Source" icon="github">
-[`templates/ci/modules/public/c3-routing-views/pipes.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c3-routing-views/pipes.nix) --
-[`templates/ci/modules/public/c3-routing-views/pipe-policy.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c3-routing-views/pipe-policy.nix) --
-[`templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix)
-</Aside>
+Use a quirk when several aspects contribute data that another aspect turns into
+configuration. This guide shows how to declare a quirk, control which scopes
+see its pool, shape values with pipe policies, target specific consumers,
+derive a second quirk, and write context- or config-dependent producers.
+
+For the mental model behind quirks, see
+[Quirks & Pipes](/explanation/quirks-and-pipes/). For the full option and stage
+API, see the [`den.quirks` reference](/reference/quirks/).
+
+Every complete module below evaluates on its own in a flake that imports
+`inputs.den.flakeModule` and supplies `nixpkgs`. The Home Manager examples also
+require a `home-manager` flake input. Keep your existing `stateVersion` when
+adapting an example to an existing machine.
 
 ## Quick start: firewall ports
 
-The classic example — multiple aspects declare firewall ports, one aspect
-opens them.
+Declare a quirk in `den.quirks`, emit values on that key from any producer
+aspect, and read the combined list as a function argument in a consumer class
+module:
 
-<Steps>
+```nix
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.quirks.firewall.description = "Firewall port declarations";
 
-1. **Declare the quirk**
+  den.aspects.nginx = {
+    nixos.services.nginx.enable = true;
+    firewall.ports = [ 80 443 ];
+  };
 
-    ```nix
-    den.quirks.firewall = {
-      description = "Firewall port declarations";
+  den.aspects.postgres = {
+    nixos.services.postgresql.enable = true;
+    firewall.ports = [ 5432 ];
+  };
+
+  den.aspects.networking.nixos =
+    { firewall, ... }:
+    {
+      networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan (
+        lib.concatMap (f: f.ports or [ ]) firewall
+      );
     };
-    ```
 
-2. **Produce data**
+  den.aspects.igloo.includes = [
+    den.aspects.nginx
+    den.aspects.postgres
+    den.aspects.networking
+  ];
+}
+```
 
-    Any aspect can emit data on the `firewall` key. Producers don't need
-    to know who consumes it:
-
-    ```nix
-    den.aspects.nginx = {
-      nixos.services.nginx.enable = true;
-      firewall = { ports = [ 80 443 ]; };
-    };
-
-    den.aspects.postgres = {
-      nixos.services.postgresql.enable = true;
-      firewall = { ports = [ 5432 ]; };
-    };
-    ```
-
-3. **Consume data**
-
-    A class module receives all firewall entries as a list by naming the
-    quirk in its function arguments:
-
-    ```nix
-    den.aspects.networking = {
-      nixos = { firewall, lib, ... }: {
-        networking.firewall.allowedTCPPorts =
-          lib.concatMap (f: f.ports or []) firewall;
-      };
-    };
-    ```
-
-4. **Include everything**
-
-    ```nix
-    den.aspects.igloo = {
-      includes = [
-        den.aspects.nginx
-        den.aspects.postgres
-        den.aspects.networking
-      ];
-    };
-    ```
-
-    Result: `networking.firewall.allowedTCPPorts = [ 80 443 5432 ]`.
-
-</Steps>
-
-No pipe policy needed — same-scope aggregation works out of the box.
-If no producers emit data, the consumer receives `[]`.
+In `nixosConfigurations.igloo.config`, `networking.firewall.allowedTCPPorts` is
+`[ 80 443 5432 ]`. Same-scope aggregation needs no pipe policy. If `igloo`
+includes only `den.aspects.networking` with no producers, `firewall` is `[ ]`
+and `allowedTCPPorts` is `[ ]`.
 
 ## Scoping: who sees what
 
-Every entity resolves in its own **scope**: one per host, one per user on
-that host, one per standalone home. A quirk value lands in the pool of the
-scope whose aspect emitted it, and a consumer reads the pool of the scope
-whose aspect it belongs to. The class does not matter. A `nixos` module on a
-**user** aspect reads the user's pool, even though its config ends up in the
-host's NixOS system.
-
-With `den.hosts.x86_64-linux.igloo.users = { tux = { }; alice = { }; }`
-and a quirk `q`:
+Every entity resolves in its own scope: one per host, one per user on that
+host, and one per standalone home. A quirk value lands in the pool of the scope
+that emitted it, and a consumer reads the pool of its own scope. The class does
+not matter: with `den.schema.host.includes = [ den.batteries.user-aspects ];`
+delivering a `nixos` module from a user aspect to the host, that module still
+reads the user's pool, not the host's.
 
 | Emitted on | Read by | Sees | Why |
-|---|---|---|---|
-| `igloo` | `igloo.nixos` | igloo's values | same scope |
-| `tux` | `tux.homeManager` or `tux.nixos` | tux's values | same scope |
-| `tux` | `igloo.nixos` | **nothing** | user data stays in the user scope |
-| `alice` | `tux.homeManager` | **nothing** | sibling scopes are isolated |
-| `igloo` | `tux.homeManager` | **nothing**, unless a host policy binds the pipe (below) | host data does not flow down by default |
+| --- | --- | --- | --- |
+| `igloo` | `igloo.nixos` | `igloo`'s values | Same scope |
+| `tux` | `tux.homeManager` (or `tux.nixos`) | `tux`'s values | Same scope (add `den.schema.host.includes = [ den.batteries.user-aspects ];` for `tux.nixos` to avoid the transition warning) |
+| `tux` | `igloo.nixos` | `[ ]` | User values stay in the user scope unless exposed |
+| `alice` | `tux.homeManager` | `[ ]` | Sibling scopes are isolated |
+| `igloo` | `tux.homeManager` | `[ ]`, unless a host policy binds the pipe or broadcasts it | Host values do not flow down by default |
 
 ```mermaid
 flowchart TB
@@ -105,343 +89,422 @@ flowchart TB
   end
   subgraph T["user scope: tux"]
     TP[("tux pool")]
-    TC["tux.homeManager / tux.nixos read q"]
+    TC["tux.homeManager reads q"]
     TP --> TC
   end
   subgraph A["user scope: alice"]
     AP[("alice pool")]
   end
   TP -- "pipe.expose (user-scope policy)" --> HP
-  HP -. "host-scope pipe.from, only if tux emits nothing on q" .-> TP
+  HP -. "host-scope pipe.from, when tux binds nothing on q" .-> TP
   TP x-- "isolated: siblings never see each other" --x AP
 ```
 
-Solid arrows are how data moves; the dotted one is the conditional host-to-user
-hand-off described below.
-
-**User quirks never appear in the host's pool on their own.** To send them
-up, add a policy with `pipe.expose` at user scope:
+Start with this base module (requires `home-manager` in `inputs`):
 
 ```nix
-den.policies.expose-q = { user, ... }:
-  [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
-den.schema.user.includes = [ den.policies.expose-q ];
+{ den, lib, ... }:
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.schema.user.classes = [ "homeManager" ];
+  den.hosts.x86_64-linux.igloo.users = {
+    tux = { };
+    alice = { };
+  };
+  den.quirks.q.description = "Scoped test values";
+
+  den.aspects.igloo = {
+    q = "from-igloo";
+    nixos =
+      { q, ... }:
+      {
+        environment.etc.host-q.text = builtins.toJSON (lib.sort builtins.lessThan q);
+      };
+  };
+
+  den.aspects.tux.homeManager =
+    { q, ... }:
+    {
+      home.sessionVariables.TUX_Q = builtins.toJSON (lib.sort builtins.lessThan q);
+    };
+
+  den.aspects.alice.q = "from-alice";
+}
 ```
 
-The host's pool is then its own values plus every exposing user's.
+With no pipe policy, `igloo` writes `["from-igloo"]` to `/etc/host-q`, and
+`tux`'s `TUX_Q` is `[]` (neither `igloo`'s nor `alice`'s values cross into
+`tux`).
 
-**Host values reach a user only through a host-scope pipe policy**, and only
-for a user scope that emits nothing of its own on that quirk:
+**User values never appear in the host's pool on their own.** To send them up,
+add a user-scope policy with `pipe.expose`:
 
 ```nix
-den.policies.bind-q = { host, ... }:
-  [ (den.lib.policy.pipe.from "q" [ ]) ];   # even with no stages
-den.schema.host.includes = [ den.policies.bind-q ];
+# Partial. Adds to the scoping module above.
+{ den, ... }:
+{
+  den.aspects.tux.q = "from-tux";
+  den.policies.expose-q =
+    { user, ... }:
+    [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
+  den.schema.user.includes = [ den.policies.expose-q ];
+}
 ```
 
-With `bind-q`, `tux.homeManager` sees igloo's values. If tux's own aspects
-also emit `q`, tux sees **only** its own values and the host's are not
-merged in. When a user needs both, deliver the host data under a second name
-(`pipe.as`) or read it from `host` directly.
+`igloo`'s `/etc/host-q` now holds `["from-alice","from-igloo","from-tux"]`: its
+own value plus every exposing user's.
 
-Across hosts, and between users on different hosts, data moves only through
-`pipe.collect`, `pipe.collectAll` and `pipe.broadcast` (see
-[Cross-Scope Pipes](/guides/quirks-cross-scope/)).
-
-## Pipe policies: filter, transform, fold
-
-When you need to process data before consumers see it, use pipe policies.
-All pipe stages are accessed via `den.lib.policy.pipe`.
-
-### Filtering
-
-Remove entries that don't match a predicate:
+**An unbound user inherits a pipe-bound host's pool.** When a host-scope pipe
+policy binds `q`, any user scope that binds nothing of its own on `q` (no local
+emit, exposed value, broadcast, or user-scope policy on `q`) inherits the
+host's pool:
 
 ```nix
-den.policies.tcp-only = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "firewall" [
-      (pipe.filter (e: e.proto == "tcp"))
-    ])
+# Partial. Adds to the scoping module above.
+{ den, ... }:
+{
+  den.policies.bind-q =
+    { host, ... }:
+    [ (den.lib.policy.pipe.from "q" [ ]) ];
+  den.schema.host.includes = [ den.policies.bind-q ];
+}
+```
+
+With `bind-q` alone, `tux`'s `TUX_Q` becomes `["from-igloo"]`. If `tux` also
+emits `q = "from-tux"`, `tux`'s `TUX_Q` is `["from-tux"]` and `igloo`'s value
+is not inherited. When a user needs both its own `q` and the host's values,
+push the host values explicitly with
+[`pipe.broadcast`](/guides/quirks-cross-scope/#fleet-wide-pipebroadcast) (which
+delivers even to a user that binds `q` locally), copy them to a second quirk
+with `pipe.as` **and** bind that second quirk with a host `pipe.from` policy
+(for example `(pipe.from "host-q" [ ])`), or read the data from `host` directly.
+
+## Shape the pool with a pipe policy
+
+Use a policy returning `den.lib.policy.pipe.from` to filter, transform, fold,
+append, or replace values before consumers read the pool. Stages run
+left-to-right:
+
+```nix
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.quirks.firewall.description = "Firewall rules";
+
+  den.aspects.web.firewall = [
+    { port = 80; proto = "tcp"; }
+    { port = 53; proto = "udp"; }
   ];
 
-den.default.includes = [ den.policies.tcp-only ];
-```
+  den.aspects.networking.nixos =
+    { firewall, ... }:
+    {
+      networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan firewall;
+    };
 
-Given producers emitting `[{ port = 80; proto = "tcp"; } { port = 53; proto = "udp"; }]`,
-consumers see only `[{ port = 80; proto = "tcp"; }]`.
+  den.policies.tcp-ports =
+    { host, ... }:
+    [
+      (pipe.from "firewall" [
+        (pipe.filter (r: r.proto == "tcp"))
+        (pipe.transform (r: r.port))
+        (pipe.append 443)
+      ])
+    ];
 
-### Transforming
-
-Map each entry to a new shape:
-
-```nix
-den.policies.label-items = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "items" [
-      (pipe.transform (i: { label = "x-${i.name}"; }))
-    ])
+  den.aspects.igloo.includes = [
+    den.aspects.web
+    den.aspects.networking
+    den.policies.tcp-ports
   ];
+}
 ```
 
-### Folding
+`igloo`'s `networking.firewall.allowedTCPPorts` is `[ 80 443 ]`: `pipe.filter`
+drops the UDP entry, `pipe.transform` extracts the port number, and
+`pipe.append` adds `443`.
 
-Reduce all entries to a single value:
-
-```nix
-den.policies.sum-nums = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "nums" [
-      (pipe.fold (acc: n: acc + n) 0)
-    ])
-  ];
-```
-
-The consumer receives a single-element list: `[ 60 ]` for inputs `[ 10 20 30 ]`.
-
-### Appending
-
-Add a synthetic entry to the pool:
-
-```nix
-den.policies.add-default = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "items" [
-      (pipe.append { name = "default"; })
-    ])
-  ];
-```
-
-### Replacing with `pipe.for`
-
-Replace the entire list. At most one `pipe.for` per pipe per scope:
-
-```nix
-den.policies.reverse-items = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "items" [
-      (pipe.for (vals: lib.reverseList vals))
-    ])
-  ];
-```
-
-### Chaining stages
-
-Stages compose left-to-right:
-
-```nix
-pipe.from "items" [
-  (pipe.filter (i: i.keep))
-  (pipe.transform (i: { label = "x-${i.name}"; }))
-]
-```
+See [Transform stages](/reference/quirks/#transform-stages) for the full list
+of stages (`pipe.filter`, `pipe.transform`, `pipe.fold`, `pipe.append`, and
+`pipe.for`), including `pipe.for`'s list-return and one-effect-per-scope rules.
 
 ## Cross-scope flow
 
-Moving data between scopes -- `pipe.expose` (child to parent),
-`pipe.collect` (siblings), `pipe.collectAll` (fleet-wide pull) and
-`pipe.broadcast` (fleet-wide push) -- has its own page:
-[Cross-Scope Pipes](/guides/quirks-cross-scope/).
+Moving data between scopes — `pipe.expose` (child to parent), `pipe.collect`
+(siblings), `pipe.collectAll` (fleet-wide pull), and `pipe.broadcast`
+(fleet-wide push) — is covered in [Cross-Scope Pipes](/guides/quirks-cross-scope/).
 
 ## Targeted delivery with `pipe.to`
 
-Route pipe data to specific aspects by identity:
+Append `pipe.to [ aspect ... ]` to deliver a pipe's result only to specific
+aspects by identity. Other consumers of the same quirk still see the unmodified
+pool.
+
+This recipe combines `pipe.filter`, `pipe.append`, `pipe.for`, and `pipe.to` to
+deliver a merged secret-path map only to `den.aspects.backup`:
 
 ```nix
-den.policies.route-firewall = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "firewall" [
-      (pipe.to [ den.aspects.networking ])
-    ])
-  ];
-```
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.quirks.secrets.description = "Secret file paths";
 
-Only the named aspects receive the data. Other consumers of the same
-pipe see the unmodified pool.
-
-### Recipe: per-aspect secrets delivery
-
-Combine `pipe.filter`, `pipe.append`, `pipe.for`, and `pipe.to` to
-deliver a custom attrset to a specific aspect:
-
-```nix
-den.quirks.secrets = { description = "Secret paths"; };
-
-den.policies.postgres-secrets = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "secrets" [
-      (pipe.filter (_: false))          # discard the pool
-      (pipe.append { db-password = "/run/secrets/pg-pass"; })
-      (pipe.for (vs: [ (lib.mergeAttrsList vs) ]))  # merge; must stay a list
-      (pipe.to [ den.aspects.postgres ])
-    ])
-  ];
-
-den.schema.host.includes = [ den.policies.postgres-secrets ];
-```
-
-The consumer receives a one-element list holding the merged attrset:
-
-```nix
-den.aspects.postgres = {
-  nixos = { secrets, ... }: {
-    services.postgresql.settings.password_file =
-      (builtins.head secrets).db-password;
+  den.aspects.shared.secrets = {
+    public-note = "untargeted";
   };
-};
+
+  den.aspects.backup.nixos =
+    { secrets, ... }:
+    {
+      environment.etc."backup-secret-path".text = (builtins.head secrets).db-password;
+    };
+
+  den.aspects.other.nixos =
+    { secrets, ... }:
+    {
+      environment.etc.other-secrets.text = builtins.toJSON secrets;
+    };
+
+  den.policies.backup-secrets =
+    { host, ... }:
+    [
+      (pipe.from "secrets" [
+        (pipe.filter (_: false))
+        (pipe.append { db-password = "/run/secrets/db-pass"; })
+        (pipe.for (vs: [ (lib.mergeAttrsList vs) ]))
+        (pipe.to [ den.aspects.backup ])
+      ])
+    ];
+
+  den.schema.host.includes = [ den.policies.backup-secrets ];
+  den.aspects.igloo.includes = [
+    den.aspects.shared
+    den.aspects.backup
+    den.aspects.other
+  ];
+}
 ```
 
-This pattern works because `pipe.for` replaces the list with its result, and
-`pipe.to` delivers only to the named aspect. The function given to `pipe.for`
-must return a **list**: returning the attrset itself fails with an error.
+On `igloo`, `/etc/backup-secret-path` holds `"/run/secrets/db-pass"`, while
+`/etc/other-secrets` holds `[{"public-note":"untargeted"}]`. The function
+passed to `pipe.for` must return a list (here `[ (lib.mergeAttrsList vs) ]`);
+returning the attrset directly fails with a type error.
 
 ## Derived quirks with `pipe.as`
 
-`pipe.as` renames pipe output, delivering data under a different quirk name.
-This lets you create **derived quirks** — quirks with no native emitters,
-populated entirely from other pipes:
+Use `pipe.as "<target>"` to deliver a pipe's output under a different quirk
+name. Producers emit on one quirk, and consumers read the derived quirk without
+affecting direct consumers of the source quirk:
 
 ```nix
-den.quirks.backends = { description = "Backend addresses"; };
-den.quirks.monitoring-targets = { description = "Monitoring targets"; };
+{ den, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.quirks.backends.description = "Backend addresses";
+  den.quirks.monitoring-targets.description = "Prometheus scrape targets";
 
-den.aspects.web = {
-  backends = [
+  den.aspects.web.backends = [
     { addr = "10.0.0.1"; port = 80; }
     { addr = "10.0.0.2"; port = 443; }
   ];
-};
 
-den.aspects.monitor = {
-  nixos = { monitoring-targets, ... }: {
-    services.prometheus.scrapeConfigs = [{
-      job_name = "backends";
-      static_configs = [{ targets = monitoring-targets; }];
-    }];
-  };
-};
+  den.aspects.monitor.nixos =
+    { monitoring-targets, ... }:
+    {
+      services.prometheus.scrapeConfigs = [
+        {
+          job_name = "backends";
+          static_configs = [ { targets = monitoring-targets; } ];
+        }
+      ];
+    };
 
-den.policies.backends-to-monitoring = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "backends" [
-      (pipe.transform (b: "${b.addr}:${toString b.port}"))
-      (pipe.as "monitoring-targets")
-    ])
+  den.aspects.raw-reader.nixos =
+    { backends, ... }:
+    {
+      environment.etc.raw-backends.text = builtins.toJSON backends;
+    };
+
+  den.policies.backends-to-monitoring =
+    { host, ... }:
+    [
+      (pipe.from "backends" [
+        (pipe.transform (b: "${b.addr}:${toString b.port}"))
+        (pipe.as "monitoring-targets")
+      ])
+    ];
+
+  den.schema.host.includes = [ den.policies.backends-to-monitoring ];
+  den.aspects.igloo.includes = [
+    den.aspects.web
+    den.aspects.monitor
+    den.aspects.raw-reader
   ];
+}
 ```
 
-The `monitor` aspect consumes `monitoring-targets` which has no native
-emitters — it's entirely populated via `pipe.as` from `backends`. The
-`web` aspect's data is transformed and renamed, while any direct consumers
-of `backends` see the original data unmodified.
-
-### Combining `pipe.as` with `pipe.collect`
-
-Collect data across hosts, transform it, and deliver under a new name:
-
-```nix
-den.policies.collect-as-urls = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-addrs" [
-      (pipe.collect ({ host, ... }: true))
-      (pipe.transform (a: "http://${a.addr}:${toString a.port}"))
-      (pipe.as "peer-urls")
-    ])
-  ];
-```
-
-### Combining `pipe.as` with `pipe.to`
-
-Target specific aspects with renamed data:
-
-```nix
-den.policies.targeted-derived = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "raw-data" [
-      (pipe.transform (v: "d-${v}"))
-      (pipe.as "derived-data")
-      (pipe.to [ den.aspects.targeted-consumer ])
-    ])
-  ];
-```
+On `igloo`, `services.prometheus.scrapeConfigs` gets
+`targets = [ "10.0.0.1:80" "10.0.0.2:443" ]`, while `/etc/raw-backends` keeps
+the original `addr`/`port` attrsets. `pipe.as` composes with `pipe.collect` (to
+derive a quirk from collected peer data) and with `pipe.to` (to send the
+renamed pool to specific aspects); see
+[`pipe.as` in the reference](/reference/quirks/#pipeas-targetpipename).
 
 <Aside type="caution">
-`pipe.as` must target a different quirk than its source. Self-targeting
-(`pipe.as "same-pipe"`) throws an error.
+`pipe.as` must name a different quirk than its source. Targeting the same quirk
+throws an error.
 </Aside>
 
 ## Context-parametric producers
 
-A quirk value can be a function of the scope's context (`host`, `user`,
-`environment`, or any other bound entity). Den calls it at the **producing**
-scope, before the value moves anywhere, so consumers and other hosts receive
-a plain record:
+A quirk value can be a function of the producing scope's context (`host`,
+`user`, or another bound entity). Den calls it at the producing scope during
+assembly, so consumers receive plain data:
 
 ```nix
-den.aspects.node-exporter = {
-  nixos.services.prometheus.exporters.node.enable = true;
-  prometheus-targets = { host, ... }: {
-    hostname = host.name;
-    addr = host.addr;
-    exporters = [ { job = "node"; port = 9100; } ];
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.schema.host.options.addr = lib.mkOption {
+    type = lib.types.str;
+    default = "";
   };
-};
+  den.hosts.x86_64-linux.igloo.addr = "10.0.0.10";
+  den.quirks.prometheus-targets.description = "Per-host Prometheus targets";
+
+  den.aspects.node-exporter = {
+    nixos.services.prometheus.exporters.node.enable = true;
+    prometheus-targets =
+      { host, ... }:
+      {
+        hostname = host.name;
+        inherit (host) addr;
+        port = 9100;
+      };
+  };
+
+  den.aspects.igloo = {
+    includes = [ den.aspects.node-exporter ];
+    nixos =
+      { prometheus-targets, ... }:
+      {
+        environment.etc.targets.text = builtins.toJSON prometheus-targets;
+      };
+  };
+}
 ```
 
-Each host that includes `node-exporter` emits a record about itself. A
-`collect` on the monitoring host then gathers one record per peer. Only
-arguments that the scope binds count as context. A function that also asks
-for `config` (or any other module argument) is a config-dependent thunk,
-described next.
+On `igloo`, `/etc/targets` holds
+`[{"addr":"10.0.0.10","hostname":"igloo","port":9100}]`. Only arguments bound
+in scope context (and `lib`) run at assembly time; a function that asks for
+module arguments such as `config` or `pkgs` becomes a config-dependent thunk
+instead. To pass a function itself as quirk data (for example, a nixpkgs
+overlay), wrap it in `_: [ fn ]`; see
+[Producing quirk data](/reference/quirks/#producing-quirk-data).
 
 ## Config-dependent thunks
 
-Quirk values can depend on the evaluated config of the class that produced
-them — NixOS, nix-darwin, home-manager, or any registered class. Declare a
-function taking `{ config, ... }` as the quirk value:
+A quirk producer can read evaluated configuration by taking `{ config, ... }`:
 
 ```nix
-den.aspects.my-service = {
-  nixos.services.my-service.enable = true;
-  firewall = { config, ... }: {
-    ports = [ config.services.my-service.port ];
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.quirks.firewall.description = "Firewall port declarations";
+
+  den.aspects.ssh = {
+    nixos.services.openssh = {
+      enable = true;
+      ports = [ 2222 ];
+      openFirewall = false;
+    };
+    firewall =
+      { config, ... }:
+      {
+        ports = config.services.openssh.ports;
+      };
   };
-};
+
+  den.aspects.networking.nixos =
+    { firewall, ... }:
+    {
+      networking.firewall.allowedTCPPorts = lib.concatMap (f: f.ports or [ ]) firewall;
+    };
+
+  den.aspects.igloo.includes = [
+    den.aspects.ssh
+    den.aspects.networking
+  ];
+}
 ```
+
+On `igloo`, `networking.firewall.allowedTCPPorts` is `[ 2222 ]`. With
+`openFirewall = false`, removing `den.aspects.networking` from
+`den.aspects.igloo.includes` leaves `allowedTCPPorts` as `[ ]`.
 
 `config` is always the **producer's** config, wherever the value is consumed.
-A quirk on a host aspect reads the host's NixOS config; a quirk on a user
-aspect reads that user's home-manager config — even when a host's `nixos`
-module consumes it through `pipe.expose`:
+A producer in a nested class such as Home Manager can also take `osConfig` to
+read its host's config — even when exposed up to the host's `nixos` module
+(requires `home-manager` in `inputs`):
 
 ```nix
-den.policies.expose-dev =
-  { user, ... }: [ (den.lib.policy.pipe.from "dev" [ den.lib.policy.pipe.expose ]) ];
-den.schema.user.includes = [ den.policies.expose-dev ];
+{ den, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.schema.user.classes = [ "homeManager" ];
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.quirks.dev.description = "User device tags";
 
-# user-produced: `config` is tux's home-manager config
-den.aspects.tux.dev = { config, ... }: [ "u:${config.home.username}" ];
+  den.policies.expose-dev =
+    { user, ... }:
+    [ (pipe.from "dev" [ pipe.expose ]) ];
+  den.schema.user.includes = [ den.policies.expose-dev ];
 
-# host-consumed: receives [ "u:tux" ]
-den.aspects.igloo.nixos = { dev, ... }: {
-  networking.domain = builtins.head dev;
-};
+  den.aspects.tux = {
+    includes = [ den.batteries.define-user ];
+    dev =
+      { config, osConfig, ... }:
+      [ "${config.home.username}@${osConfig.networking.hostName}" ];
+  };
+
+  den.aspects.igloo.nixos =
+    { dev, ... }:
+    {
+      networking.hostName = "igloo";
+      environment.etc.user-devs.text = builtins.toJSON dev;
+    };
+}
 ```
 
-A home-manager producer can also take `osConfig` to read the config of the
-host it lives on:
-
-```nix
-den.aspects.tux.host-marks = { osConfig, ... }: [ "mark-${osConfig.networking.hostName}" ];
-```
-
-Local thunks are resolved lazily inside `evalModules`. Cross-host thunks
-(via `pipe.collect` or `pipe.broadcast`) are resolved eagerly against the
-source's config.
+On `igloo`, `/etc/user-devs` holds `["tux@igloo"]`. Local thunks resolve lazily
+inside `evalModules` (with pipe stages deferred onto the resolved values), while
+cross-host thunks (`pipe.collect` or `pipe.broadcast`) resolve eagerly against
+the source's instantiated config; see
+[Config-dependent thunks in the reference](/reference/quirks/#config-dependent-thunks).
 
 ## See also
 
 - [Quirks & Pipes explanation](/explanation/quirks-and-pipes/) — conceptual overview
-- [den.quirks reference](/reference/quirks/) — option types and pipe builder API
-- [Quirk Recipes](/guides/quirk-recipes/) — language aspects feeding editors, per-aspect persistence, shared overlays
-- [Tests as examples](https://github.com/denful/den/tree/main/templates/ci/modules/public) — `pipes.nix`, `pipe-policy.nix`, `pipe-scope.nix`, `pipe-config-scope.nix`, `pipe-broadcast.nix`
+- [`den.quirks` reference](/reference/quirks/) — option types, all stages, and assembly order
+- [Cross-Scope Pipes](/guides/quirks-cross-scope/) — `pipe.expose`, `pipe.collect`, `pipe.collectAll`, and `pipe.broadcast`
+- [Quirk Recipes](/guides/quirk-recipes/) — language aspects feeding editors, per-aspect persistence, and shared overlays
+- CI examples: [`pipes.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c3-routing-views/pipes.nix), [`pipe-policy.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c3-routing-views/pipe-policy.nix), [`pipe-scope.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix), [`pipe-config-scope.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-config-scope.nix), [`pipe-broadcast.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-broadcast.nix)
