@@ -8,13 +8,16 @@ hero:
     - text: Build your first host
       link: /tutorials/minimal/
       icon: right-arrow
+    - text: What is Den?
+      link: /overview/
+      variant: secondary
     - text: Migrate a flake
       link: /guides/from-flake-to-den/
       variant: secondary
     - text: Look up an option or function
       link: /reference/
       variant: secondary
-    - text: Find a task
+    - text: Browse how-to guides
       link: /guides/
       variant: minimal
     - text: Source Code
@@ -25,6 +28,13 @@ hero:
 
 import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
+Den is a Nix library and framework for configuring NixOS, nix-darwin, Home
+Manager, hjem, nix-maid, and custom Nix module systems by feature instead of
+by host. You write each feature as an aspect, then include it on the hosts,
+users, or standalone homes that need it. That spares you repeating the same
+settings across hosts and splitting them between NixOS and Home Manager.
+[Learn more in the Documentation Overview](/overview/).
+
 ## Pick your starting point
 
 <CardGrid>
@@ -32,7 +42,7 @@ import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/
   <LinkCard title="Bring your /etc/nixos config" href="/guides/from-zero-to-den/" description="Move an existing non-flake NixOS installation to Den, stage by stage." />
   <LinkCard title="Migrate a flake" href="/guides/from-flake-to-den/" description="Adopt Den one host at a time while keeping your existing flake and modules." />
   <LinkCard title="Look up an option or function" href="/reference/" description="Exact reference for every den.* option, battery, den.lib function, and flake output." />
-  <LinkCard title="Find a task" href="/guides/" description="Task-oriented guides for hosts, users, homes, quirks, overlays, and extensions." />
+  <LinkCard title="Browse how-to guides" href="/guides/" description="Every task-oriented guide in Den, grouped by what you want to build or change: hosts, users, homes, quirks, overlays, and extensions." />
   <LinkCard title="Which mechanism?" href="/explanation/choosing-a-mechanism/" description="Choose between includes, policies, provides, quirks, or a custom class." />
   <LinkCard title="Documentation overview" href="/overview/" description="Browse the full site map organised by what you are trying to do." />
   <LinkCard title="Why Den?" href="/motivation/" description="How and why Den came to be: sharing reusable, cross-class Nix configurations." />
