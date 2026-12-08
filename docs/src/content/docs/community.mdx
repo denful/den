@@ -24,11 +24,41 @@ To have your configuration listed here, send vic a direct message on Matrix.
   configurations built with Den.
 - [`drupol/infra`](https://github.com/drupol/infra) is an infrastructure
   configuration that moved to Den in
-  [pull request #124](https://github.com/drupol/infra/pull/124). Its author
-  describes the approach in
-  [Refactoring My Infrastructure As Code Configurations](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/).
+  [pull request #124](https://github.com/drupol/infra/pull/124).
 - [GitHub code search](https://github.com/search?q=denful%2Fden+language%3ANix&type=code)
   finds more configurations that reference Den.
+
+## Write-ups and case studies
+
+These write-ups describe Den as it was when they were written, so check
+details against this documentation. To add a write-up, open a pull request
+against this page.
+
+- Alexander Sidorenko,
+  [Moving My nix-config from Snowfall to den](https://www.sidorenko.me/blog/2026/11/nix-config-from-snowfall-to-den/)
+  (November 20, 2026), describes rewriting a configuration for a MacBook, a
+  home server and its test VMs, an installer image and Terraform stacks from
+  Snowfall lib onto Den, and the parity tests used to check each step.
+- drupol,
+  [Evaluating Den - A Dendritic Configuration Framework](https://not-a-number.io/2026/evaluating-den-a-dendritic-configuration-framework/)
+  (April 10, 2026), evaluates Den while rewriting an infrastructure
+  configuration and describes the duplicate host modules the author hit
+  when aspects with both `nixos` and `homeManager` content were forwarded to
+  several users.
+- drupol,
+  [Den Framework Follow-up: Issue Fixed !](https://not-a-number.io/2026/den-framework-follow-up-issue-fixed/)
+  (April 19, 2026), reports that the duplication from the evaluation was
+  fixed in Den and explains the module-level deduplication and the
+  effects-based core behind the fix.
+- drupol,
+  [Refactoring My Infrastructure As Code Configurations](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/)
+  (May 1, 2025), describes the earlier flake-parts rewrite of the same
+  configuration, organised by feature rather than by host, which the
+  author's Den evaluation refers to as the previous rewrite.
+- vic,
+  [Den: Modular, context-aware and aspect-oriented dendritic Nix configurations](https://discourse.nixos.org/t/den-modular-context-aware-and-aspect-oriented-dendritic-nix-configurations/71214)
+  (October 24, 2025), is Den's announcement on NixOS Discourse, and later
+  posts in the thread note releases up to v0.9.0.
 
 ## Related projects
 
