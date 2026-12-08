@@ -127,14 +127,19 @@ in
               den.hosts.x86_64-linux.parent = { };
               den.hosts.x86_64-linux.bundle = { };
               den.hosts.x86_64-linux.leaf = { };
+              den.hosts.x86_64-linux.alias = { };
+              den.hosts.x86_64-linux.legacy = { };
               den.aspects.foo = {
                 nixos.environment.etc.from-parent.text = "yes";
                 bar.nixos.environment.etc.from-child.text = "yes";
                 bar.baz.nixos.environment.etc.from-grandchild.text = "yes";
+                provides.legacy.nixos.environment.etc.from-legacy.text = "yes";
               };
               den.aspects.parent.includes = [ den.aspects.foo ];
               den.aspects.bundle.includes = [ den.aspects.foo._ ];
               den.aspects.leaf.includes = [ den.aspects.foo.bar.baz ];
+              den.aspects.alias.includes = [ den.aspects.foo.provides ];
+              den.aspects.legacy.includes = [ den.aspects.foo._.legacy ];
             }
           )
         ];
@@ -145,6 +150,7 @@ in
               from-parent = null;
               from-child = null;
               from-grandchild = null;
+              from-legacy = null;
             } (os config name).environment.etc
           );
       in
@@ -153,11 +159,15 @@ in
           "parent"
           "bundle"
           "leaf"
+          "alias"
+          "legacy"
         ];
         expected = [
           [ "from-parent" ]
           [ "from-child" ]
           [ "from-grandchild" ]
+          [ "from-child" ]
+          [ "from-legacy" ]
         ];
       };
 
