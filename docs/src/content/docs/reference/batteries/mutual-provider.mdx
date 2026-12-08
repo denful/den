@@ -1,0 +1,51 @@
+---
+title: "den.batteries.mutual-provider"
+description: "Accept host-class settings that users send through provides."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+For how a user's content reaches its host, and when to use `mutual-provider` or `user-aspects`, see [Crossing Scopes](/explanation/crossing-scopes/#mutual-provider-and-user-aspects).
+
+Delivers what a user provides to its hosts into each host's own configuration. It covers the user-to-host half of [mutual providers](/guides/mutual/): `provides.to-hosts` and `provides.<host>`. The host-class part of that content (`nixos` on a NixOS host, `darwin` on a Darwin host) goes to the host. Its other classes, such as `homeManager`, stay with the user.
+
+The host-to-user routes are built in. They use `provides.to-users` for the host’s users or `provides.<user>` for a named user. The user-to-host routes use `provides.to-hosts` or `provides.<host>` on the user’s aspect, together with acceptance on the receiving host.
+
+Include it on the hosts that should receive what their users provide: `den.schema.host.includes = [ den.batteries.mutual-provider ];`. Den also has a [transition default](/explanation/crossing-scopes/#the-transition-defaults). Set the migration acknowledgement to exercise the explicit inclusion behavior. To opt out, exclude the battery for every host or for one host; the exclude covers the default:
+
+```nix
+# Partial. Add to a Den module.
+# Every host, including while the transition defaults are active.
+den.schema.host.excludes = [
+  den.batteries.mutual-provider
+  den.batteries.user-aspects
+];
+
+# Or use the same list on one host:
+# den.hosts.x86_64-linux.igloo.excludes = [
+#   den.batteries.mutual-provider den.batteries.user-aspects
+# ];
+```
+
+It has no effect on standalone homes, which have no host configuration to deliver into.
+
+The battery takes no arguments. Named routes match the entity name in scope. In this example, `tux` uses Home Manager on `igloo`:
+
+```nix
+# Partial. Add to a Den module.
+den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
+den.default.homeManager.home.stateVersion = "25.11";
+den.aspects.igloo = {
+  includes = [ den.batteries.mutual-provider ];
+  provides.to-users.homeManager.home.sessionVariables.FROM_HOST = "igloo";
+};
+den.aspects.tux.provides.igloo.nixos.environment.etc.from-user.text = "tux";
+```
+
+The host receives `from-user`, and the home receives `FROM_HOST`. With transition defaults disabled and no receiver acceptance, the host file stays absent while the home receives its setting. Remove acceptance through `user-aspects` as well if you want to stop the host accepting the user’s whole output.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/mutual-provider.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/mutual-provider.nix)
+</Aside>
+
+[All batteries](/reference/batteries/)

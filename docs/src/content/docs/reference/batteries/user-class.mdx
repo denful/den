@@ -1,0 +1,26 @@
+---
+title: "user class"
+description: "Send user-class modules to a host's OS account."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Provides a `user` class that forwards settings into the host's `users.users.<userName>` at OS level. Instead of writing the full `nixos.users.users.alice` path, you write directly into the `user` class. Inside a `user` module, `config` is the host's OS config, also available as `osConfig`.
+
+**Auto-activated** through the `user-to-host` policy in `den.default`. `user` is the default of `users.<name>.classes`. The built-in route can also deliver `user` content for a host user whose classes list names only `homeManager`.
+
+```nix
+# Partial. Add to a Den module.
+den.aspects.alice.user = { pkgs, ... }: {
+  packages = [ pkgs.hello ];
+  extraGroups = [ "wheel" ];
+};
+```
+
+On a host that lists `alice`, this adds `hello` to `users.users.alice.packages` and `wheel` to `extraGroups`.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/os-user.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/os-user.nix)
+</Aside>
+
+[All batteries](/reference/batteries/)
