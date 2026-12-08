@@ -3,9 +3,13 @@ title: Documentation Overview
 description: Find the right Den documentation page for your starting point or task.
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and custom Nix module systems by feature instead of duplicating host files. Pick the section below that matches what you are doing right now.
+Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and
+custom Nix module systems by feature instead of by host. You write a
+feature once as an aspect, then include it on the hosts, users, or
+standalone homes that need it. Pick the section below that matches what you
+are doing now.
 
 ## I'm new
 
@@ -19,8 +23,8 @@ Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and cust
 ## I'm migrating or upgrading
 
 <CardGrid>
-  <LinkCard title="Coming from..." href="/explanation/coming-from/" description="Den equivalents of NixOS, Home Manager, and flake-parts patterns." />
-  <LinkCard title="From Flake to Den" href="/guides/from-flake-to-den/" description="Adopt Den incrementally in an existing flake, including legacy import-tree modules." />
+  <LinkCard title="Coming from..." href="/explanation/coming-from/" description="How Den fits with NixOS, Home Manager, and flake-parts in an existing configuration." />
+  <LinkCard title="From Flake to Den" href="/guides/from-flake-to-den/" description="Adopt Den one host at a time while keeping your existing flake and modules." />
   <LinkCard title="Migrating from den.ctx" href="/guides/migrate-ctx/" description="Upgrade a pre-0.17 configuration that uses den.ctx." />
   <LinkCard title="What's Changed in Den" href="/whats-changed/" description="See what changed in each release and how to upgrade." />
 </CardGrid>
@@ -41,7 +45,31 @@ Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and cust
 
 ## I want to understand how it works
 
+These are the ideas the rest of the documentation builds on:
+
+- **[Entities](/explanation/entities/)** are what you declare, such as
+  hosts, users, standalone homes, or instances of kinds you define. Each
+  kind's schema defines the data its entities carry.
+- **[Aspects](/explanation/aspects/)** hold the configuration for one
+  feature. An aspect can carry class modules and include other aspects.
+- **[Classes](/explanation/class-modules/)** name where a module goes, such
+  as `nixos`, `darwin`, or `homeManager`, so one aspect can configure
+  several module systems.
+- **[Context](/explanation/parametric/)** is the set of named values, such
+  as `host` and `user`, available while Den resolves a configuration. Den
+  passes it to aspects, class modules, and policies written as functions.
+- **[Policies](/explanation/policies/)** read context and return effects:
+  what Den resolves next, and where content goes.
+- **[Quirks and pipes](/explanation/quirks-and-pipes/)** share named data
+  between aspects. Pipes filter, transform, or move that data between
+  scopes.
+- **[Namespaces](/guides/namespaces/)** group aspects under
+  `den.ful.<name>`, so a flake can publish them and another can import them.
+
+The [Glossary](/reference/glossary/) defines each term.
+
 <CardGrid>
+  <LinkCard title="Core Principles" href="/explanation/core-principles/" description="Configure a feature once and choose which hosts, users, and homes receive it, with a runnable example." />
   <LinkCard title="Understand Den" href="/explanation/" description="Every conceptual explanation, grouped by the question it answers." />
   <LinkCard title="Diagrams" href="/explanation/diagrams/" description="Capture and render resolution graphs to see what lands where." />
 </CardGrid>
