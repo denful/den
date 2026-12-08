@@ -2,21 +2,21 @@
 # ("`stateVersion`: fleet-wide or per host").
 { denTest, lib, ... }:
 let
-  requiredPerHost = {
-    den.schema.host =
-      { lib, ... }:
-      {
-        options.stateVersion = lib.mkOption { type = lib.types.str; };
-      };
-    den.default.includes = [
-      (
+  requiredPerHost =
+    { den, ... }:
+    {
+      den.schema.host =
+        { lib, ... }:
+        {
+          options.stateVersion = lib.mkOption { type = lib.types.str; };
+          config.includes = [ den.aspects.required-state-version ];
+        };
+      den.aspects.required-state-version =
         { host, ... }:
         {
           nixos.system.stateVersion = host.stateVersion;
-        }
-      )
-    ];
-  };
+        };
+    };
 in
 {
   flake.tests.docs-state-version = {
@@ -37,6 +37,19 @@ in
         den.aspects.igloo.nixos.system.stateVersion = "23.11";
         expr = igloo.system.stateVersion;
         expected = "23.11";
+      }
+    );
+    test-same-priority-conflict = denTest (
+      { igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        den.default.nixos.system.stateVersion = "25.11";
+        den.aspects.igloo.nixos.system.stateVersion = "23.11";
+        expr = igloo.system.stateVersion;
+        expectedError = {
+          type = "ThrownError";
+          msg = "has conflicting definition values";
+        };
       }
     );
     test-required-per-host-set = denTest (
