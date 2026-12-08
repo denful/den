@@ -18,7 +18,7 @@ For demo purposes, the example showcases:
 - `perSystem.packages`: How to expose flake-parts packages.
 - `numtide/devshell`: A default devshell extensible by any aspect.
 - `numtide/treefmt-nix`: A shared formatter configured across aspects.
-- `sini/files`: Generates README from nix code.
+- `mightyiam/files`: Generates README from nix code.
 - `nix-community/nix-unit`: Write tests directly on aspects.
 
 ## Initialize
@@ -28,9 +28,25 @@ mkdir example && cd example
 nix flake init -t github:denful/den#flake-parts-modules
 git init && git add -A
 nix flake update den
+git add flake.lock
 nix flake show
 nix flake check -L
 ```
+
+`nix flake update den` moves Den to current `main` and keeps the template's
+other locked inputs. `nix flake show` then lists the outputs described in
+[What it produces](#what-it-produces), and `nix flake check -L` ends with
+`all checks passed!`. Along the way it prints warnings such as these, which
+you can ignore in this demo:
+
+```console
+warning: unknown flake output 'tests'
+evaluation warning: system.stateVersion is not set, defaulting to 26.05. Read why this matters on https://nixos.org/manual/nixos/stable/options.html#opt-system.stateVersion.
+warning: unknown flake output 'denful'
+```
+
+The `stateVersion` warning comes from the demo host `igloo`, which sets no
+`system.stateVersion`. Set it in your own hosts.
 
 ## Project Structure
 
@@ -38,13 +54,13 @@ nix flake check -L
 flake.nix
 modules/
   den.nix                # Hosts, aspects using the classes, and pipeline wiring.
-  perSystem-from-hosts.nix # Reads flake-parts classes from each host.
+  perSystem-from-hosts.nix # Resolves the hosts again from the flake-parts scope.
   pkgs-by-name.nix       # Wires drupol/pkgs-by-name-for-flake-parts.
   classes/
     packages.nix         # perSystem.packages.
     devshell.nix         # numtide/devshell.
     treefmt.nix          # numtide/treefmt-nix.
-    files.nix            # sini/files.
+    files.nix            # mightyiam/files.
     nix-unit.nix         # nix-community/nix-unit.
 packages/
   hola.nix
@@ -57,6 +73,36 @@ Key points:
   (`packages.nix` reuses Den's built-in `packages` class instead.)
 - Classes are wired into the `flake-parts` scope via `den.schema.flake-parts.includes`,
   so any module can contribute new `perSystem` classes.
+- `den.nix` enters the `flake-parts` scope with `system-to-flake-parts` and
+  excludes the direct `packages-to-flake` route, so every package goes through
+  `perSystem`.
+
+## What it produces
+
+After `nix flake update den`, with Den's current `main` and the template's
+other locked inputs, the flake has:
+
+- `packages.x86_64-linux`: `hola` (from `packages/` through pkgs-by-name),
+  `htop` (from `den.aspects.foo`) and `write-files` (`bar`'s package wrapping
+  the `files` writer);
+- `devShells.x86_64-linux.default` (the devshell class), a treefmt
+  `formatter`, and `checks` for `nix-unit`, `treefmt` and
+  `files/README.md`;
+- `nixosConfigurations.igloo`, whose user `tux` has the description `"Bird"`.
+
+The aspects in the `flake-parts` scope (`foo` and the `bar` it includes)
+supply `htop`, `write-files`, the devshell commands, the formatter settings
+and the `test-math-works` nix-unit test. With current Den, content written
+on the host or its users doesn't reach `perSystem`: `tux`'s `cowsay` package
+and its `test-tux-is-bird` test are not in the outputs, although
+`perSystem-from-hosts.nix` resolves the hosts from the `flake-parts` scope.
+See [Flake Outputs from Aspects](/guides/flake-outputs/#with-flake-parts)
+for how host packages reach `flake.packages` instead.
+
+The template's shipped `flake.lock` pins an older Den (`dfc4617c`, June 2026).
+If you skip `nix flake update den`, the outputs differ: `packages` also has
+`cowsay`, and the `nix-unit` check runs `test-tux-is-bird` as well as
+`test-math-works`.
 
 ## Next Steps
 
