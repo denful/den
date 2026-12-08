@@ -1,6 +1,6 @@
 ---
 title: den.lib
-description: Library functions for aspect resolution, angle brackets, and policy inspection.
+description: Library functions for aspect and entity resolution, policies, conditions, nh wrappers, strict schemas and the effects library.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -9,9 +9,18 @@ import { Aside } from '@astrojs/starlight/components';
 [`nix/lib/default.nix`](https://github.com/denful/den/blob/main/nix/lib/default.nix)
 </Aside>
 
+`den.lib` is available as `den.lib` in every den module. The examples on this
+page are checked by
+[`docs-examples/lib.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/lib.nix).
+Snippets marked *partial* go inside a den module and assume the declarations
+they name.
+
 ## `den.lib.__findFile`
 
-The angle bracket resolver. See [Angle Brackets Syntax](/guides/angle-brackets/).
+The angle bracket resolver: `den.lib.__findFile nixPath name` resolves
+`<name>`. `<den/define-user>` reads `den.batteries.define-user`, and
+`<den.aspects.igloo>` reads `den.aspects.igloo`. See
+[Angle Brackets Syntax](/guides/angle-brackets/). Partial:
 
 ```nix
 _module.args.__findFile = den.lib.__findFile;
@@ -19,33 +28,34 @@ _module.args.__findFile = den.lib.__findFile;
 
 ## `den.lib.aspects`
 
-Den aspects API. Provides aspect type definitions and internal resolution helpers.
+Den's aspect API: the resolvers that run the pipeline for a class, plus aspect
+type definitions.
 
 ### `den.lib.aspects.resolve class aspect`
 
-**Internal.** Resolves an aspect for a given class (e.g., `"nixos"`), returning a
-module with `imports`. Runs the full pipeline including entity instantiation.
+Resolves an aspect for a class (for example `"nixos"`) and returns a module with
+`imports`. Runs the full pipeline, including entity instantiation. Pass it a
+record from [`den.lib.resolveEntity`](#denlibresolveentity-name-ctx).
 
 ### `den.lib.aspects.resolveImports class aspect`
 
-**Internal.** Like `resolve` but skips entity instantiation (phase 4).
-Use for nested resolution where only class imports are needed, such as
-extracting `homeManager` modules from a host's aspect tree.
+Like `resolve`, but skips entity instantiation. Use it for nested resolution
+where only class imports are needed, such as extracting `homeManager` modules
+from a host's aspect tree.
 
 ### `den.lib.aspects.resolveWithPaths class aspect`
 
-**Internal.** Like `resolve`, but one pipeline run returns the full resolve
-record: `imports` plus the per-scope path set (`pathSetByScope`),
-`scopeContexts`, and the delivery-edge trace (`edgeTrace`). Entity
-`mainModule`/`__pathSetByScope` read it, so the pipeline runs exactly once
-per entity.
+Like `resolve`, but returns the whole resolve record: `imports`,
+`pathSetByScope` (the per-scope path set), `scopeContexts`, `scopeEntityKind`,
+`fleet`, and the delivery-edge trace `edgeTrace`.
 
 ### `den.lib.aspects.resolveWithState class aspect`
 
-**Internal.** Like `resolve`, but returns the raw fx-handle result
-`{ value, state }`, where `state` carries the trace `entries`, `ctxTrace`,
-and per-scope path sets -- used by
-[`den.lib.capture`](/reference/diag/).
+Like `resolve`, but returns the raw effect-handler result `{ value, state }`.
+`state` is the pipeline state after the run, including `pathSetByScope`,
+`scopeContexts` and `scopeEntityKind`. It carries no trace entries:
+[`den.lib.capture`](/reference/diag/) installs its own tracing handlers to
+record those.
 
 ### Structural introspection helpers
 
@@ -71,17 +81,24 @@ entity kind (e.g. `"host"`, `"home"`, `"flake"`); `ctx` is the context attrset,
 typically carrying the entity's config under its own kind key.
 
 The returned record reads `den.schema.<name>` for `includes`, `excludes`, and
-`collisionPolicy`, augments `ctx` with derived bindings for related entity kinds
+`collisionPolicy`, appends the instance's own `includes` and `excludes`, augments `ctx` with derived bindings for related entity kinds
 (e.g. a `home`'s `host`/`user`) and any schema-level collision policies, and
 installs those as `__scopeHandlers`. For aspect-bearing kinds it prepends a
 parametric self-provide entry so the entity's root `.aspect` is resolved once its
 scope is established. The record carries `name`, `meta`, `includes`, `excludes`,
 `__entityKind`, and `__scopeHandlers`.
 
+Partial: an expression inside a den module.
+
 ```nix
 # Resolve an entity record, then run the pipeline for a class.
 den.lib.aspects.resolve "flake" (den.lib.resolveEntity "flake" { });
+# Result: a module whose `imports` is a list.
 ```
+
+For a host, `den.lib.resolveEntity "host" { host = den.hosts.x86_64-linux.igloo; }`
+returns a record with exactly the keys `name`, `meta`, `includes`, `excludes`,
+`__entityKind` (`"host"`) and `__scopeHandlers`.
 
 This is the public resolver used by [`den.hosts`/`den.homes`](/reference/schema/)
 (`config.resolved`) and by the flake outputs.
@@ -106,10 +123,18 @@ these.
 Policy effect constructors. See [den.policies reference](/reference/policies/)
 for the full API.
 
-### `den.lib.policy.resolve`, `.include`, `.exclude`, `.route`, `.provide`, `.instantiate`, `.spawn`, `.pipelineOnly`
+### `den.lib.policy.resolve`, `.include`, `.exclude`, `.deliver`, `.route`, `.provide`, `.instantiate`, `.spawn`, `.pipelineOnly`
 
 Policy effect constructors used inside policy functions. See
 [den.policies reference](/reference/policies/#policy-effects).
+
+### `den.lib.policy.strict policy`
+
+Marks a policy so that only its registrant may exclude it, under the
+registrant's default `policyEnforcement` (`"per-policy"`). A registrant with
+`"lenient"` enforcement overrides it, and on a policy registered on both sides
+(`den.default`) it has no effect. See
+[den.policies reference](/reference/policies/#denlibpolicystrict-policy).
 
 ### `den.lib.policy.pipe`
 
@@ -146,11 +171,15 @@ for full documentation.
 
 Conditions for [`den.users.<name>.hosts`](/reference/schema/#denusersnamehosts)
 entries, decided over `{ host, user }`: `host` is the host being decided,
-`user` the registry's data for the user plus `name` and `userName`. A path is
-`[ "host" "<field>" ]` or `[ "user" "<field>" ]`, and must name one of the
-host's declared options or defined fields, or a field the registry sets for the
-user; any other path is an error.
-A condition den can't decide is an error, never a non-match.
+`user` the registry's data for the user plus `name` and `userName`. A path
+starts with `"host"` or `"user"`, followed by a field and optionally a nested
+path inside it: `[ "host" "environment" ]` or `[ "host" "loc" "city" ]`. Its
+first field must be one of the host's declared options or defined fields, or a
+field the registry sets for the user; any other path is an error.
+A condition den can't decide is an error, never a non-match. For example, an
+`eq` on a field the host lacks fails with `… but host has no \`rack\`: neither a
+declared option nor a defined field`, and `predicate` inside `all` fails with
+`… is a condition den can't decide`.
 
 | Function | Holds when |
 |----------|------------|
@@ -160,6 +189,8 @@ A condition den can't decide is an error, never a non-match.
 | `not c` | `c` doesn't hold |
 | `always` | always; `not always` never holds |
 | `predicate "<name>"` | `den.predicates.<name> { host, user }` returns `true`. A whole entry only, not an operand of `all`, `any` or `not` |
+
+Partial: assumes hosts that carry an `environment` field.
 
 ```nix
 den.users.alice = {
@@ -171,6 +202,8 @@ den.users.alice = {
     ])
   ];
 };
+# Result: with hosts `web` (environment = "prod") and `lab` (environment = "dev"),
+# only `web` lists alice in its users.
 ```
 
 The terms are gen-algebra's; den re-exports the ones a membership test needs.
@@ -182,14 +215,18 @@ The terms are gen-algebra's; den re-exports the ones a membership test needs.
 </Aside>
 
 Generates [nh](https://github.com/viperML/nh) wrapper scripts for each
-host and home in your fleet. Each wrapper is a shell application that
-calls `nh os`, `nh darwin`, or `nh home` with the correct flake
-attribute, so you can build/switch with `nix run .#<hostname>`.
+`nixos` and `darwin` host and each home in your fleet. `external` hosts get
+none. Each wrapper is a shell application that calls `nh os`, `nh darwin`, or
+`nh home` with the correct flake attribute, so you can build or switch with
+`nix run .#<hostname>`.
 
 ### `den.lib.nh.denPackages args pkgs`
 
-Returns an attrset of all host and home wrapper packages, suitable for
-`perSystem.packages`:
+Returns an attrset of the host and home wrapper packages, keyed by package
+name. A host `igloo` and a home `tux` give `igloo` and `tux`; a home
+`tux@igloo` gives `tux-igloo`. Two wrappers with the same name, such as homes
+named `tux` on two systems, collapse into one key; `homeApps` keeps both. It
+suits `perSystem.packages` (partial):
 
 ```nix
 perSystem = { pkgs, ... }: {
@@ -199,7 +236,7 @@ perSystem = { pkgs, ... }: {
 
 ### `den.lib.nh.denShell args pkgs`
 
-Returns a `mkShell` with `nh` and all wrapper scripts on `PATH`:
+Returns a `mkShell` with `nh` and all wrapper scripts on `PATH` (partial):
 
 ```nix
 # Non-flake usage
@@ -267,9 +304,12 @@ den reads `isStrict` for `host`, `user`, `home`, `aspect` and `flake`.
 
 The refusal depends on the kind:
 
-- `host`, `user`, `home` and `aspect` throw gen-schema's error, which names every
-  undeclared key at once:
-  `STRICT MODE: "arbitrary" is not declared on host (instance at den.hosts.x86_64-linux.igloo, …)`.
+- `host`, `user` and `home` refuse when the instance is read, with one error
+  that names every undeclared key:
+  `STRICT MODE: "bogus", "other" are not declared on host (instance at den.hosts.x86_64-linux.igloo, …)`.
+- `aspect` checks each key when it is read, so an aspect with undeclared keys
+  still lists them, and reading one fails with an error naming that key:
+  `STRICT MODE: "bogus" is not declared on aspect (instance at den.aspects.foo, …)`.
 - `flake` is a plain submodule with no freeform type, so it fails with the module
   system's own error: ``The option `flake.arbitrary' does not exist``.
 
@@ -279,27 +319,227 @@ The refusal depends on the kind:
 [`nix/lib/schema.nix`](https://github.com/denful/den/blob/main/nix/lib/schema.nix)
 </Aside>
 
-gen-schema, resolved through the gen hub. den wraps `mkInstanceType` and
-`mkSchemaOption` to inject nixpkgs `lib` as a module argument. The rest is
-gen-schema's API unchanged, for example `mkStrictModule`.
+gen-schema, resolved through the gen hub. den wraps `mkInstanceType`,
+`mkInstanceRegistry` and `mkSchemaOption` to inject nixpkgs `lib` as a module
+argument. For an entity kind, `mkInstanceType` and `mkInstanceRegistry` also add
+the `resolved` and `collisionPolicy` options that host, user and home instances
+carry. The rest is gen-schema's API unchanged, for example
+`mkStrictModule`.
 
 ### `den.lib.schema.mkInstanceType options kind`
 
-Builds the instance type of a schema kind, for registries of your own:
+Builds the instance type of a schema kind, for registries of your own (partial):
 
 ```nix
 registryUserType = den.lib.schema.mkInstanceType {
   strict = den.schema.user.isStrict;
-  extraModules = [ ({ name, ... }: { options.userName.default = name; }) ];
+  extraModules = [
+    ({ lib, name, ... }: {
+      options.userName = lib.mkOption {
+        type = lib.types.str;
+        default = name;
+      };
+    })
+  ];
 } den.schema.user;
+# Result: in an option of type `lib.types.attrsOf registryUserType`,
+# the instance `alice` has userName "alice".
 ```
 
-`options` takes only `extraModules`, `strict` and `specialArgs`. Pass
-`strict = den.schema.<kind>.isStrict` so the registry follows the kind's strict
-mode; when omitted, gen-schema reads the kind value's own `strict`, not den's
-`isStrict`. Importing a kind into a plain `types.submodule` still works, but
+`options` takes only `extraModules`, `strict` and `specialArgs`. Without
+`strict`, the type follows the kind value's own `strict`, which is `true` for
+den's kinds, so the type is closed even when `den.schema.<kind>.isStrict` is
+`false`. Pass `strict = den.schema.<kind>.isStrict` so the registry follows
+den's strict mode, or `strict = false` to keep it open. Importing a kind into a plain `types.submodule` still works, but
 that submodule stays open even when the kind is strict. See the
 [ACL guide](/guides/acl-environments/#1-schema) for a full registry.
+
+## `den.lib.fx`
+
+<Aside title="Source" icon="github">
+[`nix/lib/fx.nix`](https://github.com/denful/den/blob/main/nix/lib/fx.nix)
+</Aside>
+
+The [nix-effects](https://docs.kleisli.io/nix-effects) library that den's
+pipeline runs on. den uses `inputs.nix-effects.lib` when your flake provides a
+`nix-effects` input, and otherwise the revision pinned in den's CI lock. Use it
+to write effect handlers, for example for `meta.handleWith`. Partial, an
+expression inside a den module:
+
+```nix
+(den.lib.fx.handle {
+  handlers.host = { param, state }: { resume = "igloo"; inherit state; };
+  state = { };
+} (den.lib.fx.send "host" false)).value
+# Result: "igloo"
+```
+
+See [Den Effects](/explanation/effects/) for a walkthrough.
+
+## `den.lib.capture`
+
+Trace capture for aspect resolution graphs. See
+[den.lib.capture & den-diagram](/reference/diag/).
+
+## Building blocks
+
+The exports below are what den's own batteries, schema and pipeline are built
+from. They are public, but most configurations never call them directly. Each
+example is checked by `docs-examples/lib.nix`. Snippets are partial:
+expressions inside a den module.
+
+### `den.lib.forward`
+
+The functions behind [`den.batteries.forward`](/reference/batteries/#denbatteriesforward),
+which is `forwardEach` itself.
+
+- `forwardEach fwd` returns an aspect `{ includes = [ … ]; }` with one forward
+  per element of `fwd.each`.
+- `forwardItem fwd` builds the forward for one item. It takes the same fields
+  with `item` in place of `each`.
+
+`fwd` requires `each` (or `item`) and `fromClass`. Each other field is a
+function of the item, with a fallback:
+
+| Field | When omitted |
+|---|---|
+| `intoClass` | the `class` of `den.classes.<fromClass>.forwardTo`; an error when neither is set |
+| `intoPath` | the `path` of `den.classes.<fromClass>.forwardTo`, else `[ ]` |
+| `fromAspect` | the item's `resolved` aspect, else the item itself |
+| `fromCtx` | none; when set and the source aspect is an attribute set, it is tagged with a scope handler for this context |
+| `guard`, `adaptArgs`, `adapterModule`, `mapModule`, `evalConfig`, `receiver` | none (optional) |
+
+See [Custom Nix Classes](/guides/custom-classes/) for what each one does.
+
+```nix
+den.aspects.igloo = {
+  includes = [
+    ({ class, aspect-chain }: den.lib.forward.forwardEach {
+      each = lib.singleton class;
+      fromClass = _: "custom";
+      intoClass = _: "nixos";
+      intoPath = _: [ ];
+      fromAspect = _: lib.head aspect-chain;
+    })
+  ];
+  custom.environment.etc.forwarded.text = "from-custom";
+};
+# Result: igloo's environment.etc.forwarded.text is "from-custom".
+```
+
+### `den.lib.cond` helpers
+
+Beside the condition formers above, `den.lib.cond` exports the functions den
+uses to decide `den.users.<name>.hosts` entries:
+
+| Function | Result |
+|---|---|
+| `isCondition v` | `true` when `v` is a condition term built from the formers |
+| `isRefusal v` | `true` when `v` is a term den refused to resolve |
+| `isPredicate v` | `true` when `v` is a `predicate "<name>"` entry |
+| `paths t` | every `eq` path in `t`, as a list of paths |
+| `decide what context t` | the boolean value of `t` over `context` (`{ host = …; user = …; }`); throws, naming `what`, when `t` can't be decided or isn't a boolean |
+
+```nix
+let
+  inherit (den.lib.cond) all eq paths decide;
+  t = all [ (eq [ "host" "a" ] 1) (eq [ "user" "b" ] 2) ];
+in {
+  paths = paths t;                                            # [ [ "host" "a" ] [ "user" "b" ] ]
+  decided = decide "an example" { host.a = 1; user.b = 2; } t; # true
+}
+```
+
+### `den.lib.schema.mkInstanceRegistry options kind`
+
+gen-schema's registry builder with den's wrapping (above). It returns an
+option: `attrsOf` instances of `kind`, each stamped with `name` and `id_hash`.
+`options` takes `extraModules`, `refs`, `refinements`, `strict`,
+`description`, `derive`, `deriveEither` and `specialArgs`; see
+[gen-schema](https://github.com/sini/gen-schema) for `refs`, `derive` and the
+validators. As with `mkInstanceType`, omitting `strict` gives a closed
+registry for den's kinds.
+
+```nix
+options.people = den.lib.schema.mkInstanceRegistry { strict = false; } den.schema.user;
+config.people.alice.team = "ops";
+# Result: people.alice has name "alice", team "ops" and an id_hash.
+```
+
+### `den.lib.acceptance`
+
+How a host records which of its users' host-class content it accepts, through
+[`user-aspects` and `mutual-provider`](/reference/batteries/). Keys are
+strings that den adds to a scope's context:
+
+| Function | Result |
+|---|---|
+| `mutualProviderKey host` / `mutualProviderDefaultKey host` | the context key `mutual-provider` sets for `host`, and the one its transition default sets |
+| `userAspectsKey host users` / `userAspectsDefaultKey host` | the same for `user-aspects`, one key per distinct `users` list |
+| `isAcceptanceKey key` | `true` for any of these keys, which den hides from exact-match functions |
+| `acceptedUsers ctx host` | the users `host` accepts through `user-aspects`: a list, `null` for all, or `[ ]` |
+| `acceptsExplicitly ctx host user` / `accepts ctx host user` | whether `host` accepts `user`, without or with the transition default |
+| `atCtx ctx aspect` | `aspect` tagged with a scope handler for `ctx` (without `__entityKind`), so the pipeline resolves it in that context later; it resolves nothing itself |
+
+```nix
+den.lib.acceptance.mutualProviderKey { id_hash = "h"; }   # "den-mutual-provider/h"
+den.lib.acceptance.accepts { } { id_hash = "h"; } { name = "tux"; }   # false
+```
+
+### `den.lib.argsName`
+
+Stable names for battery arguments.
+
+- `setOf names`: a list of strings as a sorted, de-duplicated JSON string.
+  `setOf [ "b" "a" "a" ]` is `"[\"a\",\"b\"]"`. Any other value throws
+  `den: a battery argument list must be a list of strings`.
+- `pathOf root`: a store path without its store directory.
+- `withoutStoreHash s`: `s` with each store-path hash prefix (`<hash>-`, with
+  or without the store directory before it) removed where it starts the
+  string or follows `(` or `/`. A 32-character run in the middle of a name is
+  left alone.
+
+### `den.lib.enforcement`
+
+`strictest values` returns the strictest `policyEnforcement` value in a list
+(`"strict"` over `"per-policy"` over `"lenient"`), ignoring `null`, or `null`
+when none is set. `strictest [ null "lenient" "strict" ]` is `"strict"`.
+
+### `den.lib.migrations`
+
+- `removalDate`: the date the open migration windows end, `"2027-01-01"`.
+- `transitionActive`: whether the user-to-host transition defaults are on;
+  `false` once
+  [`den.migrations.user-host-content.acknowledged`](/explanation/crossing-scopes/#the-transition-defaults)
+  is set.
+
+### `den.lib.nixModule`
+
+The module that declares `den.lib`, `den.policies`, `den.aspects` and the pipe
+options, with `den` as a module argument. `inputs.den.flakeModule` imports it,
+and `inputs.den.nixModule` exposes it for building den into a module system of
+your own.
+
+### `den.lib.nsTypes`
+
+`namespaceType`: the submodule type of a [namespace](/guides/namespaces/) under
+`den.ful.<name>`. A namespace holds aspects plus `schema`, `classes`, and a
+read-only `_` that includes every aspect in it.
+
+### `den.lib.schemaUtil`
+
+The schema kinds, read from `den.schema`:
+
+- `schemaEntityKinds`: the kinds that are entities (`isEntity`), without
+  `conf`. By default `[ "home" "host" "user" ]`.
+- `schemaEntityKindsSet`: the same, as an attrset of `true`.
+- `schemaArgKinds`: every kind except `conf` and `aspect`, entity or not.
+
+### `den.lib.synthesizePolicies`
+
+`resolveArgsSatisfied policy ctx` is `true` when `policy` is a function and
+`ctx` has every argument it requires. `resolveArgsSatisfied ({ host, ... }: [ ]) { host = 1; }`
+is `true`; with `{ }` it is `false`.
 
 ## Deprecated functions
 
