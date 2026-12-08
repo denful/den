@@ -1,238 +1,266 @@
 ---
 title: Custom Nix Classes
-description: Create new classes via den.batteries.forward.
+description: Define custom aspect keys and route or forward their modules into NixOS, Darwin, Home Manager, or another class.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
 <Aside title="Source" icon="github">
-[`forward.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/forward.nix) --
-[`os-user.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/os-user.nix) --
-[`forward-alias-class.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/forward-alias-class.nix) --
-[`forward-from-custom-class.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/forward-from-custom-class.nix) --
-[`guarded-forward.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/guarded-forward.nix)
+[`modules/options.nix`](https://github.com/denful/den/blob/main/modules/options.nix) ·
+[`forward.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/forward.nix) ·
+[`os-user.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/os-user.nix) ·
+[`custom-classes.nix` (tests)](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/custom-classes.nix)
 </Aside>
 
-## What is a Custom Class
+Define custom class keys on aspects — such as `container`, `git`, or `persys` — to write domain-specific modules and deliver them into NixOS, Darwin, Home Manager, or another class. You can target a submodule path, transform module arguments, or guard delivery on whether an option exists or a feature is enabled.
 
-Den's built-in classes (`nixos`, `darwin`, `homeManager`) map to well-known
-NixOS module systems. But you can define **custom classes** that forward their
-contents into a target submodule path on another class.
+Den builds its own integrations on two mechanisms:
 
-This is how Den implements:
-- The `user` class (routes to `users.users.<name>` on the OS, via `den.lib.policy.route`)
-- Home Manager integration (forwards `homeManager` to `home-manager.users.<name>`)
-- hjem integration (forwards `hjem` to `hjem.users.<name>`)
-- nix-maid integration (forwards `maid` to `users.users.<name>.maid`)
+- **`den.classes.<name>` + `den.lib.policy.route`** — register a class key and route its collected modules within the pipeline. Use this for straightforward class-to-class delivery (Den's `os`, `user`, and `wsl` classes use it).
+- **`den.batteries.forward`** — iterate over a list of source items (`each`), pull modules from another aspect or entity (`fromAspect`), or attach an `adapterModule`, `mapModule`, or `evalConfig` (Den's `homeManager`, `hjem`, and `maid` integrations use it).
 
-## The `forward` Battery
+## Register a class and route it
 
-`den.batteries.forward` creates a new class by forwarding its module contents
-into a target path on an existing class:
+To add a custom `container` class that delivers user-defined OCI containers into `virtualisation.oci-containers.containers.<userName>` on the host, register the class under `den.classes` and attach a `den.lib.policy.route` policy:
 
 ```nix
-{ host }:
-den.batteries.forward {
-  each = lib.attrValues host.users;
-  fromClass = user: "user";
-  intoClass = user: host.class;
-  intoPath  = user: [ "users" "users" user.userName ];
-  fromAspect = user: user.aspect;
+# Partial. Import alongside a NixOS host declaration such as igloo with user alice.
+{ den, ... }:
+{
+  den.classes.container.description = "OCI container per user";
+
+  den.policies.container-to-host =
+    { host, user, ... }:
+    [
+      (den.lib.policy.route {
+        fromClass = "container";
+        intoClass = host.class;
+        intoPath = [ "virtualisation" "oci-containers" "containers" user.userName ];
+        receiver = host;
+      })
+    ];
+
+  den.schema.user.includes = [ den.policies.container-to-host ];
+
+  den.aspects.alice.container = {
+    image = "nginx:latest";
+    ports = [ "8080:80" ];
+  };
 }
 ```
 
-| Parameter | Description |
-|---|---|
-| `each = items` | List of items to forward (typically `[ user ]` or `[ true ]`) |
-| `fromClass = item: class` | The custom class name to read from |
-| `intoClass = item: class` | The target class to write into |
-| `intoPath = item: path or args: path` | Target attribute path in the target class |
-| `fromAspect = item: aspect` | The aspect to read the custom class from |
+On `nixosConfigurations.igloo.config`, `virtualisation.oci-containers.containers.alice` receives `image = "nginx:latest"` and `ports = [ "8080:80" ]`.
 
-For the built-in `user` class, that looks like:
+Key rules for `den.classes` and `den.lib.policy.route`:
+
+- **Register the class first.** `den.classes.<name>` guarantees Den treats `<name>` as a class key — even when the module defines keys such as `name` or `description` that overlap aspect structural keys, or when `den.schema.aspect.isStrict = true`. Without registration, an attribute set containing a structural key (such as `description`) is classified as a nested aspect instead of a class key, so `policy.route` ignores it.
+- **Keep class and quirk names distinct.** Defining the same key in both `den.classes` and `den.quirks` throws an evaluation error.
+- **Set `receiver = host` when crossing from a user scope to a host.** Without `receiver = host`, a route or forward running in a user scope stays out of the host once transition defaults are disabled (`den.migrations.user-host-content.acknowledged = true`), unless the host opts into `den.batteries.user-aspects`. Naming a `receiver` also passes the route through the receiver's `admits` rules, so a host with `admits.default = "deny"` needs an `admits.allow` entry for the route policy (see [Receiving Content](/explanation/receiving-content/)).
+- **Use `intoPath` (or its alias `path`, not both).** `policy.route` defaults to `[ ]` (merging at the target class root) and throws if both `intoPath` and `path` are passed. See the [Policies reference](/reference/policies/#policyroute-spec) for the full `route` specification.
+
+## The `forward` Battery
+
+Use `den.batteries.forward` when you need to fan out over multiple items (`each`), read modules from another aspect or entity (`fromAspect`), or customize the target evaluation with `adapterModule`, `mapModule`, or `evalConfig`.
+
+Here is the same `container` class driven from the host scope, iterating over `host.users`:
+
+```nix
+# Partial. Import alongside a NixOS host igloo with user alice and den.aspects.alice.container.
+{ den, lib, ... }:
+{
+  den.classes.container.description = "OCI container per user";
+
+  den.schema.host.includes = [
+    (
+      { host }:
+      den.batteries.forward {
+        each = lib.attrValues host.users;
+        fromClass = _: "container";
+        intoClass = _: host.class;
+        intoPath = user: [ "virtualisation" "oci-containers" "containers" user.userName ];
+        fromAspect = user: user.aspect;
+      }
+    )
+  ];
+}
+```
+
+Because this forward runs on `den.schema.host.includes`, each user's `container` module lands directly in `igloo`'s `virtualisation.oci-containers.containers.<userName>` without needing `receiver = host`.
+
+| Parameter | Purpose |
+| --- | --- |
+| `each` | List of items to forward (for example `lib.attrValues host.users` or `[ true ]`). Required. |
+| `fromClass` | Function `item -> className` naming the source class. Required. |
+| `intoClass` | Function `item -> className` naming the target class. Defaults to `den.classes.<fromClass>.forwardTo.class`; throws if neither is set. |
+| `intoPath` | Function `item -> path` (or `item -> args -> path`) for the destination option path. Defaults to `forwardTo.path` or `[ ]`. |
+| `fromAspect` | Function `item -> aspect` for the source aspect. Defaults to `item.resolved` when present, otherwise `item`. |
+| `receiver` | Optional entity record to receive the forwarded modules when crossing scopes (for example `receiver = host` from a user scope). |
+
+See the [Batteries reference](/reference/batteries/#denbatteriesforward) for the complete argument list, including `fromCtx`, `mapModule`, and `evalConfig`.
+
+For the built-in `user` class, routing looks like this:
 
 ```mermaid
 flowchart LR
   A["den.aspects.alice.user = { extraGroups = [ wheel ]; }"] --> C[("user class content")]
-  C -- "forward / route: intoClass = host.class, intoPath = users.users.alice" --> N["nixos: users.users.alice.extraGroups = [ wheel ]"]
+  C -- "route: intoClass = host.class, intoPath = users.users.alice" --> N["nixos: users.users.alice.extraGroups = [ wheel ]"]
 ```
-
-<Aside title="Lower-level alternative: den.classes + route">
-
-The `forward` battery is the ergonomic way to build a custom class. Under the
-hood, Den's own `os`, `user`, and `wsl` classes register the class name with
-`den.classes.<name>` and move its content with a `den.lib.policy.route`
-policy (`homeManager`, `hjem`, and `maid` use `forward`). You can do the same directly:
-
-```nix
-{ den, ... }:
-{
-  den.classes.files = { };
-  den.policies.files-to-flake-parts = _: [
-    (den.lib.policy.route {
-      fromClass = "files";
-      intoClass = "flake-parts";
-      path = [ "files" ];
-    })
-  ];
-  den.schema.flake-parts.includes = [ den.policies.files-to-flake-parts ];
-}
-```
-
-Note the route spec uses `path` (not `intoPath`). See the
-[policy reference](/reference/policies/) for the full `route` spec.
-
-</Aside>
-
 
 ## Example: The Built-in `user` Class
 
-The `user` class ([`os-user.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/os-user.nix))
-forwards OS-level user settings to NixOS/nix-Darwin lightweight user-environment.
+Den's built-in `user` class ([`os-user.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/os-user.nix)) routes each user's `user` modules to `users.users.<userName>` on NixOS or Darwin via `den.lib.policy.route` with `receiver = host` and `adaptArgs = args: args // { osConfig = args.config; }`:
 
 ```nix
-# Instead of (a user's `nixos` stays in the user unless the host accepts it
-# through user-aspects, #694):
-den.aspects.alice.nixos = { pkgs, ... }: {
-  users.users.alice = {
+# Partial. Declare host igloo with user alice.
+# Instead of writing into nixos directly (which stays in the user scope unless
+# the host accepts user-aspects):
+den.aspects.igloo.includes = [ den.batteries.hostname ];
+den.aspects.alice.user =
+  { pkgs, osConfig, ... }:
+  {
     packages = [ pkgs.hello ];
     extraGroups = [ "wheel" ];
+    description = "Account on ${osConfig.networking.hostName}";
   };
-};
-
-# You write:
-den.aspects.alice.user = { pkgs, ... }: {
-  packages = [ pkgs.hello ];
-  extraGroups = [ "wheel" ];
-};
 ```
 
-The `user` class is automatically forwarded to `users.users.<userName>` on
-whatever OS class the host uses (NixOS or Darwin).
-
-## Creating Your Own Class
-
-Suppose you want a `container` class that forwards into
-`virtualisation.oci-containers.containers.<name>`:
-
-```nix
-{ den, lib, ... }:
-let
-  fwd = { host, user }:
-    den.batteries.forward {
-      each = lib.singleton user;
-      fromClass = _: "container";
-      intoClass = _: host.class;
-      intoPath  = _: [ "virtualisation" "oci-containers" "containers" user.userName ];
-      fromAspect = _: user.aspect;
-    };
-in {
-  den.schema.user.includes = [ fwd ];
-}
-```
-
-Now any user aspect can use the `container` class:
-
-```nix
-den.aspects.alice.container = {
-  image = "nginx:latest";
-  ports = [ "8080:80" ];
-};
-```
+On NixOS host `igloo`, `users.users.alice` receives `packages` containing `hello`, `extraGroups` containing `"wheel"`, and `description = "Account on igloo"`.
 
 ## Class Fields
 
-Every entry in `den.classes.<name>` is a record of options, not just a marker:
+Every entry in `den.classes.<name>` is a submodule with five options:
 
 | Field | Type | Default | Description |
-|---|---|---|---|
-| `description` | `str` | -- | Human-readable description of the class domain |
-| `forwardTo` | `nullOr { class; path? }` | `null` | Default routing target for the `forward` battery: when a forward omits `intoClass`/`intoPath`, the class's `forwardTo.class` and `forwardTo.path` are used instead |
-| `parentPath` | `nullOr (name -> path)` | `null` | For classes whose members nest inside an enclosing config owner (e.g. home-manager inside a host): a function `name -> attrpath` locating a named member within that owner's config -- the same route the class's content is delivered to. `null` for root classes that own a top-level config (`nixos`, `darwin`, …) |
-| `parentArg` | `nullOr str` | `null` | For nested classes, the module argument by which a member reaches the enclosing config owner (home-manager exposes the host config as `osConfig`). `null` for root classes |
-| `receivesOs` | `bool` | `false` | Whether hosts of this class receive [`os` class](/reference/batteries/#os-class) content. `true` for `nixos` and `darwin`; set it on a custom OS class to opt in |
+| --- | --- | --- | --- |
+| `description` | `str` | — (required when evaluated) | Human-readable description of the class domain. |
+| `forwardTo` | `nullOr raw` | `null` | Default destination for `den.batteries.forward` when a call omits `intoClass` or `intoPath`. Expected shape: `{ class; path?; }`. |
+| `parentPath` | `nullOr raw` | `null` | For nested classes (such as `homeManager` inside a host), a function `name -> path` mapping a member name to its option path in the owner config so quirks and pipes resolve producer configs. |
+| `parentArg` | `nullOr str` | `null` | For nested classes, the module argument through which a member reaches the enclosing owner config (for example `"osConfig"` in Home Manager). |
+| `receivesOs` | `bool` | `false` | Whether hosts of this class receive [`os` class](/reference/batteries/#os-class) content. `true` for `nixos` and `darwin`; custom OS classes opt in explicitly. |
 
-`forwardTo` lets a class declare its destination once, so forwards only name
-the source:
+### Default destination with `forwardTo`
+
+Set `forwardTo` on a class to declare its destination once so `den.batteries.forward` calls only name the source:
 
 ```nix
-den.classes.custom = {
-  description = "Custom class with forwardTo";
-  forwardTo = { class = "nixos"; path = [ ]; };
-};
+# Partial. Import alongside a NixOS host igloo.
+{ den, lib, ... }:
+{
+  den.classes.custom = {
+    description = "Custom class with forwardTo";
+    forwardTo = {
+      class = "nixos";
+      path = [ ];
+    };
+  };
 
-# no intoClass / intoPath needed:
-den.batteries.forward {
-  each = lib.singleton true;
-  fromClass = _: "custom";
-  fromAspect = _: myAspect;
+  den.aspects.igloo = {
+    includes = [
+      (
+        { host }:
+        den.batteries.forward {
+          each = lib.singleton true;
+          fromClass = _: "custom";
+          fromAspect = _: host.aspect;
+        }
+      )
+    ];
+    custom.environment.etc."from-forward-to".text = "ok";
+  };
+}
+```
+
+`igloo`'s NixOS configuration gets `/etc/from-forward-to` with text `"ok"`. Calling `den.batteries.forward` without `intoClass` on a class that has no `forwardTo` throws `"forward: no intoClass for fromClass=<name>"`.
+
+### Opting a custom OS class into `os` with `receivesOs`
+
+By default, `receivesOs` is `false`, so a host using a custom OS class ignores `os` class modules. Set `receivesOs = true` on the class to receive them:
+
+```nix
+# Partial. Use with a host whose class is "systemManager".
+den.classes.systemManager = {
+  description = "system-manager configuration";
+  receivesOs = true;
 };
 ```
 
-`parentPath`/`parentArg` are what make **nested** classes work -- the pipe
-layer uses them to resolve a producer's config at its producing class +
-scope. Den's own `homeManager` class registers both:
+With `receivesOs = true`, `den.aspects.<host>.os` routes into `<host>`'s `systemManager` class. With `receivesOs = false` (the default), `os` modules do not land on that host.
+
+### Nested classes with `parentPath` and `parentArg`
+
+When a class's modules evaluate inside an enclosing configuration (like Home Manager inside NixOS), set `parentPath` and `parentArg` so Den's pipe layer can resolve config-dependent quirk producers against the right config. Den's built-in `homeManager` class registers both:
 
 ```nix
+# Partial. Built into Den's home-manager integration.
 den.classes.homeManager.parentPath = userName: [ "home-manager" "users" userName ];
 den.classes.homeManager.parentArg = "osConfig";
 ```
 
 ## Advanced: Guards and Adapters
 
-`forward` supports optional parameters for complex scenarios:
+`den.batteries.forward` accepts three optional parameters for conditional delivery and custom submodule adapters:
+
+| Parameter | Shape | Purpose |
+| --- | --- | --- |
+| `guard` | `args -> bool` or `args -> item -> (attrs -> attrs)` | Suppresses forwarding unless the condition holds. Return a boolean (or `_item: lib.optionalAttrs cond`) to check option existence, or `_item: lib.mkIf cond` to check a config value. |
+| `adaptArgs` | `args -> attrs` or `args -> item -> attrs` | Supplies or transforms module arguments for the forwarded module. When forwarding into a non-root `intoPath`, merge `args // { ... }` so existing arguments stay available. |
+| `adapterModule` | `module` or `item -> module` | Extra module merged into the temporary adapter submodule (for example to declare options or a custom `_module.freeformType`). |
 
 ```nix
-den.batteries.forward {
-  each = lib.singleton true; # <- true is the single item, mostly ignored.
-  fromClass = _item: "wsl";
-  intoClass = _item: host.class;
-  intoPath  = _item: [ "wsl" ];
-  fromAspect = _item: lib.head aspect-chain;
+# Partial. Import alongside a NixOS host igloo (with or without a module declaring options.myTarget).
+{ den, lib, ... }:
+{
+  den.classes.optGuarded.description = "Forwards only when options.myTarget exists";
+  den.classes.cfgGuarded.description = "Forwards only when programs.vim.enable is true";
 
-  # Only forward if target has wsl options
-  guard = { options, ... }: options ? wsl;
+  den.aspects.igloo = {
+    includes = [
+      den.batteries.hostname
+      (
+        { host }:
+        den.batteries.forward {
+          each = lib.singleton true;
+          fromClass = _: "optGuarded";
+          intoClass = _: host.class;
+          intoPath = _: [ "myTarget" ];
+          fromAspect = _: host.aspect;
+          # Option-presence check: return a bool (equivalent to `_item: lib.optionalAttrs (options ? myTarget)`).
+          guard = { options, ... }: options ? myTarget;
+          adaptArgs = args: args // { osConfig = args.config; };
+        }
+      )
+      (
+        { host }:
+        den.batteries.forward {
+          each = lib.singleton true;
+          fromClass = _: "cfgGuarded";
+          intoClass = _: host.class;
+          intoPath = _: [ "environment" "etc" "vim-extra" ];
+          fromAspect = _: host.aspect;
+          # Config-value check: return a `lib.mkIf` wrapper to avoid infinite recursion.
+          guard = { config, ... }: _: lib.mkIf config.programs.vim.enable;
+        }
+      )
+    ];
 
-  # Modify module args for the forwarded module
-  adaptArgs = args: { osConfig = args.config; };
-
-  # Custom module type for the forwarded submodule
-  adapterModule = { config._module.freeformType = lib.types.anything; };
+    optGuarded =
+      { osConfig, ... }:
+      {
+        msg = "target:${osConfig.networking.hostName}";
+      };
+    cfgGuarded.text = "vim-on";
+  };
 }
 ```
 
-| Parameter | Description |
-|---|---|
-| `guard = args: bool or item: mkIf` | Only forward when this predicate returns true |
-| `adaptArgs = args: attrs` | Transform module arguments before forwarding |
-| `adapterModule = deferredModule` | Custom module for the forwarded submodule type |
+When a NixOS module on `igloo` declares `options.myTarget` and sets `programs.vim.enable = true`, `myTarget.msg` evaluates to `"target:igloo"` and `/etc/vim-extra` has text `"vim-on"`. When `options.myTarget` is absent and `programs.vim.enable` is `false`, `igloo` still evaluates cleanly without error and neither entry is added.
 
-<Aside title="Guards reading config values">
-
-From our previous example, both of these are exactly the same:
-
-```nix "lib.optionalAttrs"
-guard = { options, ... }: options ? wsl;
-
-guard = { options, ... }: _item: lib.optionalAttrs (options ? wsl);
-```
-
-The second form is more advanced and can be used to read values from
-each item or from config values.
-
-For example, to test when vim is enabled, you have to use `mkIf`:
-
-```nix "lib.mkIf"
-guard = { config, ... }: _item: lib.mkIf (config.programs.vim.enable);
-```
-
-- Use `lib.optionalAttrs` when testing if an **option is defined**.
-- Use `lib.mkIf` when testing for a **config value**.
-
+<Aside type="caution" title="Choose the right guard form">
+- Return a boolean (or `_item: lib.optionalAttrs cond`) when testing whether an **option exists** (`options ? myTarget`). `lib.mkIf false` still checks that the target option exists.
+- Return `_item: lib.mkIf cond` when testing a **config value** (`config.programs.vim.enable`). Reading `config` in a boolean guard forces config before options merge and causes infinite recursion.
+- Returning a non-boolean, non-function value from `guard` throws an assertion error.
 </Aside>
 
 ## More examples
 
-Community-contributed classes (aliases, platform-specific `hm` classes,
-role matching, guarded forwards, an impermanence class) are collected on
-[Custom Class Examples](/guides/custom-class-examples/).
+For community-contributed recipes built with `den.batteries.forward` — root class aliases, platform-specific Home Manager classes, host/user role matching, guarded `git` and `persys` impermanence classes, and multi-target `nix` settings — see [Custom Class Examples](/guides/custom-class-examples/).
