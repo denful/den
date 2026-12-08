@@ -16,11 +16,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1789505374,
-        "narHash": "sha256-McpH6Jk8nIEP4Z2ITypVK2wrMJo7dxC8WWWnP4WwysQ=",
+        "lastModified": 1790281399,
+        "narHash": "sha256-GNfToO6IDCIB3V2SE0JB88VEyqo4XePpcLW8cI9VT+M=",
         "owner": "denful",
         "repo": "den-diagram",
-        "rev": "3ba2e47fa936251d0bab3a37fc754363c682ea98",
+        "rev": "268bdbd9678ca3afab4ccbf40c76cf90b6205e2b",
         "type": "github"
       },
       "original": {
