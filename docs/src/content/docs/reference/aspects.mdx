@@ -96,13 +96,17 @@ Common built-in class and output keys are:
 | Key | Purpose |
 |-----|---------|
 | `nixos`, `darwin` | NixOS and nix-darwin host configuration |
-| `os` | Convenience content forwarded to both `nixos` and `darwin` |
-| `user` | User account settings forwarded to the host's `users.users.<name>` |
-| `homeManager`, `hjem`, `maid` | Home-manager, hjem, and nix-maid user environments; enable the corresponding class in `users.<name>.classes` as described in [Batteries](/reference/batteries/) |
-| `wsl` | WSL settings forwarded to the host OS |
-| `packages`, `apps`, `checks`, `devShells`, `legacyPackages` | Per-system flake output classes, collected through the flake-output policies described in [Flake outputs](/reference/output/#flake-outputs-like-packages-checks-etc) |
+| `os` | Shared content forwarded to the host’s `nixos` or `darwin` class |
+| `user` | User account settings forwarded to the host’s `users.users.<userName>` |
+| `homeManager`, `hjem`, `maid` | Home Manager, hjem, and nix-maid user environments. Add the corresponding class to the host’s `users.<name>.classes` and supply the integration module as described in [Batteries](/reference/batteries/) |
+| `wsl` | WSL settings forwarded to `wsl` on a NixOS host with WSL enabled and the NixOS-WSL module available |
+| `packages`, `apps`, `checks`, `devShells`, `legacyPackages` | Per-system flake output classes, collected through the flake-output policies described in [Per-system outputs](/reference/output/#per-system-outputs-packages-checks-) |
 
-This is not a closed list: `den.classes` can register additional evaluation domains, including project-specific classes. The flake-output classes also require the corresponding `flake.*` output and policy wiring; writing `packages` on an aspect alone does not create a flake output.
+This is not a closed list: `den.classes` can register additional evaluation domains, including project-specific classes. Den’s default policies collect per-system output content when the aspect is
+included in a scope they walk, such as through
+`den.schema.flake-system.includes`. flake-parts declares the five output
+options. Without flake-parts, import the matching
+`inputs.den.flakeOutputs.<name>` module for each output you use.
 
 The pipeline also attaches internal `__`-prefixed fields (e.g. `__args` on
 parametric aspects, `__functor` to make merged aspects callable). These are
