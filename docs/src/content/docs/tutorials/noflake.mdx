@@ -1,206 +1,103 @@
 ---
 title: "Template: No-Flake"
-description: Using Den with stable Nix — no flakes needed.
+description: Evaluate a Den NixOS configuration with npins and the classic Nix commands.
 ---
 
-
-import { Aside } from '@astrojs/starlight/components';
-
-<Aside title="Source" icon="github">
-[`templates/noflake`](https://github.com/denful/den/tree/main/templates/noflake)
-</Aside>
-
-The noflake template shows that Den works perfectly without Nix flakes (and without flake-parts). It uses [npins](https://github.com/andir/npins) to lock dependencies and [with-inputs](https://github.com/denful/with-inputs) to provide flake-like input resolution, all on stable Nix. It configures a single NixOS host with two users, using [nix-maid](https://github.com/viperML/nix-maid) and [hjem](https://github.com/feel-co/hjem) as lightweight Home-Manager alternatives.
+Use the [No-Flake template](https://github.com/denful/den/tree/main/templates/noflake)
+to configure a NixOS host with Den using `default.nix` and classic Nix commands.
+You'll evaluate the host `igloo`, which uses nix-maid for `tux` and Hjem for
+`pingu`. You need Git and Nix for the walkthrough. Install
+[npins](https://github.com/andir/npins) if you want to update the dependencies.
 
 ## Initialize
 
-If you have flakes enabled, use `nix flake init` to scaffold the template:
+Copy the template into your own directory.
 
-```console
-nix flake init -t github:denful/den#noflake
+```sh
+git clone --depth 1 https://github.com/denful/den den-template-source
+cp -R den-template-source/templates/noflake my-nix
+cd my-nix
 ```
 
-Otherwise copy the template contents into a fresh directory, then refresh the pinned Den source:
+The template ships with pins in `npins/sources.json`. To update Den from main,
+run `npins update den`. If your npins reports that the lock format is too old,
+run `npins upgrade` first.
 
-```console
-mkdir my-nix && cd my-nix
-cp -r $(nix eval --raw 'github:denful/den#templates.noflake.path')/* .
-npins update den
+## Check the configuration
+
+Read the description of `tux` from the NixOS configuration.
+
+```sh
+nix-instantiate --eval --strict --json ./default.nix \
+  -A nixosConfigurations.igloo.config.users.users.tux.description
 ```
 
-## Project Structure
+The result is `"Cute Penguin"`. No host is built or activated.
 
-```
-default.nix        # entry point (replaces flake.nix)
-npins/
-  default.nix      # npins fetcher
-  sources.json     # pinned dependencies (den, nixpkgs, import-tree, with-inputs, nix-maid, hjem, …)
-modules/
-  den.nix          # host/user declarations + aspects
-  nh.nix           # den.sh shell apps for building each host/home with nh
-```
-
-## File by File
-
-### default.nix — Entry Point
-
-```nix
-let
-  sources = import ./npins;
-  with-inputs = import sources.with-inputs sources {
-    # Uncomment for local checkout on CI.
-    # Do NOT commit this line uncommented, or it will break the template for new users.
-    # den.outPath = ./../..;
-  };
-
-  mkOutputs =
-    inputs:
-    let
-      # Den collects every output under its `flake` option (the flake-parts convention).
-      outputs =
-        (inputs.nixpkgs.lib.evalModules {
-          modules = [ (inputs.import-tree ./modules) ];
-          specialArgs = {
-            inherit inputs;
-            inherit (inputs) self;
-          };
-        }).config.flake;
-    in
-    outputs;
-
-in
-with-inputs mkOutputs
-```
-
-This is the noflake equivalent of `flake.nix`. It uses `lib.evalModules` directly — the same mechanism Den uses internally — and returns the evaluated `.config.flake` as `outputs`, the same outputs a flake returns.
-
-`sources` comes from npins. `with-inputs` (itself a pinned source) reads the `flake.nix` of each dependency to discover transitive inputs and wires them into a flake-like `inputs` attrset, then hands them to `outputs`. The `den.outPath` line points `den` at the local checkout; in your own project you can drop it so `den` resolves from npins.
-
-### modules/den.nix — Configuration
-
-```nix
-{ den, inputs, ... }:
-{
-  # we can import this flakeModule even if we dont have flake-parts as input!
-  imports = [ inputs.den.flakeModule ];
-
-  den.default.nixos = {
-    # remove for real host
-    fileSystems."/".device = "/dev/fake";
-    fileSystems."/".fsType = "auto";
-    boot.loader.grub.enable = false;
-  };
-
-  # tux user on igloo host, using nix-maid
-  den.hosts.x86_64-linux.igloo.users = {
-    tux.classes = [ "maid" ];
-    pingu.classes = [ "hjem" ];
-  };
-
-  # host aspect
-  den.aspects.igloo = {
-    nixos =
-      { pkgs, ... }:
-      {
-        environment.systemPackages = [ pkgs.vim ];
-      };
-  };
-
-  # include den batteries or your own re-usable aspects
-  # this affects all users, could also be done per user
-  den.schema.user.includes = [ den.batteries.define-user ];
-
-  # user aspect
-  den.aspects.tux = {
-    # user configures host <nixos/darwin>.users.users.tux.description
-    user.description = "Cute Penguin";
-
-    # user contributes nixos and darwin common config
-    os =
-      { pkgs, ... }:
-      {
-        environment.systemPackages = [ pkgs.hello ];
-      };
-
-    # maid class
-    maid.file.home.".gitconfig".text = ''
-      [user]
-        name=Tux
-    '';
-  };
-
-  den.aspects.pingu = {
-    hjem.files.".foo".text = "bar";
-  };
-}
-```
-
-Notable differences from the flake templates:
-- Uses [nix-maid](https://github.com/viperML/nix-maid) (`maid` class) and [hjem](https://github.com/feel-co/hjem) (`hjem` class) instead of Home-Manager — lighter alternatives. The class is selected per user via `users.<name>.classes`.
-- The `os` class forwards content into both `nixos` and `darwin`; the `user` class forwards into `users.users.<name>`. Both are built-in.
-- `den.batteries.define-user` declares each user at the OS (and Home) level so the chosen class has a user to attach to.
-
-### modules/nh.nix — Build Shell
-
-```nix
-{ lib, den, inputs, ... }:
-{
-  # Under `flake`, because default.nix returns `.config.flake`.
-  options.flake.den.sh = lib.mkOption {
-    description = "Non-flake Den shell environment";
-    default = den.lib.nh.denShell { fromFlake = false; } (import inputs.nixpkgs { });
-  };
-}
-```
-
-`den.lib.nh.denShell` builds a `mkShell` containing one [nh](https://github.com/viperML/nh) wrapper app per declared host and home. `fromFlake = false` makes the apps use `--file .` (stable Nix) instead of flake refs. The shell is declared under `flake` so that `default.nix`, which returns `.config.flake`, exposes it as `den.sh`.
+The sample root filesystem points at `/dev/fake` and GRUB is disabled. Supply
+your own hardware and boot settings before using this configuration on a real
+host. Set `system.stateVersion` for that host. The template also demonstrates
+`tux` contributing `pkgs.hello` to NixOS through the user-to-host transition
+default. If Den warns about that contribution, see
+[The transition defaults](/explanation/crossing-scopes/#the-transition-defaults)
+for how to keep it explicitly.
 
 ## Build
 
-First make sure Den is current:
+Instantiate the configuration to check that it produces a system derivation.
 
-```console
-npins update den
+```sh
+nix-instantiate ./default.nix -A nixosConfigurations.igloo.config.system.build.toplevel
 ```
 
-The template exposes runnable apps under `den.sh` (one per host/home). The default action is `build`:
+Use the same attribute with `nix-build` to build it.
 
-```console
-# build the igloo host
-nix-shell -A den.sh --run igloo
-
-# or pass any nh action: switch, repl, build, --help
-nix-shell -A den.sh --run 'igloo build'
+```sh
+nix-build ./default.nix -A nixosConfigurations.igloo.config.system.build.toplevel
 ```
 
-You can also build with plain `nixos-rebuild` or `nix-build`:
+On NixOS, you can also build with `nixos-rebuild`. This command works with
+experimental Nix features disabled.
 
-```console
+```sh
 nixos-rebuild build --file . -A nixosConfigurations.igloo
 ```
 
-```console
-nix-build -A nixosConfigurations.igloo.config.system.build.toplevel
+The template also exposes an [nh](https://github.com/nix-community/nh) wrapper
+for `igloo` in the `den.sh` shell. It requires the `nix-command` experimental
+feature. You can leave `flakes` disabled.
+
+The wrapper defaults to `build` and accepts other nh actions, such as
+`switch` or `repl`, as its first argument.
+
+```sh
+nix-shell ./default.nix -A den.sh --run 'igloo build'
 ```
 
-:::note
-Den places configurations under its `flake` option, following the flake outputs schema, even though Den needs neither flakes nor flake-parts. `default.nix` returns that option's value, so the attribute paths are the ones a flake has. A `default.nix` copied from an older template returns the whole `.config` instead; its paths start with `flake.` (`-A flake.nixosConfigurations.igloo`). It keeps working as it is. To switch to these paths, append `.flake` to its `evalModules` call, and in `modules/nh.nix` declare the shell as `options.flake.den.sh` and drop `outPrefix = [ "flake" ]`.
-:::
+## How the template works
 
-## What It Provides
+- **`default.nix`** imports the npins sources. [with-inputs](https://github.com/vic/with-inputs)
+  resolves their input dependencies and passes an `inputs` attrset to
+  `lib.evalModules`. The file returns `.config.flake`, so configurations are
+  available directly at `nixosConfigurations.<host>`.
+- **`modules/den.nix`** imports `inputs.den.flakeModule` into that evaluation.
+  The users' `classes` select the [nix-maid](https://codeberg.org/viperml/nix-maid) and
+  [Hjem](https://github.com/feel-co/hjem) integrations. The `define-user` battery
+  creates their NixOS accounts. The `user` class writes account settings such
+  as `description`, and the `os` class can carry configuration shared by NixOS
+  and nix-darwin. The two user aspects set `.gitconfig` for `tux` and a file
+  called `.foo` for `pingu`.
+- **`modules/nh.nix`** declares `options.flake.den.sh`, which the entry point
+  exposes as `den.sh`. It calls `den.lib.nh.denShell` with `fromFlake = false`.
+  The wrapper targets `nh os build --file . nixosConfigurations.igloo`.
 
-| Feature | Provided |
-|---------|:--------:|
-| NixOS host configuration | ✓ |
-| No flakes required | ✓ |
-| No flake-parts required | ✓ |
-| npins dependency pinning | ✓ |
-| nix-maid (`maid` class) | ✓ |
-| hjem (`hjem` class) | ✓ |
-| `nh` build apps via `den.sh` | ✓ |
-| Home-Manager | ✗ (uses nix-maid / hjem instead) |
+## Move an older copy to the current output paths
 
-## Next Steps
+An older `default.nix` can return the entire module configuration. Keep using
+`-A flake.nixosConfigurations.igloo` with that entry point. To switch to the
+current paths, return `.config.flake` from `default.nix`, declare the shell as
+`options.flake.den.sh` in `modules/nh.nix`, and remove
+`outPrefix = [ "flake" ]` from the `denShell` call.
 
-- Read [Core Principles](/explanation/core-principles/) to understand how Den works without flakes
-- Consider the [Minimal template](/tutorials/minimal/) if you want flakes but not flake-parts
+See [Core Principles](/explanation/core-principles/) for how Den fits into Nix,
+or try the [Minimal template](/tutorials/minimal/) for a flake-based setup.
