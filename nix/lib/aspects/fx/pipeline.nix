@@ -196,9 +196,8 @@ let
     scopedIncludesChain = _: { };
     scopedIncludesChainSegments = _: { };
     scopedConstraintRegistry = _: { };
-    # Flat filter list only (excludes/substitutes are entity-scoped via
-    # scopedConstraintRegistry; filters have no scoped registry).
-    flatConstraintFilters = [ ];
+    # scope → { filters = [ filterEntry ]; } (filterBy; read scope + ancestors).
+    scopedConstraintFilters = _: { };
     scopedRoutes = _: { };
     scopedInstantiates = _: { };
     scopedProvides = _: { };

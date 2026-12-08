@@ -161,5 +161,80 @@ in
       }
     );
 
+    # The same with the filter on iceberg, which is walked before igloo: the
+    # filter stays on iceberg.
+    test-first-walked-host-filter-keeps-sibling = denTest (
+      { config, den, ... }:
+      {
+        imports = [ (base den) ];
+        den.hosts.x86_64-linux.iceberg.users.tux = { };
+        den.hosts.x86_64-linux.iceberg.includes = [ den.aspects.opts ];
+        den.aspects.iceberg.meta.handleWith = den.lib.aspects.fx.constraints.filterBy (
+          a: (a.name or "") != "feature"
+        );
+        expr = map (h: config.flake.nixosConfigurations.${h}.config.funny) [
+          "iceberg"
+          "igloo"
+        ];
+        expected = [
+          [ ]
+          [ "feature" ]
+        ];
+      }
+    );
+    test-first-walked-host-global-filter-keeps-sibling = denTest (
+      { config, den, ... }:
+      {
+        imports = [ (base den) ];
+        den.hosts.x86_64-linux.iceberg.users.tux = { };
+        den.hosts.x86_64-linux.iceberg.includes = [ den.aspects.opts ];
+        den.aspects.iceberg.meta.handleWith = den.lib.aspects.fx.constraints.filterBy.global (
+          a: (a.name or "") != "feature"
+        );
+        expr = map (h: config.flake.nixosConfigurations.${h}.config.funny) [
+          "iceberg"
+          "igloo"
+        ];
+        expected = [
+          [ ]
+          [ "feature" ]
+        ];
+      }
+    );
+    # A filter carried by an aspect in iceberg's instance `includes` stays off
+    # igloo too. Only igloo is asserted: iceberg's own result is not settled.
+    test-first-walked-host-included-filter-keeps-sibling = denTest (
+      { config, den, ... }:
+      {
+        imports = [ (base den) ];
+        den.hosts.x86_64-linux.iceberg.users.tux = { };
+        den.hosts.x86_64-linux.iceberg.includes = [
+          den.aspects.opts
+          den.aspects.drop-feature
+        ];
+        den.aspects.drop-feature.meta.handleWith = den.lib.aspects.fx.constraints.filterBy (
+          a: (a.name or "") != "feature"
+        );
+        expr = config.flake.nixosConfigurations.igloo.config.funny;
+        expected = [ "feature" ];
+      }
+    );
+    test-first-walked-host-included-global-filter-keeps-sibling = denTest (
+      { config, den, ... }:
+      {
+        imports = [ (base den) ];
+        den.hosts.x86_64-linux.iceberg.users.tux = { };
+        den.hosts.x86_64-linux.iceberg.includes = [
+          den.aspects.opts
+          den.aspects.drop-feature
+        ];
+        den.aspects.drop-feature.meta.handleWith = den.lib.aspects.fx.constraints.filterBy.global (
+          a: (a.name or "") != "feature"
+        );
+        expr = config.flake.nixosConfigurations.igloo.config.funny;
+        expected = [ "feature" ];
+      }
+    );
+
   };
 }
