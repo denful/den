@@ -1,6 +1,6 @@
 ---
 title: From Zero to Den
-description: Clean start with Den
+description: Move the NixOS configuration the installer wrote in /etc/nixos into Den, one stage at a time.
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
@@ -327,6 +327,7 @@ This is all that is happening at `modules/den.nix`.
     of different Nix `class`.
 
     ```nix
+    # Partial: fill in the modules for the classes you use.
     gaming = { nixos = ...; homeManager = ...; hjem = ...; }
     ```
 
@@ -341,15 +342,14 @@ This is all that is happening at `modules/den.nix`.
 
     This single line defines a **host** with hostName `igloo`, platform `x86_64-linux` from which `class = "nixos"` is derived, and a single user `tux` in it. See [Declare Hosts & Users](/guides/declare-hosts) for more.
 
-    Den **automatically** creates an aspect for each host that looks like this:
+    Den **automatically** creates an aspect with an empty module for the host’s class.
 
     ```nix "igloo" "host"
-    den.aspects.igloo = { host, ... }: {
-      nixos = {};
-    };
+    # Partial: this shows the stub Den creates for igloo.
+    den.aspects.igloo.nixos = {};
     ```
 
-    Because the aspect is a **function of `{ host }`**, it is *parametric*: Den passes the `igloo` host definition as context into it and into every aspect it includes.
+    An aspect you add can be a **function of `{ host }`**. That makes it *parametric*: Den passes the `igloo` host definition to the function when it resolves the aspect in that context.
     See [Parametric Aspects](/explanation/parametric) for more on this.
 
 5. **User definitions** inside host.
@@ -359,6 +359,7 @@ This is all that is happening at `modules/den.nix`.
     Each user can define its own configuration via freeform attributes, or define values for options from `den.schema.user`, like `classes`. See [Schema Reference](/reference/schema) for more.
 
     ```nix "homeManager" "hjem" "maid"
+    # Partial: add the hjem and nix-maid inputs before using these classes.
     den.hosts.x86_64-linux.igloo.users = {
       tux = { 
         likes = [ "fishes" ];
@@ -374,14 +375,10 @@ This is all that is happening at `modules/den.nix`.
     Just like hosts, users also get an aspect **automatically** created by Den from their definition:
 
     ```nix "homeManager" "hjem" "maid"
-    den.aspects.tux = { host, user, ... }: {
-      homeManager = {};
-      hjem = {};
-    };
-
-    den.aspects.pingu = { host, user, ... }: {
-      maid = {};
-    };
+    # Partial: these are the stubs Den creates for the user classes above.
+    den.aspects.tux.homeManager = {};
+    den.aspects.tux.hjem = {};
+    den.aspects.pingu.maid = {};
     ```
 
 6. **Enhance** the `igloo` host aspect.
@@ -398,6 +395,7 @@ This is all that is happening at `modules/den.nix`.
     [`den.batteries.hostname`](https://github.com/denful/den/blob/main/modules/aspects/batteries/hostname.nix), which sets the hostname for whichever OS class the host uses:
 
     ```nix "host," "host.hostName"
+    # Partial: the battery also checks that host has a class.
     { host, ... }: { # host = igloo definition
       ${host.class}.networking.hostName = host.hostName; # works on nixos/darwin/wsl
     };
