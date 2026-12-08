@@ -1,17 +1,15 @@
 ---
-title: "Maintainers Guide"
-description: "How to Maintain Den"
+title: Maintainers Guide
+description: Operational practices for Den maintainers covering communication, pull request review, CI labels, and releases.
 ---
 
-This guide is for people who are currently maintaining Den. It covers topics on how to merge pull-requests, how to release Den.
-
-Maintaining an open-source project can be overwhelming for a single person, this is why we try to share the duties over many committed individuals.
+Den distributes maintenance across a group of committed volunteers rather than a single individual, covering communication, pull request review, CI workflows, and releases.
 
 > **Motivate others to contribute to Den**
 
-Maintainers are all volunteers and there's no hard-expectations from them. We ask people to treat maintainers with respect, do not ask as if they had any responsibility to you. We all contribute our time and effort with good-will for the sake of helping Den and its users.
+Maintainers are all volunteers, and there are no hard expectations of them. Community members are asked to treat maintainers with respect and to avoid treating volunteer maintenance as an entitlement. All contributions of time and effort are offered in good faith for the benefit of Den and its users.
 
-Here's the list of current Den maintainers:
+Current Den maintainers:
 
 - [`@vic`](https://github.com/vic)
 - [`@sini`](https://github.com/sini)
@@ -22,100 +20,80 @@ Here's the list of current Den maintainers:
 
 ## Communication Channels
 
-We don't have a maintainers-only communication channel. But many maintainers hangout at Den's Matrix channel.
+Den has no maintainers-only communication channel, but many maintainers take part in Den's Matrix channel (see [Community](/community/)).
 
-We prefer open communication whenever possible. And private messages only for sensitive or personal matters.
+Open communication is preferred whenever possible, with private messages reserved for sensitive or personal matters. Discussions of issues, planning, and feature design should take place in public so that users and contributors can follow Den's direction and participate.
 
-Everything related to Den issues or planning/designing new features should ideally be communicated openly. So other people can know how Den is being evolved and can also participate.
+All communication must remain respectful and mindful of others, particularly when coming from maintainers. Den does not maintain a formal social contract; kindness and mutual respect serve as the sole rule.
 
-All communication must be respectful and mindful of others. Especially when coming from maintainers. We do not have a social contract, but kindness and respect for each other is our only rule.
+## Requesting `denTest` Reproductions
 
-## Asking For `denTest`s
+Issue reports occasionally describe a failure without supplying a reproduction. Maintainers should respond patiently and request a minimal `denTest` snippet so the behaviour can be reproduced and isolated.
 
-At times people will only complain about things not working. Practice patience, and ask them to send an small `denTest` snippet so we can properly reproduce or identify any problem.
+Direct reporters to the [Bug Reproduction template](/tutorials/bogus/). Demonstrating how straightforward a `denTest` reproduction is helps educate users and encourages regression-test contributions.
 
-Direct people to our [bogus guide](/tutorials/bogus). Showing how easy it is to write a `denTest` is part of educating our users, and an easy way to inspire them to contribute tests to Den.
+## Issue and Pull Request Assignment
 
-## Issues/PR Assignment
+Den has no formal work-assignment queue; maintainers work on the areas they choose to improve.
 
-There's currently no workflow on how to assign work. Simply work on things you want to improve on Den.
-
-Even issues/PR without assignee are helpful, just mark them with the `any-takers` tag, so any other volunteer can take it.
-
-Feel free to assign any issue/PR to yourself just as a hint that you are currently working on it.
+Unassigned issues and pull requests remain valuable. Label them with `any-takers` so other volunteers know they are open to claim. Maintainers may assign an issue or pull request to themselves to signal active work.
 
 ## Reviewing Contributions
 
-Contributions must follow our [Contributing Guide](/contributing), direct people to it.
+Contributions must follow the [Contributing Guide](/contributing/); direct contributors to it when required.
 
-Also feel free to ping or mention other maintainers if you think you need help.
+Maintainers may tag other maintainers whenever additional review or context is needed, and may make independent decisions provided consequential choices are communicated openly.
 
-As someone committed to Den, feel free to take decisions on it, just communicate anything you consider important for others to know.
+Contributors and maintainers should use `Draft` pull requests to signal work in progress that is not yet ready for review. Draft pull requests also skip the Nix CI test suite. Once a pull request is marked ready for review, maintainers review the change and leave comments or change requests.
 
-Make use of `Draft` PRs to communicate work is still pending and makes no sense to review right now. Once marked as ready, review and leave pertinent comments / change-requests.
+Review comments and change requests must remain purely technical, objective, clear, and respectful.
 
-Communication on PR comments or request changes must be purely technical, objective and clear. Always being respectful of people.
+## Merging Pull Requests
 
-## Merging Pull-Requests
+Continuous integration checks pull requests through several workflows:
 
-PRs automatically run our `just ci` tests.
+- The `Semantic PR` workflow checks every pull request title against conventional-commit format (`type: description` or `type(scope): description`, with an optional `!` for breaking changes).
+- The `Docs` workflow runs `just docs-build` on pushes to branches other than `main` and on pull requests, when they touch `docs/**`. An approving review also starts it, whatever the pull request touches.
+- The `test` workflow runs on non-draft pull requests that modify Nix files, lock files, or test machinery (determined by `.github/test-scope.sh`), executing `just ci-deep` on Linux and macOS, `nix flake check` through `github:vic/checkmate`, the `noflake` build, and the template matrix. Documentation-only pull requests skip these jobs.
+- The `allow-ci` gate authorizes the `test` workflow. Pull requests opened by collaborators with `write` or `admin` permission receive the `allow-ci` label automatically through `auto-allow-ci` and pass the gate. For pull requests from other contributors, a maintainer inspects the branch and applies the `allow-ci` label. Until then, the `Tests` and `nix flake check` jobs start and fail at their `Require allow-ci` step, so the required checks show red, and the `noflake` and template jobs are skipped. Applying the label starts a new run. Because the gate reads labels when it runs, re-running a failed run after adding the label also works.
 
-Review the design and code changes, try to think how these changes will impact Den. Make sure there's nothing suspicious and that code is understandable for you and other maintainers, ask for help if needed.
+Before approving a pull request, review both design and implementation for impact on Den, verify that nothing is suspicious, and confirm that the code is clear and maintainable. Consult other maintainers whenever uncertainty remains. Collaborate with contributors toward a clean solution; working code alone is insufficient, particularly when code has been generated with minimal supervision.
 
-Communicate with contributors to have a satisfying and best possible solution. Working does not equal good, especially when it comes to unsupervised code.
+When the change is ready, submit a GitHub pull request approval. The following labels coordinate CI and merge state:
 
-When code is OK, Send a GitHub PR Approval.
-
-Use the `allow-ci` so **all** integration tests are run on the branch.
-
-If you think the branch might have some performance impact on Den, use `allow-bench` tag to run benchmarking.
-
-If you trust the contributor and they have commit-bit, add `merge-approved` tag to indicate they can merge whenever they feel ready.
-
-Tag the PR with `future` to mark changes that might require a release before being safe to land on main.
-
+- `allow-ci`: authorizes the full CI test and template suite on a pull request from a contributor without write access.
+- `allow-bench`: use it when the branch might have some performance impact on Den. It runs the `benchmark` workflow (`just bench` comparing `HEAD` against the base branch). The workflow fails unless the benchmark output reports a speedup over base, unless the `bench-skip` label is also present.
+- `merge-approved`: indicates that a trusted contributor with commit access may merge the pull request when ready.
+- `future`: marks changes that should wait for a release before landing on `main`.
 
 ## Releasing Den
 
-_Release early, release often_, but **keep quality in mind**.
+_Release early, release often_, but **keep quality in mind**. Den releases are not tied to fixed calendar schedules; releases are cut whenever `main` is stable and ready.
 
-Den releases are currently not tied to time nor have any complicated planning.
+Large or experimental refactors are maintained on separate `future/*` branches. The `main` branch must remain stable with passing CI at all times.
 
-We just try to release whenever we feel like Den is stable enough.
+### Create a Draft Release
 
-Large or experimental refactors need to be maintained as separate `future/*` branches. `main` branch is expected to be stable (CI green) at all times.
-
-### Create a Draft
-
-We use GitHub Releases, create a Draft for next release as soon as we have published a new release.
+Den publishes releases through GitHub Releases. Create a draft for the next release as soon as the current release is published so release notes can be accumulated continuously.
 
 ### Document Breaking Changes
 
-The draft serves so we can keep adding _Release Notes_
-before we forget about things that **need** to be
-communicated to users.
+The release draft records user-facing changes before they are forgotten. Whenever a breaking change is merged into `main`, open a GitHub Discussion tagged `heads-up` and post a notice to the Matrix and Zulip channels so users tracking `main` are informed.
 
-Also, whenever a breaking change is merged in master, be sure to create a `heads-up` tagged GH discussion about it.
-Post to Matrix and Zulip channels, so that people using main can know about the change.
+### Publish a Release
 
-### Publish Release
+Announce the intention to publish a release one to two days in advance so maintainers and contributors can decide whether pending features should be included. Any Den maintainer may volunteer to publish a release after coordinating with the other maintainers.
 
-Communicate the intent of making a release with one or two days of anticipation.
+### Update Documentation
 
-This helps other people willing to have shipped features decide if they can make it to the next release.
+Code changes should include corresponding documentation updates whenever pertinent.
 
-Any Den maintainer can volunteer to publish a release, just communicate on who will do it.
+Pushing a `v*` release tag triggers `Update latest tag` (`latest-tag.yml`) to advance the `latest` tag, and triggers `Versioned docs` (`versioned-docs.yml`) for the new tag. Because tag pushes made with `GITHUB_TOKEN` do not trigger downstream workflows, complete the following manual workflow dispatches after publishing a release:
 
-### Update Docs
+- Run the `Versioned docs` workflow from `main` with `tag` set to `latest` after the `latest` tag has been updated.
+- Run the `Versioned docs` workflow from `main` for any older tags whose documentation artifacts have expired and should remain archived.
+- Run the `GH Pages` workflow (`gh-pages.yml`) on `main` to assemble active versioned documentation artifacts, regenerate [`/versions.json`](https://den.denful.dev/versions.json), and publish the site.
 
-We try that all code changes also have corresponding Docs when pertinent.
+## Acknowledgements
 
-There's a few manual steps regarding docs after publishing a release:
-
-- Run `versioned-docs` action on `latest` after it has been updated.
-- Run `versioned-docs` action on old tags with expired docs archive we want to keep around.
-- Run `GH Pages` action on main for [`/versions.json`](https://den.denful.dev/versions.json) to be regenerated.
-
-## Thanks!
-
-You are awesome, thanks for dedicating time and effort into Den.
+We appreciate the time, care, and effort that maintainers and contributors dedicate to Den.
