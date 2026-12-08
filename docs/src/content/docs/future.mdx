@@ -40,8 +40,11 @@ That is where two things you use every day come from:
 
 den declares no flake inputs of its own. It loads gen through the gen hub:
 your flake's `inputs.gen` if you declare one, otherwise the revision pinned
-in den's CI lock. Everything else (the aspect pipeline, policies, quirks,
-the effects trampoline) is den's own code on top of `nixpkgs.lib`.
+in den's CI lock. Everything else (the aspect pipeline, policies, quirks) is
+den's own code on top of `nixpkgs.lib`, running on the
+[nix-effects](/explanation/effects/) library, which den loads the same way:
+your flake's `inputs.nix-effects` if you declare one, otherwise the revision
+pinned in den's CI lock.
 
 ## Next: den rebuilt on pure gen
 
@@ -65,11 +68,13 @@ not settled, and nothing here is available in den today.
 **Composition without nixpkgs.** Every gen library is free of `nixpkgs.lib`,
 and gen's pure module system (gen-merge + gen-types) reproduces
 `lib.evalModules` merging. nixpkgs enters only at the end, when a host's
-modules are handed to `nixosSystem` or its equivalents. On den's own
-composition shapes, gen's
-[2026-07-04 audit](https://gen.wtf/benchmarks/) measured the pure stack at
-1.6× to 2.8× faster than the nixpkgs stack, with 1.5× to 3.6× fewer
-allocations and linear scaling on both.
+modules are handed to `nixosSystem` or its equivalents. On the six den
+composition shapes that gen's
+[live benchmark report](https://github.com/sini/gen/blob/main/BENCHMARKS.md)
+summarises (as of 2026-11-05), it measures its module system at 0.450× to 0.782× the thunks
+and 0.428× to 0.765× the allocations of the nixpkgs module system, for
+byte-identical output. Every workload measured at two sizes grows linearly
+with its input.
 
 **Questions become queries.** "Which hosts include this aspect?", "who reads
 this quirk?", "why is this user on that host?" are today answered by
@@ -79,7 +84,7 @@ a view of data that already exists.
 
 **Incremental re-evaluation.** gen-memo decides what can be reused between
 evaluations, and gen-merge re-evaluates warm: gen's gated measurement puts a
-warm re-evaluation at roughly 0.17× the thunks and allocations of a cold
+warm re-evaluation at roughly 0.24× the thunks and allocations of a cold
 one, byte-identical to it.
 
 **Sharing across similar hosts.** gen-class computes the configuration core
