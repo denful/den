@@ -1,51 +1,45 @@
-# Tests for policy.resolve.shared — shared (non-isolated) fan-out via effect.
+# policy.resolve.shared was removed: since #475 it behaved exactly as policy.resolve.
 { denTest, ... }:
 {
   flake.tests.internal.policy-resolve-shared = {
 
-    # policy.resolve produces __shared = false by default.
-    test-resolve-default-not-shared = denTest (
+    # policy.resolve.shared was removed: it never differed from policy.resolve.
+    test-shared-removed = denTest (
       { den, ... }:
-      let
-        eff = den.lib.policy.resolve { user = "tux"; };
-      in
       {
-        expr = {
-          inherit (eff) __policyEffect __shared;
-          hasValue = eff ? value;
-        };
-        expected = {
-          __policyEffect = "resolve";
-          __shared = false;
-          hasValue = true;
-        };
+        expr = den.lib.policy.resolve.shared { user = "tux"; };
+        expectedError.type = "ThrownError";
       }
     );
 
-    # policy.resolve.shared produces __shared = true.
-    test-resolve-shared-flag = denTest (
+    test-shared-to-removed = denTest (
       { den, ... }:
-      let
-        eff = den.lib.policy.resolve.shared { user = "tux"; };
-      in
       {
-        expr = {
-          inherit (eff) __policyEffect __shared;
-          hasValue = eff ? value;
-        };
-        expected = {
-          __policyEffect = "resolve";
-          __shared = true;
-          hasValue = true;
-        };
+        expr = den.lib.policy.resolve.shared.to "user" { user = "tux"; };
+        expectedError.type = "ThrownError";
       }
     );
 
-    # Shared fan-out: aspects from the target entity kind are resolved
-    # in the parent pipeline (merged state), not a sub-pipeline.
-    # With shared fan-out, the target's context is merged into the parent
-    # and the target's aspects see the same scope as the parent.
-    test-shared-fanout-merges-state = denTest (
+    test-shared-with-includes-removed = denTest (
+      { den, ... }:
+      {
+        expr = den.lib.policy.resolve.shared.withIncludes [ ] { user = "tux"; };
+        expectedError.type = "ThrownError";
+      }
+    );
+
+    # The plain form carries no sharing flag.
+    test-resolve-has-no-shared-flag = denTest (
+      { den, ... }:
+      {
+        expr = (den.lib.policy.resolve { user = "tux"; }) ? __shared;
+        expected = false;
+      }
+    );
+
+    # Fan-out: the target kind's aspects resolve with the target's bindings
+    # merged over the source's.
+    test-fanout-merges-state = denTest (
       { den, funnyNames, ... }:
       {
         den.policies.src-to-tgt =
@@ -53,7 +47,7 @@
             v,
             ...
           }:
-          [ (den.lib.policy.resolve.shared.to "tgt" { v = "${v}!"; }) ];
+          [ (den.lib.policy.resolve.to "tgt" { v = "${v}!"; }) ];
         den.schema.src.includes = [
           den.policies.src-to-tgt
           (

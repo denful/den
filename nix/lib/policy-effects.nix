@@ -152,49 +152,46 @@ in
   # Create a new context scope (fan-out). Each resolve creates a parallel
   # branch — a sibling context with new bindings merged into parent.
   # policy.resolve {} (empty bindings) is a no-op.
-  # policy.resolve.shared {} sets __shared = true for shared (non-isolated) fan-out.
   resolve =
     let
-      mkResolve = shared: bindings: {
+      mkResolve = bindings: {
         __policyEffect = "resolve";
-        __shared = shared;
         value = bindings;
         includes = [ ];
       };
-      mkResolveWith = shared: includes: bindings: {
+      mkResolveWith = includes: bindings: {
         __policyEffect = "resolve";
-        __shared = shared;
         value = bindings;
         inherit includes;
       };
-      mkResolveTo = shared: kind: bindings: {
+      mkResolveTo = kind: bindings: {
         __policyEffect = "resolve";
-        __shared = shared;
         __targetKind = kind;
         value = bindings;
         includes = [ ];
       };
-      mkResolveToWith = shared: kind: includes: bindings: {
+      mkResolveToWith = kind: includes: bindings: {
         __policyEffect = "resolve";
-        __shared = shared;
         __targetKind = kind;
         value = bindings;
         inherit includes;
       };
     in
     {
-      __functor = _: mkResolve false;
-      withIncludes = mkResolveWith false;
-      shared = {
-        __functor = _: mkResolve true;
-        # resolve.shared.to "kind" { bindings } — shared fan-out with explicit target.
-        to = mkResolveTo true;
-        withIncludes = mkResolveWith true;
-      };
+      __functor = _: mkResolve;
+      withIncludes = mkResolveWith;
+      # A thunk, so it throws at first use, where the caller is.
+      shared = throw ''
+        den: `policy.resolve.shared` was removed. It behaved exactly as the plain form, so drop `.shared`:
+
+          policy.resolve.shared bindings                  ->  policy.resolve bindings
+          policy.resolve.shared.to kind bindings          ->  policy.resolve.to kind bindings
+          policy.resolve.shared.withIncludes incs binds   ->  policy.resolve.withIncludes incs binds
+      '';
       # resolve.to "kind" { bindings } — explicit target kind for routing.
       to = {
-        __functor = _: mkResolveTo false;
-        withIncludes = mkResolveToWith false;
+        __functor = _: mkResolveTo;
+        withIncludes = mkResolveToWith;
       };
     };
 
