@@ -27,14 +27,13 @@
           adaptArgs = lib.id;
         };
 
-      aspect = den.lib.parametric.fixedTo ctx {
-        includes = [
-          vimClass
-          vimAspect
-        ];
-      };
-
-      module = den.lib.aspects.resolve "nvf" aspect;
     in
-    module;
+    den.lib.aspects.fx.pipeline.fxResolve {
+      class = "nvf";
+      inherit ctx;
+      self.includes = [
+        vimClass
+        vimAspect
+      ];
+    };
 }
