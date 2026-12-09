@@ -31,7 +31,7 @@ Den gives everyday words such as *class*, *aspect*, *scope*, *context*, and *pol
 
 A reusable piece of configuration. An aspect can contain class modules, nested aspects, and references to other aspects or policies.
 
-[Aspects & Functors](/explanation/aspects/)
+[Aspects & Functors](/core-concepts/aspects/)
 
 </dd>
 <dt id="battery"><strong>battery</strong></dt>
@@ -39,7 +39,7 @@ A reusable piece of configuration. An aspect can contain class modules, nested a
 
 A reusable aspect or aspect factory shipped with Den under `den.batteries`. The top-level paths `den.provides` and `den._` are aliases for it.
 
-[Batteries](/reference/batteries/)
+[Batteries](/batteries/)
 
 </dd>
 <dt id="class"><strong>class</strong></dt>
@@ -47,7 +47,7 @@ A reusable aspect or aspect factory shipped with Den under `den.batteries`. The 
 
 A named destination for modules, such as `nixos`, `homeManager`, `hjem`, `maid`, `user` or `os`. Classes select module destinations, while [entity kinds](#entity-kind) name types of records.
 
-[Class Modules](/explanation/class-modules/)
+[Class Modules](/core-concepts/classes/)
 
 </dd>
 <dt id="class-module"><strong>class module</strong></dt>
@@ -55,7 +55,7 @@ A named destination for modules, such as `nixos`, `homeManager`, `hjem`, `maid`,
 
 Configuration under an aspect key that names a class, such as `nixos`. Den collects it for that class and can bind arguments from the context before the target module system evaluates it.
 
-[Class Modules](/explanation/class-modules/)
+[Class Modules](/core-concepts/classes/)
 
 </dd>
 <dt id="default-aspect"><strong>default aspect</strong></dt>
@@ -63,7 +63,7 @@ Configuration under an aspect key that names a class, such as `nixos`. Den colle
 
 The shared aspect at `den.default`. Den adds it to the `host`, `user` and `home` schemas so their scopes receive common configuration.
 
-[Configure Aspects](/guides/configure-aspects/)
+[Configure Aspects](/aspects/configuring-aspects/)
 
 </dd>
 <dt id="entity"><strong>entity</strong></dt>
@@ -71,7 +71,7 @@ The shared aspect at `den.default`. Den adds it to the `host`, `user` and `home`
 
 An instance of a Den kind, such as the host `igloo` or the user `tux`. Its record holds the settings and other values available when Den resolves it.
 
-[Entities & Schema](/explanation/entities/)
+[Entities & Schema](/core-concepts/hosts-users-and-homes/)
 
 </dd>
 <dt id="entity-kind"><strong>entity kind</strong></dt>
@@ -79,7 +79,7 @@ An instance of a Den kind, such as the host `igloo` or the user `tux`. Its recor
 
 A named type of entity, such as `host`, `user` or `home`. Define a custom kind in `den.schema`, then use that schema to create a registry for its instances.
 
-[Define Your Own Entity Kind](/guides/custom-entity-kinds/)
+[Define Your Own Entity Kind](/extending-den/custom-entity-kinds/)
 
 </dd>
 <dt id="freeform"><strong>freeform</strong></dt>
@@ -87,7 +87,7 @@ A named type of entity, such as `host`, `user` or `home`. Define a custom kind i
 
 A field with no declared option on an entity whose schema allows extra fields. A parametric aspect or policy can read its value through the entity's context record.
 
-[Entities & Schema](/explanation/entities/)
+[Entities & Schema](/core-concepts/hosts-users-and-homes/)
 
 </dd>
 <dt id="namespace"><strong>namespace</strong></dt>
@@ -95,7 +95,7 @@ A field with no declared option on an entity whose schema allows extra fields. A
 
 A named library of aspects under `den.ful.<name>`. A flake can export it under `denful.<name>` so other flakes can import its aspects.
 
-[Share with Namespaces](/guides/namespaces/)
+[Share with Namespaces](/extending-den/namespaces/)
 
 </dd>
 <dt id="nested-aspect"><strong>nested aspect</strong></dt>
@@ -103,7 +103,7 @@ A named library of aspects under `den.ful.<name>`. A flake can export it under `
 
 An aspect defined inside another aspect, such as `den.aspects.tools.editors`. You can reference it directly, or include `tools._` to collect the parent's bundle of nested aspects.
 
-[Configure Aspects](/guides/configure-aspects/)
+[Configure Aspects](/aspects/configuring-aspects/)
 
 </dd>
 <dt id="owned-configuration"><strong>owned configuration</strong></dt>
@@ -111,7 +111,7 @@ An aspect defined inside another aspect, such as `den.aspects.tools.editors`. Yo
 
 Class modules written directly in the aspect that contributes them. For example, the `nixos` module in `den.aspects.igloo` is part of `igloo`'s owned configuration.
 
-[Owned Configurations](/explanation/aspects/#owned-configurations)
+[Owned Configurations](/core-concepts/aspects/#owned-configurations)
 
 </dd>
 <dt id="provider"><strong>provider</strong></dt>
@@ -119,7 +119,7 @@ Class modules written directly in the aspect that contributes them. For example,
 
 An aspect that supplies reusable content to a configuration. A provider may be a battery, a user-defined aspect included by reference, or an aspect supplying content through `provides`.
 
-[Batteries](/reference/batteries/)
+[Batteries](/batteries/)
 
 </dd>
 <dt id="schema"><strong>schema</strong></dt>
@@ -148,7 +148,7 @@ A schema with `isStrict` enabled. Instances of that kind accept only fields decl
 
 A named value available in a context. A binding such as `host = igloo` supplies the argument `host` to a parametric aspect or policy.
 
-[Parametric Aspects](/explanation/parametric/)
+[Parametric Aspects](/core-concepts/parametric-aspects/)
 
 </dd>
 <dt id="conditional-aspect"><strong>conditional aspect</strong></dt>
@@ -164,7 +164,7 @@ An aspect that includes content when its guard succeeds. Use `den.lib.policy.whe
 
 The named values available while Den resolves a configuration. Den passes values such as `host` and `user` as function arguments to parametric aspects, outside the target module system's `_module.args`.
 
-[Parametric Aspects](/explanation/parametric/), [Resolution Pipeline](/explanation/context-pipeline/)
+[Parametric Aspects](/core-concepts/parametric-aspects/), [Resolution Pipeline](/internals/resolution-pipeline/)
 
 </dd>
 <dt id="fan-out"><strong>fan-out</strong></dt>
@@ -172,7 +172,7 @@ The named values available while Den resolves a configuration. Den passes values
 
 Resolution that expands one entity or aspect into several evaluations. A host can resolve its users in separate scopes, and a parametric aspect can emit once per descendant in the same scope.
 
-[Resolution Pipeline](/explanation/context-pipeline/)
+[Resolution Pipeline](/internals/resolution-pipeline/)
 
 </dd>
 <dt id="guard"><strong>guard</strong></dt>
@@ -180,7 +180,7 @@ Resolution that expands one entity or aspect into several evaluations. A host ca
 
 A condition that controls whether content is included or delivered. A conditional aspect's guard uses `hasAspect` to test membership in its scope, and a forward's guard can test the target module's arguments.
 
-[Conditional aspects](/reference/aspects/#metaguard--metaaspects--conditional-aspects), [Guards and Adapters](/guides/custom-classes/#advanced-guards-and-adapters)
+[Conditional aspects](/reference/aspects/#metaguard--metaaspects--conditional-aspects), [Guards and Adapters](/extending-den/custom-classes/#advanced-guards-and-adapters)
 
 </dd>
 <dt id="instantiation"><strong>instantiation</strong></dt>
@@ -188,7 +188,7 @@ A condition that controls whether content is included or delivered. A conditiona
 
 Evaluation of the modules collected for a host or standalone home by the function in its `instantiate` option. The resulting configuration goes to the output path in `intoAttr`.
 
-[Output](/reference/output/)
+[Output](/reference/flake-outputs/)
 
 </dd>
 <dt id="landing"><strong>landing</strong></dt>
@@ -196,15 +196,15 @@ Evaluation of the modules collected for a host or standalone home by the functio
 
 The destination where resolved modules become part of a configuration. The receiving scope and class determine which configuration receives them.
 
-[Where Does My Config Land?](/explanation/where-config-lands/)
+[Where Does My Config Land?](/core-concepts/where-config-lands/)
 
 </dd>
 <dt id="parametric"><strong>parametric</strong></dt>
 <dd>
 
-An aspect written as a function that takes named arguments. Write it as a bare function in `includes` so Den can dispatch it where its required arguments are available, and see the [deprecated wrapper](/reference/lib-deprecated/#denlibparametric) when reading older configurations.
+An aspect written as a function that takes named arguments. Write it as a bare function in `includes` so Den can dispatch it where its required arguments are available, and see the [deprecated wrapper](/legacy/den-lib-deprecated/#denlibparametric) when reading older configurations.
 
-[Parametric Aspects](/explanation/parametric/)
+[Parametric Aspects](/core-concepts/parametric-aspects/)
 
 </dd>
 <dt id="resolution"><strong>resolution</strong></dt>
@@ -212,7 +212,7 @@ An aspect written as a function that takes named arguments. Write it as a bare f
 
 The process of walking aspects and policies in context and collecting modules for their target classes. Resolution supplies the modules that instantiation evaluates.
 
-[Resolution Pipeline](/explanation/context-pipeline/)
+[Resolution Pipeline](/internals/resolution-pipeline/)
 
 </dd>
 <dt id="scope"><strong>scope</strong></dt>
@@ -220,7 +220,7 @@ The process of walking aspects and policies in context and collecting modules fo
 
 A partition of resolution identified by its context bindings, such as `host=igloo,user=tux`. Den collects the modules and pipe values for each scope separately before applying deliveries.
 
-[Scope Partitioning](/explanation/scope-partitioning/)
+[Scope Partitioning](/internals/scope-partitioning/)
 
 </dd>
 </dl>
@@ -233,7 +233,7 @@ A partition of resolution identified by its context bindings, such as `host=iglo
 
 A receiver's rules for accepting content delivered by a policy. Set `admits` on an aspect or schema to allow or deny deliveries by origin.
 
-[Receiving Content](/explanation/receiving-content/)
+[Receiving Content](/policies/receiving-content/)
 
 </dd>
 <dt id="excludes"><strong>excludes</strong></dt>
@@ -241,7 +241,7 @@ A receiver's rules for accepting content delivered by a policy. Set `admits` on 
 
 A list of aspects or policies to remove from resolution where the list applies. The referenced value identifies the target, and scope and policy enforcement determine whether the exclusion reaches it.
 
-[Receiving Content](/explanation/receiving-content/#excludes-name-exactly-what-they-remove)
+[Receiving Content](/policies/receiving-content/#excludes-name-exactly-what-they-remove)
 
 </dd>
 <dt id="forward"><strong>forward</strong></dt>
@@ -249,7 +249,7 @@ A list of aspects or policies to remove from resolution where the list applies. 
 
 Delivery of modules from a source class into a destination class, optionally under an option path. The `den.batteries.forward` battery can repeat this delivery for several items and adapt their modules.
 
-[Custom Nix Classes](/guides/custom-classes/)
+[Custom Nix Classes](/extending-den/custom-classes/)
 
 </dd>
 <dt id="includes"><strong>includes</strong></dt>
@@ -257,7 +257,7 @@ Delivery of modules from a source class into a destination class, optionally und
 
 A list of values to resolve alongside an aspect or entity. It can contain aspect references, inline aspects, parametric functions, or policies.
 
-[Aspects & Functors](/explanation/aspects/), [Policy Activation](/explanation/policy-activation/)
+[Aspects & Functors](/core-concepts/aspects/), [Policy Activation](/policies/activating-policies/)
 
 </dd>
 <dt id="policy"><strong>policy</strong></dt>
@@ -265,7 +265,7 @@ A list of values to resolve alongside an aspect or entity. It can contain aspect
 
 A function that takes context and returns effects. Den activates it through an inclusion and calls it when its required arguments are available and its registration applies.
 
-[Policies](/explanation/policies/), [Policy Activation](/explanation/policy-activation/)
+[Policies](/policies/), [Policy Activation](/policies/activating-policies/)
 
 </dd>
 <dt id="policy-enforcement"><strong>policy enforcement</strong></dt>
@@ -273,7 +273,7 @@ A function that takes context and returns effects. Den activates it through an i
 
 The rule for who may exclude a registered policy. The registrant's schema and aspect can permit other relata to exclude it or reserve that right for its registrants.
 
-[Receiving Content](/explanation/receiving-content/)
+[Receiving Content](/policies/receiving-content/)
 
 </dd>
 <dt id="predicate"><strong>predicate</strong></dt>
@@ -281,7 +281,7 @@ The rule for who may exclude a registered policy. The registrant's schema and as
 
 A test that returns true or false. A named predicate in `den.predicates` can control which hosts receive a registry user.
 
-[Shared Users](/guides/user-registry/)
+[Shared Users](/hosts-and-users/shared-users/)
 
 </dd>
 <dt id="provides"><strong>provides</strong></dt>
@@ -289,7 +289,7 @@ A test that returns true or false. A named predicate in `den.predicates` can con
 
 `provides` is the older spelling for nesting selectable aspects and the key for cross-entity delivery through `to-users` and `to-hosts`, with `_` as its alias. At the top level, `den.provides` is an alias for `den.batteries`.
 
-[Aspects & Functors](/explanation/aspects/), [Crossing Scopes](/explanation/crossing-scopes/), [Batteries](/reference/batteries/)
+[Aspects & Functors](/core-concepts/aspects/), [Crossing Scopes](/policies/crossing-scopes/), [Batteries](/batteries/)
 
 </dd>
 <dt id="receiver"><strong>receiver</strong></dt>
@@ -297,7 +297,7 @@ A test that returns true or false. A named predicate in `den.predicates` can con
 
 The entity named as the destination of a delivery. Its admission rules can decide whether it accepts the content.
 
-[Receiving Content](/explanation/receiving-content/)
+[Receiving Content](/policies/receiving-content/)
 
 </dd>
 <dt id="registrant"><strong>registrant</strong></dt>
@@ -305,7 +305,7 @@ The entity named as the destination of a delivery. Its admission rules can decid
 
 The entity on whose behalf a policy is registered. A policy can fire in a different scope that still binds that entity, and the registrant's policy enforcement controls who may exclude it.
 
-[Crossing Scopes](/explanation/crossing-scopes/), [Receiving Content](/explanation/receiving-content/)
+[Crossing Scopes](/policies/crossing-scopes/), [Receiving Content](/policies/receiving-content/)
 
 </dd>
 <dt id="relatum"><strong>relatum</strong></dt>
@@ -313,7 +313,7 @@ The entity on whose behalf a policy is registered. A policy can fire in a differ
 
 An entity related to a policy instance by its firing scope. For exclusion, the relata are the entity at that scope and the entities in its ancestor scopes.
 
-[Receiving Content](/explanation/receiving-content/)
+[Receiving Content](/policies/receiving-content/)
 
 </dd>
 <dt id="route"><strong>route</strong></dt>
@@ -321,7 +321,7 @@ An entity related to a policy instance by its firing scope. For exclusion, the r
 
 A policy effect that takes content already collected for a class or quirk and delivers it to a target class. A route can name a receiver and a destination option path.
 
-[Policy effects](/reference/policies/), [Crossing Scopes](/explanation/crossing-scopes/)
+[Policy effects](/reference/policies/), [Crossing Scopes](/policies/crossing-scopes/)
 
 </dd>
 </dl>
@@ -334,7 +334,7 @@ A policy effect that takes content already collected for a class or quirk and de
 
 A quirk value that needs evaluated configuration. Den evaluates the function with the producer's configuration when that configuration is available.
 
-[Config-dependent thunks](/explanation/quirks-and-pipes/#config-dependent-thunks)
+[Config-dependent thunks](/sharing-data/quirks-and-pipes/#config-dependent-thunks)
 
 </dd>
 <dt id="pipe"><strong>pipe</strong></dt>
@@ -342,7 +342,7 @@ A quirk value that needs evaluated configuration. Den evaluates the function wit
 
 The flow of values for a named quirk. Policies can add steps that filter, transform or move those values before a consumer receives them.
 
-[Quirks & Pipes](/explanation/quirks-and-pipes/)
+[Quirks & Pipes](/sharing-data/quirks-and-pipes/)
 
 </dd>
 <dt id="provenance"><strong>provenance</strong></dt>
@@ -350,7 +350,7 @@ The flow of values for a named quirk. Policies can add steps that filter, transf
 
 Information about where content came from. For example, `pipe.withProvenance` lets a consumer see the producing scope's context next to a collected value.
 
-[Collect with provenance](/guides/quirks-cross-scope/#collect-with-provenance)
+[Collect with provenance](/sharing-data/cross-scope-pipes/#collect-with-provenance)
 
 </dd>
 <dt id="quirk"><strong>quirk</strong></dt>
@@ -358,7 +358,7 @@ Information about where content came from. For example, `pipe.withProvenance` le
 
 A named data channel declared in `den.quirks`. A matching aspect key contributes values, and a consumer can request the collected values by that name.
 
-[Quirks & Pipes](/explanation/quirks-and-pipes/)
+[Quirks & Pipes](/sharing-data/quirks-and-pipes/)
 
 </dd>
 <dt id="stage"><strong>stage</strong></dt>
@@ -366,7 +366,7 @@ A named data channel declared in `den.quirks`. A matching aspect key contributes
 
 A step in a pipe, such as `filter` or `collect`. Older Den material also uses *stage* for what current docs call an entity scope.
 
-[Pipe stages](/reference/quirks/), [Resolution Pipeline](/explanation/context-pipeline/)
+[Pipe stages](/reference/quirks/), [Resolution Pipeline](/internals/resolution-pipeline/)
 
 </dd>
 </dl>
@@ -379,7 +379,7 @@ A step in a pipe, such as `filter` or `collect`. Older Den material also uses *s
 
 An entity in `den.homes` for a standalone home configuration. Integrated Home Manager configurations for host users belong to the host user's resolution.
 
-[Standalone Home Manager](/guides/standalone-home-manager/), [Home Environments](/guides/home-manager/)
+[Standalone Home Manager](/hosts-and-users/standalone-home-manager/), [Home Environments](/hosts-and-users/home-manager/)
 
 </dd>
 <dt id="host"><strong>host</strong></dt>
@@ -387,7 +387,7 @@ An entity in `den.homes` for a standalone home configuration. Integrated Home Ma
 
 An entity declared in `den.hosts` for a machine. Its class determines how Den instantiates its system configuration, and the `external` class describes a machine Den does not build.
 
-[Host Declaration](/guides/declare-hosts/#host-declaration)
+[Host Declaration](/hosts-and-users/declaring-hosts-and-users/#host-declaration)
 
 </dd>
 <dt id="standalone-home"><strong>standalone home</strong></dt>
@@ -395,7 +395,7 @@ An entity declared in `den.hosts` for a machine. Its class determines how Den in
 
 A Home Manager configuration declared in `den.homes` and exposed through `homeConfigurations`. Its name can bind it to a machine, as in `tux@igloo`.
 
-[Standalone Home Manager](/guides/standalone-home-manager/)
+[Standalone Home Manager](/hosts-and-users/standalone-home-manager/)
 
 </dd>
 <dt id="user"><strong>user</strong></dt>
@@ -403,7 +403,7 @@ A Home Manager configuration declared in `den.homes` and exposed through `homeCo
 
 An entity for a person or account. A host user is declared under a host's `users`, and a standalone home also resolves a user record.
 
-[User Declaration](/guides/declare-hosts/#user-declaration), [Standalone Home Manager](/guides/standalone-home-manager/)
+[User Declaration](/hosts-and-users/declaring-hosts-and-users/#user-declaration), [Standalone Home Manager](/hosts-and-users/standalone-home-manager/)
 
 </dd>
 <dt id="user-registry"><strong>user registry</strong></dt>
@@ -411,7 +411,7 @@ An entity for a person or account. A host user is declared under a host's `users
 
 The `den.users` declarations shared across machines. Each host that lists a user receives the registry definitions alongside its local definitions, and Nix option priorities control how they merge.
 
-[Shared Users](/guides/user-registry/)
+[Shared Users](/hosts-and-users/shared-users/)
 
 </dd>
 </dl>
@@ -424,7 +424,7 @@ The `den.users` declarations shared across machines. Each host that lists a user
 
 A customization that changes how a forward evaluates its source module. It can supply a module for the target submodule or change the arguments available to the source.
 
-[Custom Nix Classes](/guides/custom-classes/)
+[Custom Nix Classes](/extending-den/custom-classes/)
 
 </dd>
 <dt id="aspect-chain"><strong>aspect chain</strong></dt>
@@ -440,7 +440,7 @@ The sequence of enclosing aspect names at an aspect's declared location. Den com
 
 The rule for a class module argument with the same name in Den's context and the target module system. The rule chooses which argument to use or makes the collision an error.
 
-[Collision handling](/explanation/class-modules/#collision-handling)
+[Collision handling](/core-concepts/classes/#collision-handling)
 
 </dd>
 <dt id="deferredmodule"><strong>deferredModule</strong></dt>
@@ -456,7 +456,7 @@ A Nix module option type that stores modules for evaluation elsewhere. Den uses 
 
 A request that the resolution pipeline handles. A policy can return effects to add bindings, include an aspect, or deliver content.
 
-[Den Effects](/explanation/effects/), [Policy effects](/reference/policies/)
+[Den Effects](/internals/effects/), [Policy effects](/reference/policies/)
 
 </dd>
 <dt id="functor"><strong>functor</strong></dt>
@@ -464,7 +464,7 @@ A request that the resolution pipeline handles. A policy can return effects to a
 
 A Nix attribute set with a `__functor` function that makes the set callable. Den uses callable aspects and batteries so they can accept arguments while exposing attributes.
 
-[Aspects & Functors](/explanation/aspects/)
+[Aspects & Functors](/core-concepts/aspects/)
 
 </dd>
 <dt id="reserved-key"><strong>reserved key</strong></dt>
@@ -480,7 +480,7 @@ An aspect key set aside for Den's structure or for metadata. A key listed in `de
 
 A check against the resolved aspect structure. Use `entity.hasAspect` for membership or `entity.aspects` to inspect the tree.
 
-[Structural Introspection](/explanation/structural-introspection/)
+[Structural Introspection](/internals/structural-introspection/)
 
 </dd>
 </dl>

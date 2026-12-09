@@ -1,0 +1,288 @@
+---
+title: "Migrating a flake"
+description: Move an existing NixOS or nix-darwin flake to Den one host at a time, keeping your modules and output names.
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+
+Move an existing flake to Den one host at a time. You keep your modules and
+your output names, and you can stop at any point: each section leaves you with
+a flake that builds.
+
+<Aside title="Before you start">
+Start from a NixOS flake that already builds, and keep a build of each host so
+you can compare. The examples use a host called `igloo` on `x86_64-linux`. Use
+your own host name, system, modules and nixpkgs input.
+
+For a system that still uses `/etc/nixos` and channels, follow
+[Migrating from /etc/nixos](/getting-started/migrating-from-nixos/) instead.
+</Aside>
+
+A plain flake might declare the host like this. That's the starting point here.
+
+```nix title="flake.nix"
+outputs = { nixpkgs, ... }: {
+  nixosConfigurations.igloo = nixpkgs.lib.nixosSystem {
+    system = "x86_64-linux";
+    modules = [ ./configuration.nix ];
+  };
+};
+```
+
+## Add Den to one host
+
+These are the same steps as the **From a flake** tab on
+[Installation](/getting-started/installation/). If you've done them, skip to the next
+section.
+
+<Steps>
+
+1. **Add the inputs**
+
+   Add Den and import-tree to the inputs in your `flake.nix`.
+
+   ```nix title="flake.nix"
+   inputs.den.url = "github:denful/den";
+   inputs.import-tree.url = "github:vic/import-tree";
+   ```
+
+2. **Create a Den module**
+
+   This declares your host to Den and adds one small setting, so you can see
+   Den working.
+
+   ```nix title="modules/den.nix"
+   { inputs, ... }:
+   {
+     imports = [ inputs.den.flakeModule ];
+     den.hosts.x86_64-linux.igloo = { };
+     den.aspects.igloo.nixos.environment.etc.den-marker.text = "managed";
+   }
+   ```
+
+   Stage the new file with `git add modules/den.nix`, so Nix can see it.
+
+3. **Add Den to your host**
+
+   Evaluate the Den modules in your `outputs` function and add the host's
+   `mainModule` to its module list. Keep any `specialArgs` or other builder
+   arguments you already pass.
+
+   ```nix title="flake.nix"
+   outputs = inputs@{ nixpkgs, import-tree, ... }:
+     let
+       cfg = (nixpkgs.lib.evalModules {
+         specialArgs = { inherit inputs; };
+         modules = [ (import-tree ./modules) ];
+       }).config;
+     in
+     {
+       nixosConfigurations.igloo = nixpkgs.lib.nixosSystem {
+         system = "x86_64-linux";
+         modules = [
+           ./configuration.nix
+           cfg.den.hosts.x86_64-linux.igloo.mainModule
+         ];
+       };
+     };
+   ```
+
+4. **Check it worked**
+
+   ```sh title="Terminal"
+   nix eval --raw .#nixosConfigurations.igloo.config.environment.etc.den-marker.text
+   ```
+
+   You should see `managed`. Then build the host. `result` points to the built
+   system, which includes your existing configuration.
+
+   ```sh title="Terminal"
+   nix build .#nixosConfigurations.igloo.config.system.build.toplevel
+   ```
+
+</Steps>
+
+For a nix-darwin host, declare it under `den.hosts.aarch64-darwin`, put the
+setting under `darwin`, and add its `mainModule` to your `darwinSystem` call.
+Keep the original `darwinConfigurations` name. Keep any standalone Home Manager
+outputs as they are for now. [Standalone Home Manager](/hosts-and-users/standalone-home-manager/)
+shows how to move them to `den.homes` later.
+
+## Let Den build the host
+
+So far your flake still builds the host and Den adds to it. Next, Den builds it.
+
+Move your original module import into the host's aspect. Relative paths here
+start from `modules/den.nix`.
+
+```nix title="modules/den.nix"
+den.aspects.igloo.nixos.imports = [ ../configuration.nix ];
+```
+
+Then replace your `nixosSystem` call for `igloo` with Den's output. Use the
+same `cfg` as above and keep your other outputs.
+
+```nix title="flake.nix"
+nixosConfigurations.igloo = cfg.flake.nixosConfigurations.igloo;
+```
+
+Build again. Both your original module and the Den setting should still be in
+`nixosConfigurations.igloo.config`. If a host needs a custom builder, set its
+`instantiate` option first. [Flake outputs and entry points](/reference/flake-outputs/)
+covers custom builders and output paths.
+
+Once Den builds all your hosts, the `outputs` function can simply return
+`cfg.flake`.
+
+## Use flake-parts
+
+If your flake uses flake-parts, keep the `nixosSystem` call with `mainModule` as
+your `flake.nixosConfigurations.igloo` output while you migrate. Add
+`inputs.den.flakeOutputs.flake` to the separate `lib.evalModules` call that
+creates `cfg`:
+
+```nix title="flake.nix"
+modules = [
+  (inputs.import-tree ./modules)
+  inputs.den.flakeOutputs.flake
+];
+```
+
+Once Den builds the host, load `modules/` in your `mkFlake` call instead.
+`modules/den.nix` already imports `inputs.den.flakeModule`. Remove your own
+definition of the host, and drop the separate `cfg` evaluation once nothing else
+uses it. Keep your other flake-parts modules and outputs.
+
+```nix title="flake.nix"
+outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } {
+  imports = [ (inputs.import-tree ./modules) ];
+};
+```
+
+Den works out `den.systems` from the hosts and homes you declare. Set it
+yourself if you need a different list.
+
+## Add Home Manager
+
+To let Den manage a user's Home Manager configuration, add the Home Manager
+input and give the user the `homeManager` class. Keep the state version from
+the user's existing home.
+
+```nix title="flake.nix"
+inputs.home-manager = {
+  url = "github:nix-community/home-manager";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+```nix title="modules/den.nix"
+den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" "homeManager" ];
+den.aspects.tux.homeManager.home.stateVersion = "25.11";
+```
+
+Keep the account and home folder settings you already have, or let the
+[define-user](/batteries/define-user/) battery set them. Den puts the
+user's home under `home-manager.users.tux`.
+[Home Manager, hjem and nix-maid](/hosts-and-users/home-manager/) covers the options.
+
+## Bring existing modules across gradually
+
+You don't have to rewrite your NixOS and Home Manager files as aspects all at
+once. The [import-tree battery](/batteries/import-tree/) loads plain
+module folders for each host and user, next to your new aspects. It needs the
+`import-tree` input.
+
+```nix title="modules/legacy.nix"
+{ den, ... }:
+{
+  den.schema.host.includes = [
+    ({ host, ... }: den.batteries.import-tree (toString ../hosts + "/" + host.name))
+  ];
+  den.schema.user.includes = [
+    ({ user, ... }: den.batteries.import-tree (toString ../users + "/" + user.name))
+  ];
+}
+```
+
+Paths in this file start from `modules/`, so `../hosts` and `../users` point at
+folders in the root of your repository. Group the old files into folders named
+after the class they belong to, with a leading `_`:
+
+```text
+modules/
+  den.nix
+  legacy.nix
+hosts/
+  igloo/
+    _nixos/
+      hardware.nix
+      networking.nix
+users/
+  tux/
+    _homeManager/
+      git.nix
+    _user/
+      groups.nix
+```
+
+Each folder lands in the matching place:
+
+- `hosts/igloo/_nixos/` goes into `igloo`'s NixOS configuration.
+- `users/tux/_homeManager/` goes into `home-manager.users.tux`, as long as `tux`
+  has the `homeManager` class (see [Add Home Manager](#add-home-manager)).
+- `users/tux/_user/` goes into `users.users.tux` for any user on a NixOS host.
+  No class is needed.
+- `users/<name>/_nixos/` only reaches a host that accepts settings from its
+  users, for example through the [user-aspects battery](/batteries/user-aspects/).
+  Otherwise, move those files under `hosts/<host>/_nixos/`.
+
+If your existing modules already define `tux`'s account, keep that. For a new
+account, include [`den.batteries.define-user`](/batteries/define-user/)
+on `den.aspects.tux` before you build.
+
+## Turn old modules into aspects
+
+Move one feature at a time out of `hosts/` or `users/` into an aspect under
+`modules/`, include it where it's needed, and delete the old files.
+
+```nix title="modules/dev-tools.nix"
+{
+  den.aspects.dev-tools = {
+    nixos = { pkgs, ... }: {
+      environment.systemPackages = [ pkgs.git pkgs.tmux ];
+    };
+    homeManager.programs.git.enable = true;
+  };
+}
+```
+
+```nix title="modules/igloo.nix"
+{ den, ... }:
+{
+  den.aspects.igloo.includes = [ den.aspects.dev-tools ];
+  den.aspects.tux.includes = [ den.aspects.dev-tools ];
+}
+```
+
+`igloo` gets `git` and `tmux`, and `tux` gets
+`home-manager.users.tux.programs.git.enable = true`. Once the old folders are
+empty, delete `modules/legacy.nix`.
+
+## Check the migration
+
+Build each migrated host and compare it with your original build. Keep the old
+modules until their replacements produce the settings you expect. If you have a
+VM runner, such as the one in the [Default template](/examples/default-template/), try
+the result in a VM before switching real hardware.
+
+If you're upgrading an older Den configuration rather than adopting Den, see
+[Migrating from den.ctx](/legacy/migrating-from-den-ctx/) and
+[What's changed](/getting-started/whats-changed/). Other Den users have written up their own
+migrations in [Write-ups and case studies](/project/community/#write-ups-and-case-studies).
+
+## Next steps
+
+<CardGrid>
+	<LinkCard title="How Den works" description="The ideas behind aspects, classes and includes." href="/core-concepts/how-den-works/" />
+	<LinkCard title="Configuring aspects" description="Write, combine and reuse aspects." href="/aspects/configuring-aspects/" />
+</CardGrid>

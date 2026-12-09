@@ -20,7 +20,7 @@ they name.
 The angle bracket resolver: `den.lib.__findFile nixPath name` resolves
 `<name>`. `<den/define-user>` reads `den.batteries.define-user`, and
 `<den.aspects.igloo>` reads `den.aspects.igloo`. See
-[Angle Brackets Syntax](/guides/angle-brackets/). Partial:
+[Angle Brackets Syntax](/extending-den/angle-bracket-syntax/). Partial:
 
 ```nix
 _module.args.__findFile = den.lib.__findFile;
@@ -54,13 +54,13 @@ Like `resolve`, but returns the whole resolve record: `imports`,
 Like `resolve`, but returns the raw effect-handler result `{ value, state }`.
 `state` is the pipeline state after the run, including `pathSetByScope`,
 `scopeContexts` and `scopeEntityKind`. It carries no trace entries:
-[`den.lib.capture`](/reference/diag/) installs its own tracing handlers to
+[`den.lib.capture`](/reference/lib-capture/) installs its own tracing handlers to
 record those.
 
 ### Structural introspection helpers
 
 `den.lib.aspects` also exposes the building blocks behind
-[entity `hasAspect`](/explanation/structural-introspection/):
+[entity `hasAspect`](/internals/structural-introspection/):
 
 - `hasAspectIn { tree, class, ref }` -- membership check over a resolved tree
 - `collectPathSet { tree, class }` -- the raw identity-key path set
@@ -115,7 +115,7 @@ Factory helpers behind the home-environment batteries (`home-manager`, `hjem`,
 - `mkDetectHost { className, supportedOses?, optionPath }` / `mkIntoClassUsers className` --
   the individual predicates/compositions.
 
-See [Home Environments](/guides/home-manager/) for the batteries built on
+See [Home Environments](/hosts-and-users/home-manager/) for the batteries built on
 these.
 
 ## `den.lib.policy`
@@ -149,12 +149,12 @@ See [Policies reference](/reference/policies/#denlibpolicymkpolicy-name-fn).
 ### `den.lib.policy.for entity policyOrList`
 
 Conditional policy wrapper — fires only for a specific entity.
-See [Policies](/explanation/policies/#conditional-policies).
+See [Policies](/policies/#conditional-policies).
 
 ### `den.lib.policy.when predicate policyOrList`
 
 Conditional policy wrapper — fires only when predicate returns true.
-See [Policies](/explanation/policies/#conditional-policies).
+See [Policies](/policies/#conditional-policies).
 
 ## `den.lib.policyInspect`
 
@@ -292,7 +292,7 @@ $ nix run .#igloo -- switch --dry
 
 The schema entry `{ isStrict = true; }`. Assign it to a kind to build that
 kind's instances closed, so an undeclared attribute is refused instead of
-stored. See [strict mode](/explanation/entities/#strict-mode).
+stored. See [strict mode](/core-concepts/hosts-users-and-homes/#strict-mode).
 
 ```nix
 den.schema.host = den.lib.strict;
@@ -352,7 +352,7 @@ den's kinds, so the type is closed even when `den.schema.<kind>.isStrict` is
 `false`. Pass `strict = den.schema.<kind>.isStrict` so the registry follows
 den's strict mode, or `strict = false` to keep it open. Importing a kind into a plain `types.submodule` still works, but
 that submodule stays open even when the kind is strict. See the
-[ACL guide](/guides/acl-environments/#1-schema) for a full registry.
+[ACL guide](/examples/access-control-and-environments/#1-schema) for a full registry.
 
 ## `den.lib.fx`
 
@@ -374,12 +374,12 @@ expression inside a den module:
 # Result: "igloo"
 ```
 
-See [Den Effects](/explanation/effects/) for a walkthrough.
+See [Den Effects](/internals/effects/) for a walkthrough.
 
 ## `den.lib.capture`
 
 Trace capture for aspect resolution graphs. See
-[den.lib.capture & den-diagram](/reference/diag/).
+[den.lib.capture & den-diagram](/reference/lib-capture/).
 
 ## Building blocks
 
@@ -390,7 +390,7 @@ expressions inside a den module.
 
 ### `den.lib.forward`
 
-The functions behind [`den.batteries.forward`](/reference/batteries/#denbatteriesforward),
+The functions behind [`den.batteries.forward`](/batteries/#denbatteriesforward),
 which is `forwardEach` itself.
 
 - `forwardEach fwd` returns an aspect `{ includes = [ … ]; }` with one forward
@@ -409,7 +409,7 @@ function of the item, with a fallback:
 | `fromCtx` | none; when set and the source aspect is an attribute set, it is tagged with a scope handler for this context |
 | `guard`, `adaptArgs`, `adapterModule`, `mapModule`, `evalConfig`, `receiver` | none (optional) |
 
-See [Custom Nix Classes](/guides/custom-classes/) for what each one does.
+See [Custom Nix Classes](/extending-den/custom-classes/) for what each one does.
 
 ```nix
 den.aspects.igloo = {
@@ -469,7 +469,7 @@ config.people.alice.team = "ops";
 ### `den.lib.acceptance`
 
 How a host records which of its users' host-class content it accepts, through
-[`user-aspects` and `mutual-provider`](/reference/batteries/). Keys are
+[`user-aspects` and `mutual-provider`](/batteries/). Keys are
 strings that den adds to a scope's context:
 
 | Function | Result |
@@ -510,7 +510,7 @@ when none is set. `strictest [ null "lenient" "strict" ]` is `"strict"`.
 - `removalDate`: the date the open migration windows end, `"2027-01-01"`.
 - `transitionActive`: whether the user-to-host transition defaults are on;
   `false` once
-  [`den.migrations.user-host-content.acknowledged`](/explanation/crossing-scopes/#the-transition-defaults)
+  [`den.migrations.user-host-content.acknowledged`](/policies/crossing-scopes/#the-transition-defaults)
   is set.
 
 ### `den.lib.nixModule`
@@ -522,7 +522,7 @@ your own.
 
 ### `den.lib.nsTypes`
 
-`namespaceType`: the submodule type of a [namespace](/guides/namespaces/) under
+`namespaceType`: the submodule type of a [namespace](/extending-den/namespaces/) under
 `den.ful.<name>`. A namespace holds aspects plus `schema`, `classes`, and a
 read-only `_` that includes every aspect in it.
 
@@ -545,5 +545,5 @@ is `true`; with `{ }` it is `false`.
 
 Several `den.lib` functions are deprecated — the pipeline now handles
 parametric dispatch and class module wrapping automatically. See
-[Deprecated den.lib functions](/reference/lib-deprecated/) for the full
+[Deprecated den.lib functions](/legacy/den-lib-deprecated/) for the full
 listing.

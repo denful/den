@@ -1,0 +1,23 @@
+---
+title: "den.batteries.inputs'"
+description: "Add system-specialized inputs' to module arguments."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Provides `inputs'` (the flake's inputs with system pre-selected) as a top-level module argument. Contextual: configures the appropriate class depending on whether it is included in a host, user, or home aspect.
+
+Include this battery directly. It takes no arguments and requires `withSystem`, normally supplied by flake-parts.
+
+```nix
+# Partial. Add to a Den module.
+den.default.includes = [ den.batteries.inputs' ];
+```
+
+For example, a module on `igloo` can take `inputs'` as an argument and use `inputs'.nixpkgs.legacyPackages.hello` from the host system’s outputs.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/flake-parts/inputs.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/flake-parts/inputs.nix)
+</Aside>
+
+[All batteries](/batteries/)

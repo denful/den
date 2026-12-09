@@ -1,5 +1,5 @@
 # Backs the current-main snippets and upgrade behaviours in
-# docs/src/content/docs/whats-changed.mdx.
+# docs/src/content/docs/getting-started/whats-changed.mdx.
 { inputs, lib, ... }:
 let
   evalReal =

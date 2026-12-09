@@ -1,4 +1,4 @@
-# The examples in docs/src/content/docs/guides/configure-aspects.mdx
+# The examples in docs/src/content/docs/aspects/configuring-aspects.mdx
 # ("`stateVersion`: fleet-wide or per host").
 { denTest, lib, ... }:
 let

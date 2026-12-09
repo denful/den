@@ -8,10 +8,10 @@ const { entry, sidebar } = Astro.locals.starlightRoute;
 const slug = entry.id;
 
 const links = [
-	{ label: 'Docs', slug: 'overview', section: 'docs' },
-	{ label: 'Examples', slug: 'tutorials/fleet-demo', section: 'examples' },
+	{ label: 'Docs', slug: 'getting-started/what-is-den', section: 'docs' },
+	{ label: 'Examples', slug: 'examples/fleet-demo', section: 'examples' },
 	{ label: 'Reference', slug: 'reference/schema', section: 'reference' },
-	{ label: 'Community', slug: 'community', section: 'community' },
+	{ label: 'Community', slug: 'project/community', section: 'community' },
 ];
 
 // Highlight the shortcut for the sidebar group you're in. Anything else is docs.
@@ -23,7 +23,7 @@ const sectionByGroup: Record<string, string> = {
 const group = sidebar.find(
 	(item) => item.type === 'group' && item.entries.some((link) => link.type === 'link' && link.isCurrent),
 )?.label;
-const section = !slug ? null : slug === 'community' ? 'community' : sectionByGroup[group ?? ''] ?? 'docs';
+const section = !slug ? null : slug === 'project/community' ? 'community' : sectionByGroup[group ?? ''] ?? 'docs';
 ---
 
 <nav aria-label="Documentation shortcuts" class:list={['top-navigation', { mobile }]}>

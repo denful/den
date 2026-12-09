@@ -1,4 +1,4 @@
-# Examples from docs/src/content/docs/reference/batteries.mdx.
+# Examples from docs/src/content/docs/batteries.mdx.
 {
   denTest,
   inputs,

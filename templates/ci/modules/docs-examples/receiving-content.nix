@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/explanation/receiving-content.mdx: each snippet as printed.
+# Backs docs/src/content/docs/policies/receiving-content.mdx: each snippet as printed.
 { denTest, lib, ... }:
 let
   # The page's printed shared setup. denTest turns den's transition defaults off;

@@ -1,0 +1,98 @@
+---
+title: Community
+description: Get help, find configurations that use Den, and contribute to Den.
+---
+
+Everyone is welcome in the Den community. The one rule is to be mindful and
+respectful.
+
+## Get help
+
+- Ask questions and share ideas in
+  [GitHub Discussions](https://github.com/denful/den/discussions).
+- Chat with the community in the
+  [`#den-lib:matrix.org`](https://matrix.to/#/#den-lib:matrix.org) Matrix room.
+
+## Configurations that use Den
+
+To have your configuration listed here, send vic a direct message on Matrix.
+
+- [`quasigod.xyz/nixconfig`](https://tangled.org/quasigod.xyz/nixconfig) is a
+  NixOS configuration built with Den by the author of the
+  [Unify](https://codeberg.org/quasigod/unify) framework.
+- [`Adda/nixos-config`](https://codeberg.org/Adda/nixos-config) holds NixOS
+  configurations built with Den.
+- [`drupol/infra`](https://github.com/drupol/infra) is an infrastructure
+  configuration that moved to Den in
+  [pull request #124](https://github.com/drupol/infra/pull/124).
+- [GitHub code search](https://github.com/search?q=denful%2Fden+language%3ANix&type=code)
+  finds more configurations that reference Den.
+
+## Write-ups and case studies
+
+These write-ups describe Den as it was when they were written, so check
+details against this documentation. To add a write-up, open a pull request
+against this page.
+
+- Alexander Sidorenko,
+  [Moving My nix-config from Snowfall to den](https://www.sidorenko.me/blog/2026/11/nix-config-from-snowfall-to-den/)
+  (November 20, 2026), describes rewriting a configuration for a MacBook, a
+  home server and its test VMs, an installer image and Terraform stacks from
+  Snowfall lib onto Den, and the parity tests used to check each step.
+- drupol,
+  [Evaluating Den - A Dendritic Configuration Framework](https://not-a-number.io/2026/evaluating-den-a-dendritic-configuration-framework/)
+  (April 10, 2026), evaluates Den while rewriting an infrastructure
+  configuration and describes the duplicate host modules the author hit
+  when aspects with both `nixos` and `homeManager` content were forwarded to
+  several users.
+- drupol,
+  [Den Framework Follow-up: Issue Fixed !](https://not-a-number.io/2026/den-framework-follow-up-issue-fixed/)
+  (April 19, 2026), reports that the duplication from the evaluation was
+  fixed in Den and explains the module-level deduplication and the
+  effects-based core behind the fix.
+- drupol,
+  [Refactoring My Infrastructure As Code Configurations](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/)
+  (May 1, 2025), describes the earlier flake-parts rewrite of the same
+  configuration, organised by feature rather than by host, which the
+  author's Den evaluation refers to as the previous rewrite.
+- vic,
+  [Den: Modular, context-aware and aspect-oriented dendritic Nix configurations](https://discourse.nixos.org/t/den-modular-context-aware-and-aspect-oriented-dendritic-nix-configurations/71214)
+  (October 24, 2025), is Den's announcement on NixOS Discourse, and later
+  posts in the thread note releases up to v0.9.0.
+
+## Related projects
+
+- [flake-aspects](https://github.com/denful/flake-aspects) provides
+  `flake.modules` transposition for aspect-oriented Dendritic Nix, with
+  cross-aspect dependency resolution.
+- [flake-file](https://github.com/denful/flake-file) generates `flake.nix`
+  from module options, with input and output schemas.
+- [import-tree](https://github.com/denful/import-tree) imports the Nix files in
+  a directory tree, skipping paths that contain `/_`.
+- [with-inputs](https://github.com/denful/with-inputs) is a flake-inputs
+  adapter for Nix projects that don't use `flake.nix`.
+- [garden](https://github.com/denful/garden) collects reusable Dendritic
+  modules built on flake-parts. It was previously named `denful`.
+- [Dendrix](https://dendrix.denful.dev/) indexes community-driven Dendritic
+  Nix configurations.
+
+## Report bugs and contribute
+
+- To report a bug, write a minimal `denTest` reproduction, as
+  [Bug Reproduction](/troubleshooting/reporting-a-bug/) shows.
+- To send a pull request or help improve the documentation, read the
+  [Contributors Guide](/project/contributing/).
+
+[Ask DeepWiki about Den](https://deepwiki.com/denful/den) or [Sponsor Den](https://denful.dev/sponsor).
+
+## What people say
+
+<div class="testimonials">
+
+> Den takes the Dendritic pattern to a whole new level, and I cannot imagine going back.\
+> — `@adda` - Very early Den adopter after using Dendritic flake-parts and Unify. [\[repo\]](https://codeberg.org/Adda/nixos-config)
+
+> Massive work you did here!\
+> — `@drupol` - Author of [_“Flipping the Configuration Matrix”_](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/#flipping-the-configuration-matrix) Dendritic blog post.
+
+</div>

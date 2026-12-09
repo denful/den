@@ -164,7 +164,7 @@ scopes arrive only through pipes: `pipe.expose` (child to parent),
 `pipe.collect` / `pipe.collectAll` (pull from other scopes) and
 `pipe.broadcast` (push to other scopes). A host-scope pipe policy for a quirk
 also hands the host's pool to user scopes that emit nothing of their own on
-it. See [Scoping](/guides/quirks/#scoping-who-sees-what).
+it. See [Scoping](/sharing-data/using-quirks-and-pipes/#scoping-who-sees-what).
 If no producers emitted data, it's `[]`, unless a stage adds values: an
 `append`, `fold` or `for` on an empty pool still produces entries. Without such a policy, a user
 scope's consumer does not see the host's values. Delivery uses the same
@@ -527,6 +527,6 @@ wrapping. The sequence:
 
 ## See also
 
-- [Quirks & Pipes explanation](/explanation/quirks-and-pipes/) — conceptual overview
-- [Quirks guide](/guides/quirks/) — hands-on examples
-- [Policies](/explanation/policies/) — how pipe effects compose with other policy effects
+- [Quirks & Pipes explanation](/sharing-data/quirks-and-pipes/) — conceptual overview
+- [Quirks guide](/sharing-data/using-quirks-and-pipes/) — hands-on examples
+- [Policies](/policies/) — how pipe effects compose with other policy effects

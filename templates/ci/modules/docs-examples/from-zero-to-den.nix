@@ -1,4 +1,4 @@
-# The stages of docs/src/content/docs/guides/from-zero-to-den.mdx. ./_from-zero-to-den is the
+# The stages of docs/src/content/docs/getting-started/migrating-from-nixos.mdx. ./_from-zero-to-den is the
 # reader's directory: the two installer files, unchanged, a second machine's under hosts/iceberg,
 # and Stage 6's modules/den.nix as the guide prints it.
 {

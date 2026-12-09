@@ -1,4 +1,4 @@
-# Examples and behaviour rules from docs/src/content/docs/guides/custom-classes.mdx.
+# Examples and behaviour rules from docs/src/content/docs/extending-den/custom-classes.mdx.
 {
   inputs,
   denTest,

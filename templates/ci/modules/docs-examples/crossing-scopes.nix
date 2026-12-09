@@ -1,5 +1,5 @@
 # Backed examples and transition-vs-acknowledged tests for
-# docs/src/content/docs/explanation/crossing-scopes.mdx.
+# docs/src/content/docs/policies/crossing-scopes.mdx.
 { inputs, lib, ... }:
 let
   evaluate =

@@ -1,5 +1,5 @@
 # Verified table rows, negative cases, and recipes for
-# docs/src/content/docs/explanation/where-config-lands.mdx.
+# docs/src/content/docs/core-concepts/where-config-lands.mdx.
 { inputs, lib, ... }:
 let
   evaluate =

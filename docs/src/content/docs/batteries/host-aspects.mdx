@@ -1,0 +1,25 @@
+---
+title: "den.batteries.host-aspects"
+description: "Project host modules onto users who opt in."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Projects host aspect content for each class in an opted-in user’s
+`classes` list. For example, a user with `[ "user" "homeManager" ]` can
+receive both the host’s `user` modules and its `homeManager` modules.
+
+Include this aspect on a user that should receive the host’s class modules. It takes no arguments.
+
+```nix
+# Partial. Add to a Den module.
+den.aspects.tux.includes = [ den.batteries.host-aspects ];
+```
+
+If `igloo` contributes a `homeManager` module that enables Vim, `tux` receives it when opting in. The host’s `nixos` modules do not turn into Home Manager settings.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/host-aspects.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/host-aspects.nix)
+</Aside>
+
+[All batteries](/batteries/)

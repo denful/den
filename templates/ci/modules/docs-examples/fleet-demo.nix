@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/tutorials/fleet-demo.mdx. Evaluates the template's
+# Backs docs/src/content/docs/examples/fleet-demo.mdx. Evaluates the template's
 # real Den modules and the page's printed modules on den's real defaults
 # (plain evalModules, no denTest, no flake-parts).
 { inputs, lib, ... }:

@@ -7,7 +7,7 @@ import { Aside } from "@astrojs/starlight/components";
 
 Define named policies with `den.policies`. Include them on a schema, an
 aspect or `den.default` to run them where their required context is available.
-See [Policies](/explanation/policies/) for the resolution model.
+See [Policies](/policies/) for the resolution model.
 
 <Aside title="Source" icon="github">
 [Policy registry type](https://github.com/denful/den/blob/main/nix/lib/aspects/policy-type.nix) ·
@@ -73,7 +73,7 @@ policy.include { nixos.environment.variables.MARKER = "yes"; }
 The aspect lands in the scope where the policy fires. A policy that binds
 `{ host, user }` fires at the user scope. To send its host-class content to
 the host, use `include.at` or name the host as the `receiver` of a delivery.
-See [Crossing Scopes](/explanation/crossing-scopes/) for the user-aspects channel.
+See [Crossing Scopes](/policies/crossing-scopes/) for the user-aspects channel.
 
 ### `policy.include.at entity aspect`
 
@@ -82,7 +82,7 @@ policy's own firing entity it is a plain include; at any other entity it is a
 delivery to that entity, resolved for its class, and checked against the
 receiver's `admits`. The entity must be one of the policy instance's relata
 (bound in its context), or it is an error. See
-[Receiving Content](/explanation/receiving-content/#includeat-name-the-entity).
+[Receiving Content](/policies/receiving-content/#includeat-name-the-entity).
 
 ```nix
 # Partial. Declare tux on a NixOS host and import into your Den module.
@@ -335,7 +335,7 @@ allowed unless a matching `admits.deny` entry withholds them. The
 entry for the battery or `den.migrations.user-host-content.acknowledged = true`.
 Enforcement controls which entities can exclude a policy. The options and examples are in
 [Schema](/reference/schema/#admits-and-policyenforcement) and the delivery
-rules are in [Receiving Content](/explanation/receiving-content/).
+rules are in [Receiving Content](/policies/receiving-content/).
 
 ## Combinators
 
@@ -374,7 +374,7 @@ Marks a policy so only its registrant may exclude it, under the registrant's
 `"lenient"` overrides it; on a policy registered on both sides
 (`den.default`) it has no effect. An exclude of the record it wraps still
 reaches it while it is unmodified. See
-[Receiving Content](/explanation/receiving-content/#policyenforcement-who-may-exclude-a-policy).
+[Receiving Content](/policies/receiving-content/#policyenforcement-who-may-exclude-a-policy).
 
 ```nix
 # Partial. Register this policy, then include it on a host.
@@ -401,7 +401,7 @@ den.lib.policy.when (ctx: ctx.flag or false)
 
 | Policy | From | To | Behavior |
 |---|---|---|---|
-| `host-to-users` | `host` | `user` | One shared `{ host, user }` scope per `host.users` entry. The host aspect's child keyed by a user's name (`den.aspects.igloo.tux`) is part of that user's own aspect, so it reaches that user only -- see [Where Does My Config Land?](/explanation/where-config-lands/) |
+| `host-to-users` | `host` | `user` | One shared `{ host, user }` scope per `host.users` entry. The host aspect's child keyed by a user's name (`den.aspects.igloo.tux`) is part of that user's own aspect, so it reaches that user only -- see [Where Does My Config Land?](/core-concepts/where-config-lands/) |
 
 ### Battery-driven class routing
 
@@ -410,10 +410,10 @@ integrations carry their policies on battery aspects.
 
 | Policy | Source | Behavior |
 |---|---|---|
-| `os-to-host` | [`os` class](/reference/batteries/#os-class) | Route `os` class content to the host's class (`nixos`/`darwin`, or a class with `receivesOs`) in every host/user scope |
-| `user-to-host` | [`user` class](/reference/batteries/#user-class) | Route `user` class content to `users.users.<userName>`, injecting `osConfig` |
-| `host-to-hm-users` / `hm-user-detect` | [`homeManager` class](/reference/batteries/#homemanager-class) | Import the HM OS module; forward each HM user's `homeManager` class into `home-manager.users.<name>`. The detect policy handles user scopes introduced through schema includes. See the home integration entries below |
-| `host-to-wsl-host` / `wsl-to-host` | [`wsl` class](/reference/batteries/#wsl-class) | Resolve the `wsl-host` entity when `host.wsl.enable` on a `nixos` host; route `wsl` class content to the host's OS at `wsl` |
+| `os-to-host` | [`os` class](/batteries/#os-class) | Route `os` class content to the host's class (`nixos`/`darwin`, or a class with `receivesOs`) in every host/user scope |
+| `user-to-host` | [`user` class](/batteries/#user-class) | Route `user` class content to `users.users.<userName>`, injecting `osConfig` |
+| `host-to-hm-users` / `hm-user-detect` | [`homeManager` class](/batteries/#homemanager-class) | Import the HM OS module; forward each HM user's `homeManager` class into `home-manager.users.<name>`. The detect policy handles user scopes introduced through schema includes. See the home integration entries below |
+| `host-to-wsl-host` / `wsl-to-host` | [`wsl` class](/batteries/#wsl-class) | Resolve the `wsl-host` entity when `host.wsl.enable` on a `nixos` host; route `wsl` class content to the host's OS at `wsl` |
 
 For each home integration, the labels below belong to policy records on its
 battery aspects rather than entries in the top-level registry.
@@ -428,7 +428,7 @@ The host-side records set up the integration for listed users and its schema
 includes. The `*-user-detect` record forwards the user’s home class and
 delivers the host OS integration module. The `*-os-user-class-fwd-host`
 record forwards host-class output from `os-user-class-fwd` where defined.
-See [Home Environments](/guides/home-manager/).
+See [Home Environments](/hosts-and-users/home-manager/).
 
 ### Flake-parts (`policies/flake-parts.nix`, opt-in via `den.schema`)
 
@@ -442,13 +442,13 @@ default -- add them to a schema's `includes` yourself.
 
 The `flake-scope` battery carries its own internal policy
 (`den-flake-scope`) for pipeline-arg enrichment — see
-[Batteries](/reference/batteries/#denbatteriesflake-scope).
+[Batteries](/batteries/#denbatteriesflake-scope).
 
 ### Flake output traversal (`flake.nix`)
 
 The per-output policies route to the named output for the current system
 when the corresponding `flake` option is available. Use the [flake output
-modules](/reference/output/) to declare those options when evaluating Den
+modules](/reference/flake-outputs/) to declare those options when evaluating Den
 without flake-parts.
 
 | Policy | From | To | Behavior |
@@ -489,6 +489,6 @@ traces to see which policies actually ran.
 
 ## See also
 
-- [Policies explanation](/explanation/policies/) — conceptual overview
-- [Policy Activation Deep Dive](/explanation/policy-activation/) — registry/activation model, dispatch internals
+- [Policies explanation](/policies/) — conceptual overview
+- [Policy Activation Deep Dive](/policies/activating-policies/) — registry/activation model, dispatch internals
 - [den.quirks](/reference/quirks/) — pipe builder API (a policy effect type)

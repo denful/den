@@ -1,0 +1,282 @@
+---
+title: "Where config lands"
+description: How class content (nixos, darwin, os, user, homeManager) on an aspect reaches hosts, users, and standalone homes, scope by scope, and what to use when it does not.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The most common Den question is some version of:
+
+> I put `homeManager` config on my host aspect, or on an aspect my host
+> includes, and my users do not get it.
+
+That is by design. Every entity resolves in its own **scope**, and each scope delivers only the classes that belong to it. Host scope delivers OS classes (`nixos`, `darwin`, `os`), not `homeManager` or `user`. To send host config to users, use `provides.to-users`, `provides.<user>`, or `den.batteries.host-aspects`.
+
+This page states the scope rules, lists what lands where, shows the data flow, and gives the mechanism for each common task. For how user or guest content crosses up to a host and how the transition defaults work, see [Crossing Scopes](/policies/crossing-scopes/).
+
+## The rule
+
+Every entity resolves in its own scope: one for each host (`igloo`), one for each user on that host (`igloo/tux`, `igloo/pingu`), and one for each standalone home (`solo`). An aspect's class keys emit in the scope that walks that aspect, and each scope delivers only certain classes:
+
+- **Host scope** delivers `nixos`, `darwin`, and `os` into the host's OS configuration (`nixos` on NixOS hosts, `darwin` on Darwin hosts, and `os` into any host class with `receivesOs = true`). It walks `den.aspects.<host>`, everything it `includes`, and `den.schema.host.includes`. Host-scope `homeManager` and `user` modules are dropped without warning.
+- **User scope** delivers `homeManager` into that user's Home Manager configuration (when `"homeManager"` is in `user.classes`; Den's default is `[ "user" ]`) and `user` into that user's own account on the host (`users.users.<userName>`). It combines `den.aspects.<user>`, `den.aspects."<user>@<host>"`, and any direct host child `den.aspects.<host>.<user>` (all matching candidates apply together), plus everything those `includes` and `den.schema.user.includes`. User-scope `nixos`, `darwin`, and `os` stay in the user scope unless the host accepts them via [`den.batteries.user-aspects`](/batteries/#denbatteriesuser-aspects) (or the transition default until 2027-01-01).
+- **Standalone home scope** (`den.homes`) delivers `homeManager` into `homeConfigurations.<name>`. A standalone home can be unbound (`solo`) or bound to a declared OS host (`solo@igloo`, which can read host metadata and `osConfig`; see [Standalone Home Manager](/hosts-and-users/standalone-home-manager/)), but its output boundary stays `homeConfigurations.<name>`: its `nixos`, `darwin`, `os`, and `user` classes never reach any host's OS configuration.
+- **`den.default`** is walked in all three scopes (host, user, and home). Its static class modules land once in each scope that delivers their class.
+- **Policies follow their registrant.** A policy or `provides` edge registered on a host (such as `igloo.provides.to-users` or `igloo.provides.tux`) still delivers its host-class (`nixos`, `darwin`, `os`) modules to that host even when it runs at a user scope.
+
+Users are separate on purpose so two people on one machine can run different desktop and shell setups.
+
+<Aside type="caution" title="Parametric host functions in den.default.includes">
+A function taking `{ host, ... }` in `den.default.includes` runs in the host scope and again in each of that host's user scopes. When the host accepts user-scope OS content, including through the transition default, each run can contribute to the same NixOS configuration. An option that allows only one definition, such as `boot.kernelPackages`, then fails with "is defined multiple times."
+
+For host-only settings, put the function in `den.schema.host.includes`. You can also use a static aspect in `den.default` and take `host` in its class module, as in `den.default.nixos = { host, ... }: { … };`. Den emits the static module once. See [Global Defaults](/aspects/configuring-aspects/#global-defaults).
+</Aside>
+
+## What lands where
+
+The table and recipes on this page share one base setup (in a flake with `nixpkgs`, `home-manager`, and `darwin` inputs where those classes are used):
+
+```nix
+# Partial. Base setup shared by the table rows and recipes below.
+{ den, lib, ... }:
+{
+  den.migrations.user-host-content.acknowledged = true;
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.default.darwin.system.stateVersion = 6;
+  den.schema.user.classes = lib.mkDefault [ "homeManager" ];
+
+  den.hosts.x86_64-linux.igloo.users = {
+    tux = { };
+    pingu = { };
+  };
+  den.hosts.aarch64-darwin.apple.users.tux = { };
+}
+```
+
+Exceptions are noted inline: the negative-control row omits `den.schema.user.classes` to show Den's default `[ "user" ]`, transition-default rows leave `acknowledged = false`, and standalone home rows declare `den.homes.x86_64-linux.solo` (or `den.homes.x86_64-linux."solo@igloo"`) with `den.batteries.define-user` for `home.username` and `home.homeDirectory`.
+
+| Written on | Class | Lands in |
+| --- | --- | --- |
+| `den.aspects.igloo` | `nixos` / `os` | `igloo`'s NixOS config |
+| `den.aspects.igloo` | `homeManager` | **nowhere** (neither `tux` nor `pingu`) |
+| `den.aspects.igloo` | `user` | **nowhere** (`users.users.*` untouched) |
+| aspect in `igloo.includes` | `nixos` / `os` | `igloo`'s NixOS config |
+| aspect in `igloo.includes` | `homeManager` | **nowhere** |
+| `{ user, ... }:` aspect in `igloo.includes` | `homeManager` | **nowhere** |
+| `{ user, ... }:` aspect in `igloo.includes` | `user` | **nowhere** |
+| `{ user, ... }:` aspect in `igloo.includes` | `nixos.users.users.${user.userName}` | `igloo`'s NixOS config, once per user |
+| `den.schema.host.includes` | `nixos` / `os` | every matching host's OS config |
+| `den.schema.host.includes` | `homeManager` | **nowhere** |
+| `den.aspects.apple` (Darwin host) | `darwin` / `os` | `apple`'s Darwin config |
+| `den.aspects.apple` (Darwin host) | `nixos` | **nowhere** |
+| `den.aspects.tux` | `homeManager` | `tux`'s home only (not `pingu`'s) |
+| `den.aspects.tux` (default `user.classes = [ "user" ]`) | `homeManager` | **nowhere** (`home-manager` is off without `"homeManager"` in `user.classes`) |
+| `den.aspects.tux` | `user` | `users.users.tux` on `igloo` and `apple` (even when `user.classes = [ "user" ]`) |
+| `den.aspects.tux` | `nixos` / `os` / `darwin` | **nowhere on the host** with `acknowledged = true`; lands on the matching OS host when that host includes [`den.batteries.user-aspects`](/batteries/#denbatteriesuser-aspects) (or with a warning while transition defaults are on until 2027-01-01) |
+| `den.schema.user.includes` | `homeManager` / `user` | every user's home / `users.users.<name>` |
+| `den.schema.user.includes` | `nixos` | **nowhere on the host** with `acknowledged = true` (same rule as `den.aspects.tux`) |
+| `den.default` (static) | `homeManager` | every user's home, once each |
+| `den.default` (static) | `user` | `users.users.<name>` for every user on every OS host, once each |
+| `den.default` (static, including `nixos = { host, ... }:`) | `nixos` | `igloo`'s OS config, **once** |
+| `{ host, ... }:` in `den.default.includes` | `nixos` | runs in host scope plus each user scope; fails unique options like `boot.kernelPackages` when the host accepts user-scope OS content (including under transition defaults) |
+| `igloo.provides.to-users` | `homeManager` / `user` | every user on `igloo` (no battery needed) |
+| `igloo.provides.to-users` | `nixos` | `igloo`'s OS config (once for static; once per user for `{ user, ... }:`), because `igloo` registered the policy |
+| `provides.to-users` on an aspect in `igloo.includes` | `homeManager` / `user` | every user on `igloo` |
+| `igloo.provides.tux` | `homeManager` / `user` | `tux` on `igloo` only (not `pingu`, not `tux` on other hosts) |
+| `igloo.provides.tux` | `nixos` | `igloo`'s OS config (`igloo` registered the policy) |
+| `den.aspects.igloo.tux` or `den.aspects."tux@igloo"` | `homeManager` / `user` | `tux` on `igloo` only |
+| `den.aspects.igloo.tux` or `den.aspects."tux@igloo"` | `nixos` | **nowhere on the host** with `acknowledged = true` (part of `tux`'s user aspect; requires `user-aspects` or transition default) |
+| `den.aspects.igloo.stuff` (child not named after a user) | `homeManager` / `nixos` | **nowhere** (sub-aspects are not walked unless included) |
+| `igloo.homeManager` + `tux.includes = [ den.batteries.host-aspects ]` | `homeManager` (any class in `user.classes`) | `tux`'s home only; `pingu` gets it only if `pingu` opts in too |
+| `den.schema.user.includes = [ den.batteries.host-aspects ]` | `homeManager` | every user's home |
+| `tux.provides.igloo` | `homeManager` / `user` | `tux` on `igloo` only (no battery needed) |
+| `tux.provides.to-hosts` | `homeManager` | `tux`'s home on every host `tux` is on (no battery needed) |
+| `tux.provides.igloo` / `tux.provides.to-hosts` | `nixos` | `igloo`'s OS config when `igloo` includes [`den.batteries.mutual-provider`](/batteries/#denbatteriesmutual-provider) (or `user-aspects`, or transition default until 2027-01-01); **nowhere on the host** with `acknowledged = true` and neither battery |
+| `den.aspects.solo` / `den.aspects."solo@igloo"` (standalone `den.homes`) | `homeManager` | `homeConfigurations.solo` / `homeConfigurations."solo@igloo"` (`nixos`, `darwin`, `os`, and `user` never reach any host's OS config, even when bound as `solo@igloo`) |
+
+<Aside title="den.aspects.igloo.tux vs igloo.provides.tux">
+A direct child named after a user (`den.aspects.igloo.tux`) is attached to `tux`'s own user aspect on `igloo`, just like `den.aspects."tux@igloo"`. Its `homeManager` and `user` classes reach `tux` on `igloo` and nobody else, while its `nixos` class stays in `tux`'s scope. By contrast, `igloo.provides.tux` registers a policy on `igloo`, so its `nixos` class still lands on `igloo`.
+</Aside>
+
+## The picture
+
+```mermaid
+flowchart TB
+  subgraph H["host scope: igloo (delivers nixos / darwin / os)"]
+    HA["den.aspects.igloo<br/>+ its includes<br/>+ den.schema.host.includes"]
+    HOS[("igloo OS config")]
+    HA -- "nixos, os" --> HOS
+    HA -. "homeManager, user: dropped" .-x DROP(["nowhere"])
+  end
+  subgraph T["user scope: igloo / tux"]
+    TA["den.aspects.tux<br/>+ den.schema.user.includes<br/>+ den.default"]
+    THM[("tux's home")]
+    TA -- "homeManager (if in user.classes)" --> THM
+  end
+  subgraph P["user scope: igloo / pingu"]
+    PHM[("pingu's home")]
+  end
+  TA -- "user (users.users.tux)" --> HOS
+  TA -. "nixos, os (only with user-aspects)" .-> HOS
+  TA -. "provides.to-hosts / provides.igloo nixos (with mutual-provider)" .-> HOS
+  HA -- "provides.to-users" --> THM
+  HA -- "provides.to-users" --> PHM
+  HA -- "provides.tux" --> THM
+  HA -- "host-aspects (tux opts in)" --> THM
+```
+
+Solid arrows deliver automatically once the class or battery is present. Dashed arrows cross from user to host only when the host accepts them (`den.batteries.mutual-provider` or `den.batteries.user-aspects`, or while transition defaults are on). The crossed arrow is the common mistake: host-scope `homeManager` and `user` modules have no destination.
+
+## How do I…
+
+Each recipe below adds to the [shared setup](#what-lands-where) (which provides `home-manager`, `stateVersion` defaults, `den.schema.user.classes = lib.mkDefault [ "homeManager" ]`, and `igloo` with `tux` and `pingu`).
+
+### Apply Home Manager config to every user on a host
+
+Use `provides.to-users` on the host aspect when the host decides what every user gets:
+
+```nix
+# Partial. Adds to the shared setup above.
+den.aspects.igloo.provides.to-users = {
+  homeManager.programs.bash.enable = true;
+};
+```
+
+Both `tux` and `pingu` on `igloo` get `programs.bash.enable = true` in Home Manager.
+
+Put `provides.to-users` on a feature aspect that the host includes when one aspect should carry both its system and user parts:
+
+```nix
+# Partial. Adds to the shared setup above.
+den.aspects.hyprland = {
+  nixos.programs.hyprland.enable = true;
+  provides.to-users.homeManager.wayland.windowManager.hyprland.enable = true;
+};
+den.aspects.igloo.includes = [ den.aspects.hyprland ];
+```
+
+`igloo` gets `programs.hyprland.enable = true`, and every user on `igloo` gets `wayland.windowManager.hyprland.enable = true`.
+
+Use [`den.batteries.host-aspects`](/batteries/#denbatterieshost-aspects) when each user (or `den.schema.user.includes`) decides whether to take the host's user-class config. Every class in `user.classes` (such as `homeManager`) that the host aspect tree walks then reaches the opted-in user:
+
+```nix
+# Partial. Adds to the shared setup above, with den.aspects.my-feature defining homeManager config.
+den.aspects.igloo.includes = [ den.aspects.my-feature ];
+den.aspects.tux.includes = [ den.batteries.host-aspects ]; # one user
+# or every user on every host:
+# den.schema.user.includes = [ den.batteries.host-aspects ];
+```
+
+With the single-user include, `tux` gets `my-feature`'s `homeManager` config and `pingu` does not. With `den.schema.user.includes`, both users get it.
+
+### Add users to groups from a non-host aspect
+
+Use the `user` class inside `provides.to-users` so the feature aspect adds every user on any host that includes it to the group:
+
+```nix
+# Partial. Adds to the shared setup above.
+den.aspects.wireshark = {
+  nixos.programs.wireshark.enable = true;
+  provides.to-users.user.extraGroups = [ "wireshark" ];
+};
+den.aspects.igloo.includes = [ den.aspects.wireshark ];
+```
+
+`igloo` enables `programs.wireshark` and adds `"wireshark"` to `users.users.tux.extraGroups` and `users.users.pingu.extraGroups`.
+
+A `{ user, ... }:` aspect in `igloo.includes` also works when writing directly to `nixos`:
+
+```nix
+# Partial. Adds to the shared setup above.
+den.aspects.wireshark =
+  { user, ... }:
+  {
+    nixos = {
+      programs.wireshark.enable = true;
+      users.users.${user.userName}.extraGroups = [ "wireshark" ];
+    };
+  };
+den.aspects.igloo.includes = [ den.aspects.wireshark ];
+```
+
+`igloo` enables `programs.wireshark` and adds `"wireshark"` to each user's `extraGroups`. Writing `user.extraGroups = [ "wireshark" ]` in that same `{ user, ... }:` host include lands nowhere, because host scope does not deliver the `user` class.
+
+To restrict the group to specific users, write it on those users' aspects instead: `den.aspects.tux.user.extraGroups = [ "wireshark" ];`.
+
+### Give one user host-specific Home Manager config
+
+Declare it from either the host side or the user side when one user needs settings only on one host:
+
+```nix
+# Partial. Adds to the shared setup above, plus NixOS host iceberg with user tux.
+
+# The host configures tux:
+den.aspects.igloo.provides.tux.homeManager.programs.tmux.enable = true;
+
+# Or tux configures itself, only on igloo:
+den.aspects.tux.provides.igloo.homeManager.programs.tmux.enable = true;
+```
+
+Either form enables `programs.tmux` for `tux` on `igloo`, and leaves `pingu` on `igloo` and `tux` on `iceberg` unchanged.
+
+To pick users by a condition, pass `{ user, ... }:` to `provides.to-users`:
+
+```nix
+# Partial. Adds to the shared setup above.
+den.aspects.igloo.provides.to-users =
+  { user, ... }:
+  {
+    homeManager.programs.helix.enable = user.name == "tux";
+  };
+```
+
+`tux` gets `programs.helix.enable = true`, and `pingu` gets `false`.
+
+### Have a user contribute to the host's OS
+
+For the user's own OS account, use the `user` class. No battery is needed, and it only touches `users.users.<userName>`:
+
+```nix
+# Partial. Adds to the shared setup above.
+den.aspects.tux.user.extraGroups = [ "wheel" ];
+```
+
+`igloo`'s `users.users.tux.extraGroups` includes `"wheel"`.
+
+For host-wide OS settings from a user aspect, declare them under `provides.<host>` (one host) or `provides.to-hosts` (every host the user is on), and include [`den.batteries.mutual-provider`](/batteries/#denbatteriesmutual-provider) on the host:
+
+```nix
+# Partial. Adds to the shared setup above.
+den.schema.host.includes = [ den.batteries.mutual-provider ];
+
+den.aspects.tux.provides.igloo.nixos.programs.neovim.enable = true;
+den.aspects.tux.provides.to-hosts =
+  { host, ... }:
+  {
+    nixos.environment.etc."user-host-note".text = host.name;
+  };
+```
+
+`igloo` enables `programs.neovim` and writes `"igloo"` to `/etc/user-host-note`. Without `den.batteries.mutual-provider` (and with `den.migrations.user-host-content.acknowledged = true`), neither `nixos` setting reaches `igloo`.
+
+<Aside type="caution" title="Untargeted nixos, darwin, or os on a user aspect">
+`den.aspects.tux.nixos` (and `darwin`, `os`) does not reach `tux`'s hosts on its own: one user's aspect must not change a shared host for everyone. Until a release planned for 2027-01-01 removes them, Den's [transition defaults](/policies/crossing-scopes/#the-transition-defaults) still deliver that content with a warning listing it. Set `den.migrations.user-host-content.acknowledged = true` to turn the transition defaults off now. Use the `user` class for account settings, `provides.<host>` / `provides.to-hosts` with `den.batteries.mutual-provider` for explicit host contributions, or include [`den.batteries.user-aspects`](/batteries/#denbatteriesuser-aspects) on a host that trusts all of its users' host-class content.
+</Aside>
+
+## Why
+
+The pipeline walks each scope's aspect tree and collects class modules per scope ([Scope Partitioning](/internals/scope-partitioning/)). Classes then leave a scope through routes:
+
+- Host scope feeds its OS class (`nixos`, `darwin`, or a custom host class) into the host's configuration builder. Built-in `os-to-host` routes `os` into any host class with `receivesOs = true`.
+- User scope feeds `homeManager` into `home-manager.users.<userName>` (when `"homeManager"` is in `user.classes`) and `user` into `users.users.<userName>` on the host (via the built-in `user-to-host` policy).
+- No built-in route moves content from host scope into a user's home. A `homeManager` module collected at host scope has no destination, including one from a `{ user, ... }:` aspect in `igloo.includes`: that aspect fans out over the users but still emits at the host.
+
+The explicit cross-scope edges are policies and batteries:
+
+- **Host to user (`provides.to-users`, `provides.<user>`):** needs no battery. `provides` registers a policy on the host that includes the provided aspect in matching user scopes, and delivers any host-class modules back to the host as the registrant ([Mutual Configuration](/hosts-and-users/settings-between-hosts-and-users/)).
+- **User to host (`provides.to-hosts`, `provides.<host>`):** its `homeManager` and `user` classes stay in the user scope with no battery. Its host-class (`nixos`, `darwin`, `os`) modules cross to the host only when the host accepts them through `den.batteries.mutual-provider` (which routes with `receiver = host`), or through `den.batteries.user-aspects`.
+- **`den.batteries.host-aspects`:** spawns a projection node that resolves the host's aspect tree again for `user.classes`.
+- **`den.batteries.user-aspects`:** lifts accepted user scopes into the host's assembly boundary.
+
+See [Policies](/reference/policies/) for the built-in `host-to-users`, `user-to-host`, and `os-to-host` policies.

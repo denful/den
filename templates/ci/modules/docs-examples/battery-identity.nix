@@ -1,4 +1,4 @@
-# The examples in docs/src/content/docs/reference/batteries.mdx ("Battery
+# The examples in docs/src/content/docs/batteries.mdx ("Battery
 # identity and excludes") that no other cell evaluates exactly.
 { denTest, lib, ... }:
 let

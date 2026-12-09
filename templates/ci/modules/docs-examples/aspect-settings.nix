@@ -1,4 +1,4 @@
-# The `_settings-type.nix` generator in docs/src/content/docs/guides/aspect-settings.mdx.
+# The `_settings-type.nix` generator in docs/src/content/docs/aspects/aspect-settings.mdx.
 { denTest, lib, ... }:
 let
   withSettings =

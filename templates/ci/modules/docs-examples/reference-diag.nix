@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/reference/diag.mdx (Den's den.lib.capture API on
+# Backs docs/src/content/docs/reference/lib-capture.mdx (Den's den.lib.capture API on
 # real defaults; den-diagram entries are verified against real den-diagram in
 # the review/author probe since CI has no den-diagram input).
 { inputs, lib, ... }:

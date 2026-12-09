@@ -1,0 +1,389 @@
+---
+title: "nixpkgs, overlays and patches"
+description: Apply overlays from aspects, mix stable and unstable packages, patch nixpkgs, and allow unfree or insecure packages in a den flake.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Den does not wrap nixpkgs. A NixOS or nix-darwin host builds its package set
+through that system's own `nixpkgs` module, and a Home Manager home through
+Home Manager's; this guide covers those three. What den adds is **where** you
+write the configuration: in aspects, so an overlay can travel with the feature
+that needs it.
+
+Terms used here: [overlay](https://nixos.org/manual/nixpkgs/stable/#chap-overlays)
+(a `final: prev: { … }` function that adds or replaces packages), channel (a
+nixpkgs branch such as `nixos-unstable`, one flake input each),
+[`useGlobalPkgs`](https://nix-community.github.io/home-manager/nixos-options.xhtml#nixos-opt-home-manager.useGlobalPkgs)
+(Home Manager users reuse the host's `pkgs`), and [quirk](/sharing-data/quirks-and-pipes/).
+
+Snippets marked *partial* go inside a flake module that brings `den`, `inputs`
+and `lib` into scope, and assume the flake inputs they name. The Home Manager
+recipes also need `den.schema.user.classes = lib.mkDefault [ "homeManager" ];`
+and `den.default.homeManager.home.stateVersion = "25.11";`. The recipes are
+checked by
+[`docs-examples/nixpkgs.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/nixpkgs.nix).
+
+## Where an overlay applies
+
+Each package set takes its overlays from one place:
+
+```mermaid
+flowchart LR
+  hostMod["host's nixos / os class<br/>nixpkgs.overlays"] --> hostPkgs["host pkgs"]
+  hostPkgs -->|"useGlobalPkgs = true"| sharedHome["host users' homes"]
+  hmMod["homeManager class<br/>nixpkgs.overlays"] --> ownHome["host users' homes<br/>(own pkgs, the default)"]
+  homePkgs["den.homes.&lt;system&gt;.&lt;name&gt;.pkgs"] --> standalone["standalone homes"]
+  hmMod --> standalone
+```
+
+A host's overlays never reach a standalone home, even one named `user@host`.
+
+## An overlay on one host
+
+Use this when one machine needs a package set the others don't. An overlay is
+plain NixOS configuration, so it goes in the host's class module. This needs a
+`rust-overlay` flake input:
+
+```nix
+{ inputs, ... }:
+{
+  den.aspects.igloo.nixos = { pkgs, ... }: {
+    nixpkgs.overlays = [ inputs.rust-overlay.overlays.default ];
+    environment.systemPackages = [ pkgs.rust-bin.stable.latest.default ];
+  };
+}
+```
+
+Result: `igloo`'s `pkgs` has `rust-bin`; no other host does.
+
+## An overlay on every host
+
+Use this for overlays every machine needs. Put them on an aspect that the host
+schema includes. This needs the `rust-overlay` input and a
+`./pkgs/my-tool.nix` package file:
+
+```nix
+{ den, inputs, ... }:
+{
+  den.aspects.my-overlays.os.nixpkgs.overlays = [
+    inputs.rust-overlay.overlays.default
+    (final: prev: { my-tool = final.callPackage ./pkgs/my-tool.nix { }; })
+  ];
+
+  den.schema.host.includes = [ den.aspects.my-overlays ];
+}
+```
+
+Result: every host's `pkgs` has `my-tool`; a home that builds its own package
+set does not. `os` writes to `nixos` and `darwin` alike. `den.default.includes`
+works too, but it also reaches every user and home, so the host schema is the
+narrower choice for a host-level setting.
+
+<Aside type="caution" title="perSystem pkgs does not reach hosts">
+A flake-parts `perSystem._module.args.pkgs = import inputs.nixpkgs { overlays = …; }`
+configures the `pkgs` of `perSystem` (packages, devShells, checks). A den host
+is built from its modules only, and its `nixpkgs` module builds its own package
+set. Put host overlays in `nixpkgs.overlays`, as above.
+</Aside>
+
+## Overlays contributed by the aspects that need them
+
+Use this when an overlay belongs to a feature and should go away with it. An
+overlay listed centrally stays applied after the aspect that needed it is
+removed. With a quirk, each aspect contributes its overlays under a
+`nixpkgs-overlays` key, and one consumer per class applies what was collected.
+Partial, with the `rust-overlay` input:
+
+```nix
+den.quirks.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
+
+den.aspects.rust.nixpkgs-overlays = _: [ inputs.rust-overlay.overlays.default ];
+
+den.aspects.nixpkgs-overlays = {
+  os = { nixpkgs-overlays, lib, ... }: {
+    nixpkgs.overlays = lib.unique nixpkgs-overlays;
+  };
+  homeManager = { nixpkgs-overlays, lib, ... }: {
+    nixpkgs.overlays = lib.unique nixpkgs-overlays;
+  };
+};
+den.default.includes = [ den.aspects.nixpkgs-overlays ];
+```
+
+Result: a host or home whose aspects include `rust` gets the overlay; the
+others don't. The full recipe is in
+[Quirk Recipes](/sharing-data/quirk-recipes/#overlays-contributed-by-the-aspects-that-need-them).
+
+<Aside type="caution" title="Wrap the list: `_: [ overlay ]`">
+Den calls a function-valued quirk entry with the scope's context, and does the
+same to each function inside a list. An overlay is a function, so in an
+unwrapped `nixpkgs-overlays = [ overlay ];` den calls the overlay with the
+context, and evaluation stops inside nixpkgs with an error such as
+`attempt to call something which is not a function but a set`. Write
+`_: [ overlay ]`, or `{ host, ... }: [ … ]` when the list depends on context.
+See [Quirks & Pipes](/sharing-data/quirks-and-pipes/) for how den reads quirk
+values.
+</Aside>
+
+## Home Manager homes
+
+Use this to decide where overlays for home packages go. Den does not set
+`useGlobalPkgs`; Home Manager's default is `false`.
+
+<Tabs>
+<TabItem label="Own pkgs (default)">
+
+Each host user's home builds its own package set. Put home overlays in the
+`homeManager` class (partial):
+
+```nix
+den.aspects.tux.homeManager.nixpkgs.overlays = [ inputs.rust-overlay.overlays.default ];
+```
+
+Result: `tux`'s home `pkgs` has the overlay. A host overlay is not visible in
+the home.
+
+</TabItem>
+<TabItem label="Host's pkgs (useGlobalPkgs)">
+
+Homes reuse the host's package set. Set the option on the host, and put home
+overlays in the host's `nixos` or `os` class (partial):
+
+```nix
+den.aspects.igloo.nixos = {
+  home-manager.useGlobalPkgs = true;
+  nixpkgs.overlays = [ inputs.rust-overlay.overlays.default ];
+};
+```
+
+Result: every home on `igloo` sees the host's overlays. A home's own
+`nixpkgs.overlays` is ignored, and Home Manager warns about it. An overlay a
+*user* aspect contributes must reach the host: the
+[multi-channel fleet](/packages-and-outputs/multiple-nixpkgs-channels/) shows a policy that
+exposes it.
+
+</TabItem>
+</Tabs>
+
+A standalone home (`den.homes.<system>.<name>`) is its own Home Manager
+configuration. A plain name such as `tux` has no host. A name such as
+`tux@igloo` binds the host `igloo`, so host-keyed content applies, but the home
+is still built separately and never uses the host's package set. Its base
+package set is the home's `pkgs` option,
+`inputs.nixpkgs.legacyPackages.<system>` by default, and `nixpkgs.overlays` in
+its `homeManager` class applies on top. Partial, with the `rust-overlay` input:
+
+```nix
+den.homes.x86_64-linux.tux.pkgs = import inputs.nixpkgs {
+  system = "x86_64-linux";
+  overlays = [ inputs.rust-overlay.overlays.default ];
+};
+```
+
+Result: the home's `pkgs` has the overlay's packages, plus whatever its
+`homeManager` class's `nixpkgs.overlays` adds.
+
+## Stable and unstable together
+
+Use this when the host stays on one channel and a few packages come from
+another. Both forms need a `nixpkgs-unstable` input.
+
+<Tabs>
+<TabItem label="pkgs.unstable">
+
+An overlay adds the second set as an attribute of `pkgs`:
+
+```nix
+{ den, inputs, ... }:
+{
+  den.aspects.unstable-packages.os.nixpkgs.overlays = [
+    (final: _prev: {
+      unstable = import inputs.nixpkgs-unstable {
+        inherit (final.stdenv.hostPlatform) system;
+        inherit (final) config;
+      };
+    })
+  ];
+  den.schema.host.includes = [ den.aspects.unstable-packages ];
+
+  den.aspects.igloo.nixos = { pkgs, ... }: {
+    environment.systemPackages = [ pkgs.git pkgs.unstable.helix ];
+  };
+}
+```
+
+Result: every host has `pkgs.unstable`. `inherit (final) config` passes the
+host's nixpkgs config to the second set, so an unfree package allowed with
+[`den.batteries.unfree`](/batteries/#denbatteriesunfree) is also
+allowed in `pkgs.unstable`. Homes see `pkgs.unstable` under `useGlobalPkgs`;
+otherwise add the same overlay in the `homeManager` class. The same pattern
+gives `pkgs.master`, `pkgs.nur`, or `pkgs.local` for your own packages.
+
+</TabItem>
+<TabItem label="A module argument">
+
+Pass the second set as its own module argument instead, as
+[`den.batteries.inputs'`](/batteries/#denbatteriesinputs) does:
+
+```nix
+{ den, inputs, ... }:
+let
+  unstableFor = { pkgs, ... }: {
+    _module.args.unstable = import inputs.nixpkgs-unstable {
+      inherit (pkgs.stdenv.hostPlatform) system;
+    };
+  };
+in
+{
+  den.aspects.pkgs-unstable = {
+    os = unstableFor;
+    homeManager = unstableFor;
+  };
+  den.default.includes = [ den.aspects.pkgs-unstable ];
+
+  den.aspects.igloo.nixos = { unstable, ... }: {
+    environment.systemPackages = [ unstable.helix ];
+  };
+  den.aspects.tux.homeManager = { unstable, ... }: {
+    home.packages = [ unstable.helix ];
+  };
+}
+```
+
+Result: every host, every host user's home and every standalone home gets an
+`unstable` argument. `unstableFor` reads the platform from `pkgs`, not from a
+`host` argument, because a standalone home has no host: a module that takes
+`{ host, ... }` is skipped there, and the home then fails with
+`attribute 'unstable' missing`. This set has its own nixpkgs config, so allow
+unfree packages in the `import` call if you need them.
+
+</TabItem>
+</Tabs>
+
+<Aside type="caution" title="A newer host into an older set">
+Passing `config` works from an older nixpkgs into a newer one. The other way
+round, an unstable host importing a stable set, can fail with an error such as
+``A definition for option `rewriteURL' is not of type …``: the newer nixpkgs
+fills in `config` keys that the older one types differently. In that
+direction, pass only the keys the second set needs. Partial: the attribute
+inside the overlay, where `final` is the overlay's first argument, with a
+`nixpkgs-stable` input:
+
+```nix
+stable = import inputs.nixpkgs-stable {
+  inherit (final.stdenv.hostPlatform) system;
+  config.allowUnfreePredicate = final.config.allowUnfreePredicate or (_: false);
+};
+```
+</Aside>
+
+## A whole host on another channel
+
+Use this to move an entire machine to another channel. Change what builds it:
+`instantiate` is an option of the **host entity**, not of its aspect, and
+defaults to `inputs.nixpkgs.lib.nixosSystem` for `nixos` hosts. Partial, with
+`nixpkgs-unstable` and `home-manager-unstable` inputs:
+
+```nix
+den.hosts.x86_64-linux.igloo = {
+  instantiate = inputs.nixpkgs-unstable.lib.nixosSystem;
+  # keep Home Manager on the matching release
+  home-manager.module = inputs.home-manager-unstable.nixosModules.home-manager;
+};
+```
+
+Result: `igloo` is built by `nixpkgs-unstable` with the matching Home Manager
+module. To pick each host's channel by name, see the
+[multi-channel fleet](/packages-and-outputs/multiple-nixpkgs-channels/).
+
+## Patching nixpkgs
+
+Use this for a patch that hasn't been merged, or a backport: build nixpkgs
+itself from a patched source. Apply the patches with `applyPatches`, load the
+patched tree's flake, and give its `nixosSystem` to the host. Partial: replace
+the pull request number, the hash and the local patch with your own.
+
+```nix
+{ inputs, ... }:
+let
+  # the machine that evaluates the flake, not necessarily the target
+  pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+
+  src = pkgs.applyPatches {
+    name = "nixpkgs-patched";
+    src = inputs.nixpkgs;
+    patches = [
+      (pkgs.fetchpatch {
+        url = "https://github.com/NixOS/nixpkgs/pull/<number>.diff";
+        hash = "sha256-…";
+      })
+      ./patches/my-fix.patch
+    ];
+  };
+
+  nixpkgs-patched = (import "${src}/flake.nix").outputs {
+    self = nixpkgs-patched // { outPath = src; };
+  };
+in
+{
+  den.hosts.x86_64-linux.igloo.instantiate = nixpkgs-patched.lib.nixosSystem;
+}
+```
+
+Result: `igloo`'s `pkgs` and its NixOS modules both come from the patched
+tree; other hosts keep the unpatched input. `applyPatches` produces a
+derivation, and loading `flake.nix` from it is import-from-derivation, so
+evaluating the host first builds the patched source, and builders that set
+`allow-import-from-derivation = false` reject it. To patch one package
+instead, override it in an overlay with
+`prev.foo.overrideAttrs (old: { patches = (old.patches or [ ]) ++ [ ./fix.patch ]; })`,
+which needs no IFD.
+
+<Aside type="caution" title="On the host, not the aspect">
+`den.aspects.igloo.instantiate = …` has no effect: `instantiate` is not an
+aspect key, and evaluation succeeds with the default builder. Set it on
+`den.hosts.<system>.<name>`, or through `den.schema.host` for many hosts.
+</Aside>
+
+## Unfree and insecure packages
+
+Use this when an aspect needs an unfree or insecure package. nixpkgs refuses
+to evaluate those unless you allow them, and den's batteries allow them by name
+from the aspect that uses them, so the permission goes away with the aspect
+(partial):
+
+```nix
+den.aspects.diagrams = {
+  includes = [ (den.batteries.unfree [ "drawio" ]) ];
+  homeManager = { pkgs, ... }: { home.packages = [ pkgs.drawio ]; };
+};
+
+den.aspects.legacy-client.includes = [
+  (den.batteries.insecure [ "openssl-1.1.1w" ])
+];
+```
+
+Result: the names from every aspect that includes a battery merge into one list
+on the host, so allowing `unrar` in one aspect and `vscode` in another permits
+both. The batteries write `nixpkgs.config.allowUnfreePredicate` and
+`nixpkgs.config.permittedInsecurePackages` for each class. Included from a user
+aspect, the names are allowed on the host too, which is what a home needs under
+`useGlobalPkgs`. To allow every unfree package instead, set
+`nixpkgs.config.allowUnfree = true` in the `os` class (and in `homeManager` when
+homes build their own pkgs). See
+[Batteries](/batteries/#denbatteriesunfree) for details.
+
+## Worked example
+
+[A multi-channel fleet](/packages-and-outputs/multiple-nixpkgs-channels/) puts these
+recipes together: each host picks its channel by name, one aspect owns the
+package set, aspects bring their own overlays, and hosts that share package
+sets with their users expose the users' overlays.
+
+## See also
+
+- [Quirk Recipes](/sharing-data/quirk-recipes/): the overlay recipe in full, plus other contributor/consumer patterns
+- [Home Environments](/hosts-and-users/home-manager/): enabling Home Manager, custom Home Manager modules, standalone homes
+- [Batteries](/batteries/): `unfree`, `insecure`, `inputs'`, `self'`
+- [Schema](/reference/schema/): the host's `instantiate` option and its defaults

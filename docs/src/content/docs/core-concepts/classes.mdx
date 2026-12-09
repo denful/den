@@ -1,0 +1,256 @@
+---
+title: "Classes"
+description: Take host, user and home data directly in a class module, next to config and pkgs.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+A class module such as `nixos` or `homeManager` can take Den's entity data
+(`host`, `user`, `home`) as arguments, next to the module system's own
+arguments such as `config` and `pkgs`. You don't need an outer function around
+the aspect to get them.
+
+The examples assume a Den flake with `nixpkgs` and `home-manager` inputs and
+this shared setup:
+
+```nix
+# Partial. Shared setup for the examples on this page.
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" "homeManager" ];
+}
+```
+
+## Context arguments in a class module
+
+Both forms set the same host name. Include `laptop` on `igloo`
+(`den.aspects.igloo.includes = [ den.aspects.laptop ];`) and
+`networking.hostName` is `"igloo"`:
+
+<Tabs>
+<TabItem label="Class module">
+
+```nix
+# Partial. Adds to the shared setup.
+den.aspects.laptop = {
+  nixos = { host, config, pkgs, ... }: {
+    networking.hostName = host.name;
+  };
+};
+```
+
+</TabItem>
+<TabItem label="Aspect function">
+
+```nix
+# Partial. Adds to the shared setup.
+den.aspects.laptop = { host, ... }: {
+  nixos = { config, pkgs, ... }: {
+    networking.hostName = host.name;
+  };
+};
+```
+
+</TabItem>
+</Tabs>
+
+Use the class-module form when one module needs entity data. Use the aspect
+function when the entity decides which classes or includes the aspect has;
+see [Parametric Aspects](/core-concepts/parametric-aspects/).
+
+A class module can ask for several entity kinds. Included on `igloo` with
+users `tux` and `pingu`, this module runs once per user:
+
+```nix
+# Partial. Adds to the shared setup, with a second user pingu on igloo.
+den.aspects.accounts.nixos = { host, user, config, ... }: {
+  users.users.${user.userName}.description = "${host.name}/${user.userName}";
+};
+den.aspects.igloo.includes = [ den.aspects.accounts ];
+```
+
+`tux`'s description is `"igloo/tux"` and `pingu`'s is `"igloo/pingu"`. A
+`homeManager` module on a user aspect gets that user the same way:
+
+```nix
+# Partial. Adds to the shared setup.
+den.aspects.tux.homeManager = { user, config, ... }: {
+  home.sessionVariables.ME = user.userName;
+};
+```
+
+`tux`'s home gets `ME = "tux"`.
+
+## How it works
+
+1. Den reads the module's declared arguments with `builtins.functionArgs`.
+2. An argument whose name is in the current context (`host`, `user`, `home`,
+   or a value a policy published) is a context argument. Den supplies its
+   value.
+3. Den passes the module system a wrapper that declares only the remaining
+   arguments. When the module system calls the wrapper, Den adds the context
+   values and calls your function.
+
+When every declared argument is a context argument, Den calls the function
+itself and uses what it returns as the class module. That lets a function of
+context return an ordinary module:
+
+```nix
+# Partial. Adds to the shared setup.
+den.aspects.igloo.nixos = { host }: { config, ... }: {
+  networking.hostName = host.name;
+};
+```
+
+`igloo`'s `networking.hostName` is `"igloo"`.
+
+## Keep the `...`
+
+<Aside type="caution">
+A class module that also takes module-system arguments must end its argument
+pattern with `...`.
+</Aside>
+
+The module system passes every module `config`, `options`, `lib`,
+`modulesPath`, `specialArgs` and its own `_class` and `_prefix`, plus any
+`_module.args` value the module asks for, such as `pkgs`. Den hands them all on
+to your function.
+Without `...`, evaluation fails with
+`function 'nixos' called with unexpected argument 'lib'`. A function whose
+arguments are all context arguments, such as `{ host }:` above, never reaches
+the module system and doesn't need `...`.
+
+## A missing entity
+
+When a class module asks for an entity kind that isn't in the scope's
+context, what happens depends on where that kind sits:
+
+- **A kind below the scope** fans out, as for an aspect function: a
+  `{ user, config, ... }` module included on a host with users runs once per
+  user. See [Parametric Aspects](/core-concepts/parametric-aspects/#the-binding-rule).
+- **A kind below the scope with no instances** gives no copies: on a host
+  with no users, a `{ user, config, ... }` module sets nothing.
+- **A kind outside the scope's tree**, such as `home` on a host, skips the
+  module: a `{ home, config, ... }` module on `igloo` sets nothing.
+
+Both cases are silent: Den prints no warning, and the host's `warnings` stay
+empty. If a class module isn't taking effect, check that each entity it asks
+for is in or below the scope where it is included.
+- **An argument with a default** (`{ user ? null, config, ... }`) takes its
+  default instead, and the module applies. On a host with no users, `user` is
+  `null`.
+
+Only entity kinds work this way. A missing ordinary argument is left to the
+module system.
+
+A value a policy publishes with [`resolve`](/explanation/resolving-scopes/),
+such as `networks`, is not an entity kind. A class module
+`nixos = { networks, ... }:` receives it on a host where a policy binds it. On a
+host where nothing binds it, the argument falls to the module system, and
+evaluation fails with `attribute 'networks' missing`. To apply content only
+where the value is bound, take it on the aspect function instead:
+`den.aspects.foo = { networks, ... }: { nixos = …; }` receives it the same way
+and skips hosts where it isn't bound.
+
+## Flake inputs and specialArgs
+
+A class module often needs something from outside the module system: a flake
+input's module, a package from another nixpkgs, or a value you would normally
+pass through `specialArgs`. You rarely need `specialArgs`. Pick the first
+option that fits.
+
+**1. Close over the input in the file that defines the aspect.** Den's modules
+receive `inputs` like any flake-parts module, so the aspect can use it
+directly, including to import an input's module. This example needs a `disko`
+flake input, and `disko` included on a host
+(`den.aspects.igloo.includes = [ den.aspects.disko ];`):
+
+```nix
+# modules/disko.nix
+{ inputs, ... }: {
+  den.aspects.disko.nixos = {
+    imports = [ inputs.disko.nixosModules.disko ];
+  };
+}
+```
+
+**2. Take `inputs` in the aspect function.** Include the
+[`flake-scope`](/batteries/flake-scope/) battery once, then take
+`inputs` (or `den`, `lib`) in the aspect function and use it in the class
+module:
+
+```nix
+# Partial. A module alongside the shared setup.
+{ den, lib, ... }:
+{
+  den.default.includes = [ den.batteries.flake-scope ];
+
+  den.aspects.tux.includes = [ den.aspects.hello-tool ];
+  den.aspects.hello-tool = { inputs, ... }: {
+    homeManager = { pkgs, ... }: {
+      home.sessionVariables.HELLO =
+        lib.getName inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.hello;
+    };
+  };
+}
+```
+
+`tux`'s home gets `HELLO = "hello"`. A class module that asks for `inputs`
+next to a module-system argument (`{ inputs, pkgs, ... }:`) fails with
+`attribute 'inputs' missing`, because Den leaves `flake-scope`'s values to the
+module system there. With flake-parts, the separate
+[`inputs'`](/batteries/inputs/) battery is different: it supplies
+`inputs'` as a module argument with the system already selected, so a class
+module can take it next to `pkgs`.
+
+**3. Home Manager `extraSpecialArgs`.** For a value only home modules should
+see, set it from the host's NixOS config. Every user's home on that host
+receives it:
+
+```nix
+# Partial. Adds to the shared setup.
+den.aspects.igloo.nixos.home-manager.extraSpecialArgs.site = "example.com";
+den.aspects.tux.homeManager = { site, ... }: {
+  home.sessionVariables.SITE = site;
+};
+```
+
+`tux`'s home gets `SITE = "example.com"`.
+
+**4. A real `specialArgs`.** Only when a module must see an argument while
+`imports` are resolved, before module arguments exist, override the host's
+`instantiate` to pass it. See [Flake outputs](/reference/flake-outputs/).
+
+Entity data (`host`, `user`, `home`) never needs any of this: Den passes it
+to class modules directly.
+
+## Collision handling
+
+A collision happens when Den supplies an argument, such as `host`, that the
+module system also has a value for.
+
+- **A duplicate in `_module.args`** raises an error by default when the
+  target evaluates its `warnings`:
+
+  ```
+  den: class module arg 'host' collides with module-system arg — set collisionPolicy to resolve
+  ```
+
+  Set `collisionPolicy` to `"den-wins"` or `"class-wins"` on the aspect, the
+  entity, its kind, or globally to let one side win.
+- **A duplicate only in `specialArgs`** never errors or warns. Den's value
+  wins under the default and `"den-wins"`, and the `specialArgs` value wins
+  under `"class-wins"`.
+
+See
+[Class module collision policy](/reference/aspects/#class-module-collision-policy)
+for the levels and values.
+
+## See also
+
+- [Aspects & Functors](/core-concepts/aspects/): how aspects resolve.
+- [Parametric Aspects](/core-concepts/parametric-aspects/): entity arguments on the aspect function.
+- [Resolution Pipeline](/internals/resolution-pipeline/): how context flows through resolution.
+- [Policies](/policies/): how policies publish context.
+- Source: [`class-module.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/fx/class-module.nix).

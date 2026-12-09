@@ -1,4 +1,4 @@
-# Examples and shim-behaviour checks for docs/src/content/docs/guides/migrate-ctx.mdx.
+# Examples and shim-behaviour checks for docs/src/content/docs/legacy/migrating-from-den-ctx.mdx.
 { denTest, lib, ... }:
 {
   flake.tests.docs-migrate-ctx = {

@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/guides/quirks.mdx.
+# Backs docs/src/content/docs/sharing-data/using-quirks-and-pipes.mdx.
 # Evaluates every printed block on den's real defaults (plain lib.evalModules + inputs.den.flakeModule).
 { inputs, lib, ... }:
 let

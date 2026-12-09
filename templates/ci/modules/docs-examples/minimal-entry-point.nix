@@ -1,4 +1,4 @@
-# The example in docs/src/content/docs/guides/from-zero-to-den.mdx ("The smallest Den").
+# The example in docs/src/content/docs/getting-started/migrating-from-nixos.mdx ("The smallest Den").
 # The guide reads nixpkgs' eval-config.nix from the reader's channel (`<nixpkgs>`). CI has no
 # NIX_PATH, so this cell takes the same file from the flake's nixpkgs input.
 { denTest, inputs, ... }:

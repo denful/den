@@ -1,4 +1,4 @@
-# Examples and option-default checks for docs/src/content/docs/guides/declare-hosts.mdx.
+# Examples and option-default checks for docs/src/content/docs/hosts-and-users/declaring-hosts-and-users.mdx.
 {
   denTest,
   inputs,

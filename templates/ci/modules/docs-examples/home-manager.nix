@@ -1,4 +1,4 @@
-# Examples and integration checks for docs/src/content/docs/guides/home-manager.mdx.
+# Examples and integration checks for docs/src/content/docs/hosts-and-users/home-manager.mdx.
 # Local stand-ins:
 # - mockHjemModule stands in for inputs.hjem.nixosModules.default (typed to hjem.users.<name>.files.<path>.text).
 # - mockMaidModule stands in for inputs.nix-maid.nixosModules.default (typed to users.users.<name>.maid as nullOr submodule with file.home.<path>.text).

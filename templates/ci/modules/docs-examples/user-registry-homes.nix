@@ -1,4 +1,4 @@
-# The standalone-home example in docs/src/content/docs/guides/user-registry.mdx.
+# The standalone-home example in docs/src/content/docs/hosts-and-users/shared-users.mdx.
 { denTest, lib, ... }:
 {
   flake.tests.docs-user-registry-homes = {

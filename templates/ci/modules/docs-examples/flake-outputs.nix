@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/guides/flake-outputs.mdx (the sections without
+# Backs docs/src/content/docs/packages-and-outputs/flake-outputs.mdx (the sections without
 # flake-parts). Cells evaluate the printed modules on den's real defaults
 # (plain evalModules, no denTest, no flake-parts).
 { inputs, lib, ... }:

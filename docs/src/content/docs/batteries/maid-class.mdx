@@ -1,0 +1,38 @@
+---
+title: "maid class"
+description: "Forward an opted-in user's nix-maid modules."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Integrates [nix-maid](https://github.com/viperML/nix-maid) as an alternative home environment. NixOS only. Merges configuration into `users.users.<name>.maid` for each user's `maid` class.
+
+Opt a user in with `den.hosts.<system>.<host>.users.<name>.classes` or use
+`den.schema.user.classes` to set the default for all users. The built-in
+default is `[ "user" ]`. A `maid` key on an aspect alone leaves the user
+out of this integration. See [User classes](/hosts-and-users/declaring-hosts-and-users/#user-declaration).
+
+| Host option | Default |
+| --- | --- |
+| `den.hosts.<system>.<host>.nix-maid.enable` | Whether any declared host user lists `"maid"` in `classes`. |
+| `den.hosts.<system>.<host>.nix-maid.module` | `inputs.nix-maid.<class>Modules.default`, where `<class>` is the host’s OS class. |
+
+Provide `inputs.nix-maid` or set the host’s `nix-maid.module` to an OS module.
+The `enable` option gates the host-scope policy. The user-scope
+policy can still import and forward an opted-in user’s modules with the
+host flag set to `false`.
+
+```nix
+# Partial. Declare igloo and alice and supply the integration module.
+den.hosts.x86_64-linux.igloo.users.alice.classes = [ "user" "maid" ];
+
+den.aspects.alice.maid.file.home.".demo".text = "hi";
+```
+
+For an opted-in `alice`, `users.users.alice.maid.file.home.".demo".text` becomes `"hi"`.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/maid.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/maid.nix)
+</Aside>
+
+[All batteries](/batteries/)

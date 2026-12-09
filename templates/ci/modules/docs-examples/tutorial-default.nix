@@ -1,4 +1,4 @@
-# Examples from docs/src/content/docs/tutorials/default.mdx (templates/default).
+# Examples from docs/src/content/docs/examples/default-template.mdx (templates/default).
 { inputs, lib, ... }:
 let
   evaluate =

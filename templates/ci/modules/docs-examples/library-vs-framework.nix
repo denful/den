@@ -1,4 +1,4 @@
-# Backed real-default tests for docs/src/content/docs/explanation/library-vs-framework.mdx.
+# Backed real-default tests for docs/src/content/docs/extending-den/library-or-framework.mdx.
 # Uses the printed `terranixSchema` stand-in declaring `resource.aws_instance.{ami,tags}`.
 { inputs, lib, ... }:
 let

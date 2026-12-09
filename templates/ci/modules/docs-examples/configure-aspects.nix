@@ -1,4 +1,4 @@
-# Examples from docs/src/content/docs/guides/configure-aspects.mdx.
+# Examples from docs/src/content/docs/aspects/configuring-aspects.mdx.
 { inputs, lib, ... }:
 let
   evaluate =

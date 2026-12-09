@@ -1,0 +1,485 @@
+---
+title: Standalone Home Manager
+description: Build home-manager configurations outside a NixOS or nix-darwin host with den.homes, and share one user aspect between standalone homes and host users.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside title="Source" icon="github">
+[`nix/lib/entities/home.nix`](https://github.com/denful/den/blob/main/nix/lib/entities/home.nix) --
+[`modules/policies/flake.nix`](https://github.com/denful/den/blob/main/modules/policies/flake.nix) --
+[`nix/lib/nh.nix`](https://github.com/denful/den/blob/main/nix/lib/nh.nix) --
+[`docs-standalone-home-manager` tests](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/standalone-home-manager.nix)
+</Aside>
+
+Build a Home Manager configuration with `den.homes` and activate it separately from the operating system. You can use the same user aspect for a standalone home and a host user.
+
+For Home Manager integrated into a NixOS or nix-darwin system, see [Home Environments](/hosts-and-users/home-manager/).
+
+## Quick start
+
+Start with a Den flake that has `inputs.nixpkgs` and `inputs.home-manager`. Import this module alongside `inputs.den.flakeModule`. Replace `tux` and `x86_64-linux` with your account name and platform.
+
+```nix
+{ den, ... }:
+{
+  den.homes.x86_64-linux.tux = { };
+
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.homeManager.home.stateVersion = "25.11";
+
+  den.aspects.tux.homeManager = { pkgs, ... }: {
+    programs.fish.enable = true;
+    home.packages = [ pkgs.htop ];
+  };
+}
+```
+
+Set `home.stateVersion` for each home. Include `define-user` to set `home.username` and `home.homeDirectory` from the home declaration, or set both options explicitly. For `tux` on Linux, the battery selects `/home/tux`. The [Home Manager manual](https://nix-community.github.io/home-manager/index.xhtml#sec-install-standalone) covers standalone setup and state versions.
+
+Build the activation package first. The configuration enables Fish and includes `htop` for `tux`.
+
+```console
+nix build .#homeConfigurations.tux.activationPackage
+```
+
+Activate it as the user whose home you declared.
+
+```console
+home-manager switch --flake .#tux
+```
+
+The snippets below are partial. Add them to a Den module with the named arguments in scope and keep the home options from the quick start unless an example replaces them.
+
+## Declaring homes
+
+The key under `den.homes.<system>` names the home. Use `user` for a plain home or `user@host` for a home associated with a machine. You can also put the system inside the declaration.
+
+```nix
+# Partial: add to a Den module.
+# Plain: tux, on whatever machine you switch from.
+den.homes.x86_64-linux.tux = { };
+
+# Host-bound: tux on the machine called igloo.
+den.homes.x86_64-linux."tux@igloo" = { };
+
+# Flat form: system inside the value.
+den.homes."tux@work" = { system = "aarch64-darwin"; };
+```
+
+The part before `@` is the user (`home.userName`), the part after is the host
+(`home.hostName`, `null` for a plain home). The host after `@` **does not have
+to be declared in `den.hosts`**. It can be a machine den knows nothing about.
+
+| Declaration | Flake output | `host` arg in aspects | `osConfig` |
+|---|---|---|---|
+| `tux` | `homeConfigurations.tux` | absent | absent |
+| `"tux@astra"`, `astra` not in `den.hosts` | `homeConfigurations."tux@astra"` | `{ name = "astra"; system = "x86_64-linux"; }` | absent |
+| `"tux@igloo"`, `igloo` in `den.hosts` | `homeConfigurations."tux@igloo"` | the real `igloo` host entity | the host’s configuration when it has an output |
+
+The default builder calls `inputs.home-manager.lib.homeManagerConfiguration`. For a `user@host` home bound to a declared host on the same system, Den wraps that function and passes the host configuration as `extraSpecialArgs.osConfig`. A declared host with no configuration output supplies `null`. A plain or synthetic-host home uses the builder directly.
+
+The `user` arg is always bound. For a declared host that has the user, it is
+the host's user record; otherwise it is built from the home's name and
+`den.users.<user>`, through `den.schema.user` (see
+[Standalone homes](/hosts-and-users/shared-users/#standalone-homes)).
+
+### Output names
+
+The default output key is `homeConfigurations.<name>`. When multiple systems target the same path, Den adds `@<system>` to each published name. Each home’s `intoAttr` value still holds the original path.
+
+```nix
+# Partial: add to a Den module.
+den.homes.x86_64-linux.pingu = { };
+den.homes.aarch64-linux.pingu = { };
+# => homeConfigurations."pingu@x86_64-linux", homeConfigurations."pingu@aarch64-linux"
+```
+
+To choose the name yourself, set `intoAttr`:
+
+```nix
+# Partial: add to a Den module.
+den.homes.aarch64-darwin.tux.intoAttr = [ "homeConfigurations" "tux@mac" ];
+# Publishes homeConfigurations."tux@mac" for this home.
+```
+
+Same-named homes on two systems stay apart as long as each is resolved from
+its own system's scope, as den's default walk does. A policy that resolves
+both into one scope is refused, with an error naming both declarations; see
+[Fleet entity grouping](/fleets-and-diagrams/fleets/#fleet-entity-grouping).
+
+## Building and switching
+
+`home-manager` picks a configuration by name:
+
+```console
+home-manager switch --flake .#tux            # explicit
+home-manager switch --flake .#tux@igloo      # explicit, host-bound
+home-manager switch --flake .                # use the account and hostname
+```
+
+Without an explicit name, the [Home Manager CLI](https://github.com/nix-community/home-manager/blob/master/home-manager/home-manager) checks the account name with the fully qualified, full, and short hostnames. It falls back to the account name when no host-specific key matches. Pass `.#name` explicitly for a system-qualified or custom output key.
+
+With [nh](https://github.com/nix-community/nh):
+
+```console
+nh home switch . -c tux@igloo
+```
+
+### `den.lib.nh` apps
+
+`den.lib.nh.denPackages` builds one runnable package per host and per home,
+wrapping `nh`. With flake-parts:
+
+```nix
+# Partial: add to a Den module.
+{ den, ... }:
+{
+  perSystem = { pkgs, ... }: {
+    packages = den.lib.nh.denPackages { fromFlake = true; } pkgs;
+  };
+}
+```
+
+A home's package runs `nh home <action> .# -c <home name>`. The action
+defaults to `build`, and the first argument overrides it:
+
+```console
+nix run .#tux              # nh home build .# -c tux
+nix run .#tux -- switch    # nh home switch .# -c tux
+```
+
+<Aside type="caution" title="Package names drop the @">
+A package name cannot contain `@`, so the package for `"tux@igloo"` is
+called **`tux-igloo`**: `nix run .#tux-igloo -- switch`. The configuration it
+switches to is still `homeConfigurations."tux@igloo"`.
+</Aside>
+
+`den.lib.nh.denShell` gives a dev shell with the same commands on `PATH`. The
+`noflake` template uses it.
+
+## Which aspects configure a home
+
+A home is configured by the aspects named after it:
+
+| Home | Aspects applied |
+|---|---|
+| `tux` | `den.aspects.tux` |
+| `"tux@igloo"` | `den.aspects."tux@igloo"` **and** `den.aspects.tux` |
+
+Both apply. Shared configuration goes in `den.aspects.tux`, and
+machine-specific additions go in the host-qualified one:
+
+```nix
+# Partial: add to a Den module.
+den.homes.x86_64-linux."tux@igloo" = { };
+den.homes.x86_64-linux."tux@work" = { };
+
+den.aspects.tux.homeManager.programs.git.enable = true;          # both homes
+den.aspects."tux@igloo".homeManager.programs.fish.enable = true; # igloo only
+den.aspects.tux.provides.work.homeManager.programs.zsh.enable = true; # work only
+```
+
+The qualified aspect applies directly to the matching home. A user aspect’s `provides.<host>` delivers content to the matching home through routing. See [Host-qualified aspects](/core-concepts/hosts-users-and-homes/#host-qualified-aspects)
+for the naming rules.
+
+In a `homeManager` module, use `home.hasAspect <aspect>` for a standalone
+home, including a `user@host` home. For a user managed by the host’s Home
+Manager integration, use `user.hasAspect.forClass "homeManager" <aspect>`.
+
+A function that reads `host.name` or `host.system` can use either the declared host or the synthetic host of an undeclared machine:
+
+```nix
+# Partial: add to a Den module.
+den.aspects.tux.includes = [
+  ({ host, ... }: {
+    homeManager.home.sessionVariables.MACHINE = "${host.name}/${host.system}";
+    # For tux@igloo on x86_64-linux, MACHINE is "igloo/x86_64-linux".
+  })
+];
+```
+
+On a plain home (`tux`, no `@`) there is no `host`. A `{ host, ... }` include
+**does not fire and doesn't raise an error**. If an aspect needs the machine's
+name, declare the home as `user@host`.
+
+## Your own fields on a home
+
+A home's `host` arg never carries the home's own fields. On a plain home there
+is no `host`, and the synthetic host of an undeclared `user@host` home is only
+`{ name; system; }`. The home itself is bound as `home`, and that's where its
+schema options and freeform fields live. These examples assume you have a `den.aspects.gui` aspect to include:
+
+```nix
+# Partial: add to a Den module.
+den.homes.x86_64-linux.tux.isGraphical = true;
+
+# Includes gui for tux. With the flag unset or false, the include is skipped.
+den.aspects.tux.includes = [
+  ({ home, ... }: lib.optionalAttrs (home.isGraphical or false) { includes = [ den.aspects.gui ]; })
+];
+```
+
+To set one field on host users and standalone homes alike, declare it on
+`den.schema.conf`. The host, user and home schemas all inherit it. Then read it
+from whichever entity is in scope:
+
+```nix
+# Partial: add to a Den module.
+den.schema.conf.options.isGraphical = lib.mkOption {
+  type = lib.types.bool;
+  default = false;
+};
+
+den.hosts.x86_64-linux.igloo = { isGraphical = true; users.tux = { }; };
+den.homes.x86_64-linux."tux@work".isGraphical = true;
+
+den.aspects.tux.includes = [
+  # host users
+  ({ host, user, ... }: lib.optionalAttrs (host.isGraphical or false) { includes = [ den.aspects.gui ]; })
+  # standalone homes
+  ({ home, ... }: lib.optionalAttrs home.isGraphical { includes = [ den.aspects.gui ]; })
+];
+```
+
+The `or false` on `host.isGraphical` covers the synthetic host of an undeclared `user@host` home,
+which has no `isGraphical`. On a `user@host` home whose host *is* declared, the
+host include fires too, with the real host. It is enough for either flag to be
+set, and `gui` is still included once. To keep the field off hosts, declare it
+on `den.schema.home` instead.
+
+## Describing the machine a home runs on
+
+To give a `user@host` home a richer `host`, declare the machine with
+`class = "external"`. Den builds nothing for it, so it needs no system
+configuration, and the home binds it like any declared host:
+
+```nix
+# Partial: add to a Den module.
+den.schema.host.options.isGraphical = lib.mkOption {
+  type = lib.types.bool;
+  default = false;
+};
+
+# Described, not built: den builds no output for an `external` host.
+den.hosts.x86_64-linux.work = { class = "external"; isGraphical = true; };
+den.homes.x86_64-linux."tux@work" = { };
+
+# tux@work includes gui. No OS configuration is emitted for work.
+den.aspects.tux.includes = [
+  ({ host, ... }: lib.optionalAttrs host.isGraphical { includes = [ den.aspects.gui ]; })
+];
+```
+
+The same include serves `tux` on built hosts too, and every home on `work`
+reads the one declaration. `osConfig` stays `null`, since there is no system
+to read, and code that iterates `den.hosts` sees `work`.
+
+`intoAttr = [ ]` on a host of any class also builds nothing; the host keeps its
+class, so OS batteries still treat it as that OS if it is ever walked.
+
+## Sharing one user between a host and standalone homes
+
+A standalone home and a host user named `tux` both read `den.aspects.tux`.
+This is how to keep one user definition for your NixOS machines and your
+non-NixOS ones:
+
+```mermaid
+flowchart TD
+  fs["flake-system x86_64-linux"] -->|"system-to-os-outputs"| host["host scope: igloo"]
+  fs -->|"system-to-hm-outputs"| home["home scope: tux@igloo"]
+  host --> user["user scope: tux"]
+  user -->|"forward homeManager"| nixos["nixosConfigurations.igloo<br/>home-manager.users.tux"]
+  home --> hc["homeConfigurations.&quot;tux@igloo&quot;"]
+  nixos -.->|"osConfig (declared host only)"| hc
+```
+
+In the default flake walk, the home and host resolve in separate scopes under the same system. The standalone home can read its `host` and `user` bindings and can receive `osConfig` through the default builder described above.
+
+```nix
+# Partial: add to a Den module.
+den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" "homeManager" ];
+den.homes.x86_64-linux.tux = { };
+
+den.aspects.tux = {
+  homeManager.programs.git.enable = true; # both configurations
+  user.extraGroups = [ "wheel" ];       # the OS account on igloo
+};
+```
+
+What differs on the standalone side:
+
+- **No host OS classes.** `nixos` and `darwin` keys on the user aspect reach
+  the host user's system and are ignored for a standalone home. They cause no
+  error, so the same aspect can carry both.
+- **No `osConfig`** unless the home is `user@host` **and** that host is
+  declared in `den.hosts`. A module that has to work in both places takes
+  `osConfig` with a default:
+
+  ```nix
+  # Partial: add to a Den module.
+  den.aspects.tux.homeManager = { osConfig ? null, ... }: {
+    home.sessionVariables.OS_HOSTNAME =
+      if osConfig == null then "unmanaged" else osConfig.networking.hostName;
+  };
+  ```
+
+- **Host-side routing does not reach the home.** Content that the *host*
+  pushes to its users reaches `home-manager.users.tux` inside igloo, but not
+  `homeConfigurations."tux@igloo"`, even when igloo is declared. This
+  covers a host policy that includes into its users, `den.aspects.igloo.provides.tux`,
+  and the `host-aspects` battery. Put content that has to reach both on the
+  **user** side instead: `den.aspects."tux@igloo"` and
+  `den.aspects.tux.provides.igloo` apply to the host user *and* the
+  `tux@igloo` home.
+
+### A declared host with the home managed separately
+
+Declaring both a host user and a `user@host` home lets you rebuild the system
+and the home independently, with `nixos-rebuild` for igloo and `home-manager`
+for tux. The home reads the host’s settings through `osConfig`. Include the hostname battery on `igloo` to copy the Den host name into `networking.hostName`:
+
+```nix
+# Partial: add to a Den module.
+den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" ];
+den.homes.x86_64-linux."tux@igloo" = { };
+
+den.aspects.igloo.includes = [ den.batteries.hostname ];
+den.aspects.tux.homeManager = { osConfig ? null, ... }: {
+  home.sessionVariables.OS_HOSTNAME =
+    if osConfig == null then "unmanaged" else osConfig.networking.hostName;
+};
+```
+
+`OS_HOSTNAME` is `"igloo"` here because the battery sets the OS hostname. Your home reads the actual `networking.hostName`, which may have another value if you set it elsewhere. `classes = [ "user" ]` leaves the user’s Home Manager configuration on the standalone side. `define-user` still creates the OS account on `igloo`. If you also list `"homeManager"` in that host user’s classes, Den builds a Home Manager configuration inside the system and a separate standalone configuration.
+
+## Defaults for homes
+
+There are three places to put shared defaults. Each reaches a different set of
+entities:
+
+| Where | Standalone homes | Host users |
+|---|---|---|
+| `den.schema.home.includes` | yes | no |
+| `den.schema.user.includes` | no | yes |
+| `den.default` / `den.default.includes` | yes | yes |
+
+```nix
+# Partial: add to a Den module.
+# every standalone home, and nothing else
+den.schema.home.includes = [
+  { homeManager.targets.genericLinux.enable = true; }
+];
+
+# everything
+den.default.homeManager.home.stateVersion = "25.11";
+```
+
+## pkgs for homes
+
+Each home is built with `home.pkgs`, which defaults to
+`inputs.nixpkgs.legacyPackages.<system>`. Override it per home:
+
+```nix
+# Partial: add to a Den module.
+
+# The tux builder receives this package set with allowUnfree enabled.
+den.homes.x86_64-linux.tux.pkgs = import inputs.nixpkgs {
+  system = "x86_64-linux";
+  config.allowUnfree = true;
+};
+```
+
+Or for every home at once:
+
+```nix
+# Partial: add to a Den module.
+den.schema.home = { home, ... }: {
+  pkgs = import inputs.nixpkgs {
+    inherit (home) system;
+    config.allowUnfree = true;
+  };
+};
+```
+
+For unfree packages by name, the `unfree` battery works on standalone homes
+too. It sets Home Manager's `nixpkgs.config.allowUnfreePredicate`:
+
+```nix
+# Partial: add to a Den module.
+den.aspects.tux.includes = [ (den.batteries.unfree [ "vscode" ]) ];
+```
+
+To pass `extraSpecialArgs`, or to use a different Home Manager input, replace
+`instantiate`:
+
+```nix
+# Partial: add to a Den module.
+den.homes.x86_64-linux.tux.instantiate = { pkgs, modules }:
+  inputs.home-manager-unstable.lib.homeManagerConfiguration {
+    inherit pkgs modules;
+    extraSpecialArgs.osConfig = config.flake.nixosConfigurations.igloo.config;
+  };
+```
+
+## Quirks in standalone homes
+
+Each standalone home is its own [scope](/sharing-data/using-quirks-and-pipes/#scoping-who-sees-what).
+Quirk values emitted by its aspects are read by its own `homeManager` modules,
+as they would be in a host user's scope.
+
+Use the `home` context in a quirk producer to read the standalone home’s
+entity fields:
+
+```nix
+# Partial: add to a Den module.
+den.quirks.identities.description = "who am I, per machine";
+
+den.aspects.tux = {
+  identities = { home, ... }: [ "${home.userName}@${home.system}" ];
+
+  homeManager = { identities, lib, ... }: {
+    home.sessionVariables.IDS = lib.concatStringsSep "," identities;
+    # With the quick-start home, IDS is "tux@x86_64-linux".
+  };
+};
+```
+
+## Pitfalls
+
+**`home-manager switch` builds an old generation or says nothing changed.**
+When Nix reads a Git-backed flake, it uses tracked files. Stage new modules with `git add` before switching. A user in
+[#639](https://github.com/denful/den/issues/639) saw this symptom, and it did
+not reproduce against den.
+
+**`--flake .` picks the wrong configuration, or none.** Pass the published output key explicitly, for example `.#tux` or `nh home switch . -c tux`.
+
+**A `{ host, ... }` include does nothing on a plain home.** A plain home has no
+host, so the include is skipped with no error. Name the home `user@host`.
+
+**Host-pushed config is missing from a `user@host` home.** Host policies,
+`den.aspects.<host>.provides.<user>`, and `host-aspects` target the users
+*inside* the host, not the sibling standalone home
+([#614](https://github.com/denful/den/discussions/614)). Move that content to
+`den.aspects."<user>@<host>"` or `den.aspects.<user>.provides.<host>`, which
+reach both.
+
+**`osConfig` is missing.** It exists only for `user@host` homes whose host is
+declared in `den.hosts`. Take it as `{ osConfig ? null, ... }` in shared
+modules, or wire it yourself through `instantiate`.
+
+**`options = lib.mkMerge [ ... ]` in `den.schema.home` or `den.schema.user`.**
+`mkMerge`, `mkIf` and the other `mk*` combinators build *definitions*, not
+option declarations. Write one plain attrset under `options`, or split the
+declarations into separate modules under `imports`. The error names the affected instance path, for example `den.homes.x86_64-linux.tux`.
+
+**Multiple definitions of `flake.homeConfigurations`.** Den’s output option merges home configurations. If you declare the flake outputs yourself, import `inputs.den.flakeOutputs.homeConfigurations`.
+
+See [What’s Changed](/getting-started/whats-changed/) for release history.
+
+## See also
+
+- [Home Environments](/hosts-and-users/home-manager/): Home Manager, hjem and nix-maid inside hosts
+- [Declare Hosts & Users](/hosts-and-users/declaring-hosts-and-users/): the home schema options
+- [`den.homes` reference](/reference/schema/#denhomes)
+- [Host&lt;-&gt;User Mutual Providers](/hosts-and-users/settings-between-hosts-and-users/): `provides` routing

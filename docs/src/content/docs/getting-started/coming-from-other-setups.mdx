@@ -1,0 +1,105 @@
+---
+title: "Coming from other setups"
+description: How what you know from NixOS, Home Manager and flake-parts maps onto Den.
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+If you already use NixOS, Home Manager or flake-parts, you keep your modules
+when you move to Den. Den groups them by feature into [aspects](/core-concepts/aspects/),
+then lets you choose which hosts, users or standalone homes get each feature.
+This page maps what you already know onto how Den does it.
+
+## NixOS
+
+| In a NixOS flake | In Den |
+| --- | --- |
+| A `nixosSystem` call per machine, with a list of modules | Declare the machine in `den.hosts.<system>.<name>`. Den calls `nixosSystem` for you and publishes the result as `nixosConfigurations.<name>`. |
+| A module that sets up one feature | Put it under `den.aspects.<feature>.nixos`. |
+| Adding that module to a machine's list | `den.aspects.<host>.includes = [ den.aspects.<feature> ];` |
+| `nixos-rebuild switch --flake .#<name>` | Unchanged. |
+
+A `nixos` module inside an aspect is an ordinary NixOS module. It keeps its
+options, `imports` and `lib.mkIf` conditions. Use `includes` to choose aspects,
+and the module's own `imports` to load other NixOS modules.
+[Configuring aspects](/aspects/configuring-aspects/) has more, and the
+[NixOS manual](https://nixos.org/manual/nixos/stable/#sec-writing-modules)
+covers writing modules.
+
+## Home Manager
+
+| In Home Manager | In Den |
+| --- | --- |
+| A [standalone](https://nix-community.github.io/home-manager/nix-flakes/standalone.html) `homeManagerConfiguration` | Declare it in `den.homes.<system>.<name>`. `home-manager switch` works against the same name. |
+| Home Manager [as a NixOS module](https://nix-community.github.io/home-manager/nix-flakes/nixos.html), under `home-manager.users.<name>` | Declare the user on its host with `classes = [ "homeManager" ]`. Users get `[ "user" ]` by default, which doesn't include Home Manager. |
+| A Home Manager module for one feature | Put it under `den.aspects.<feature>.homeManager`. |
+
+An aspect can hold both a `nixos` module and a `homeManager` module. Which one
+applies depends on where you include it: a host receives NixOS settings, and a
+user receives Home Manager settings. Until 2027-01-01, a user's NixOS settings
+also reach the user's hosts, with a warning.
+[Where config lands](/core-concepts/where-config-lands/) explains the rules, and
+[Standalone Home Manager](/hosts-and-users/standalone-home-manager/) covers naming
+standalone homes.
+
+## flake-parts
+
+| In flake-parts | In Den |
+| --- | --- |
+| Modules imported in `mkFlake` | Add `inputs.den.flakeModule` to them. It's another name for `inputs.den.flakeModules.default`. |
+| `perSystem` for packages, development shells and checks | Unchanged. Den builds host and home outputs alongside them. |
+| `flakeModules` for sharing flake-parts modules | Still the way to share flake-parts modules. To share aspects, use [namespaces](/extending-den/namespaces/). |
+
+[Flake outputs](/packages-and-outputs/flake-outputs/#with-flake-parts) shows how the two fit
+together in one flake.
+
+## Why Den passes context as function arguments
+
+In NixOS you often reach for `specialArgs` or `_module.args` to get data such as
+the host name into your modules. `specialArgs` is available while NixOS works
+out which modules to import, but
+[`_module.args` comes from the evaluated configuration](https://nixos.org/manual/nixpkgs/unstable/#module-system-lib-evalModules).
+Using a `_module.args` value to choose an import can loop back on the
+configuration that import is helping to build.
+
+Den avoids that by passing context, such as the host, straight to aspect
+functions before NixOS sees any modules. An aspect can use `host.name` to pick
+other aspects without depending on the NixOS configuration. The NixOS modules
+inside an aspect can still use `config` and `pkgs` as usual.
+
+In this example, the host schema offers the `choose-editor` aspect to every
+host, and the aspect includes the editor only on `igloo`:
+
+```nix title="modules/editor.nix"
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.hosts.x86_64-linux.iceberg = { };
+
+  den.aspects.editor.nixos.programs.vim.enable = true;
+  den.aspects.choose-editor = { host, ... }: {
+    includes = lib.optional (host.name == "igloo") den.aspects.editor;
+  };
+  den.schema.host.includes = [ den.aspects.choose-editor ];
+}
+```
+
+`programs.vim.enable` is `true` on `igloo` and stays `false` on `iceberg`. This
+example only evaluates options. To use it on a real machine, add your own
+filesystem and boot settings and keep your existing state version.
+
+An aspect function's arguments decide where it runs. If Den has no `host` to
+pass, as for a standalone home that doesn't belong to a host, the function
+contributes nothing there.
+[Parametric aspects](/core-concepts/parametric-aspects/) explains how Den matches
+arguments to context.
+
+## Next steps
+
+<CardGrid>
+	<LinkCard title="Migrating a flake" description="Move an existing flake to Den, one host at a time." href="/getting-started/migrating-a-flake/" />
+	<LinkCard title="Migrating from /etc/nixos" description="Bring a channel-based NixOS setup into Den." href="/getting-started/migrating-from-nixos/" />
+	<LinkCard title="Starter templates" description="Start a new project from a template." href="/getting-started/starter-templates/" />
+	<LinkCard title="How Den works" description="The ideas behind aspects, classes and includes." href="/core-concepts/how-den-works/" />
+</CardGrid>

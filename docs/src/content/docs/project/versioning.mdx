@@ -1,0 +1,79 @@
+---
+title: "Versioning"
+description: Choose between Den's main branch, the latest release tag, and a specific version.
+---
+
+Choose the Den input that matches when you want to update. Use `main` for
+changes as they land, `latest` to follow releases, or a version tag to choose
+a specific release.
+
+Den is in its 0.x series. Development moves quickly, and a minor release can
+change how you write a configuration, so read the release notes before you
+move to a new release.
+
+## Main
+
+```nix
+# Partial. Add to flake.nix.
+inputs.den.url = "github:denful/den";
+```
+
+This reference follows Den's default branch, `main`. Use the
+[main documentation](https://den.denful.dev/) and watch the
+[heads-up discussions](https://github.com/denful/den/discussions?discussions_q=label%3Aheads-up)
+for changes that may affect your configuration.
+
+## Latest
+
+```nix
+# Partial. Add to flake.nix.
+inputs.den.url = "github:denful/den/latest";
+```
+
+`latest` is a moving Git tag. The "Update latest tag" workflow moves it to
+each version tag (`v*`) pushed to the repository. Use the
+[latest release manual](https://den.denful.dev/latest/).
+The [comparison from latest to main](https://github.com/denful/den/compare/latest...main)
+shows changes on `main` since that tag.
+
+## Specific releases
+
+```nix
+# Partial. Add to flake.nix.
+inputs.den.url = "github:denful/den/v0.20.0";
+```
+
+This selects [v0.20.0](https://github.com/denful/den/releases/tag/v0.20.0),
+published on November 10, 2026 UTC. Use the
+[v0.20.0 manual](https://den.denful.dev/v0.20.0/) for that release. Manuals
+are published for v0.17.0 and later, at `https://den.denful.dev/<tag>/`. For
+older releases, read their release notes.
+
+Before changing releases, read the [release notes](https://github.com/denful/den/releases)
+and [What's Changed in Den](/getting-started/whats-changed/). To select another release, change
+the version tag in the URL.
+
+## Update the lock file
+
+Run this from your flake directory after changing the URL or when you want
+to advance `main` or `latest`.
+
+```sh
+nix flake update den
+```
+
+Your `flake.lock` records the selected commit. The input stays at that commit
+until you update it. Commit the lock file to share the same selection with
+other users of your flake.
+
+## Den dependencies
+
+Den's flake declares no inputs. Its flake module uses the `lib` supplied by
+the importing Nix module system. While it evaluates, Den fetches two more
+libraries with `builtins.fetchTarball`, at the revisions pinned in its
+`templates/ci/flake.lock`: [nix-effects](/reference/lib/#denlibfx), and the
+gen hub, which in turn fetches its `gen-*` libraries. A flake input named
+`nix-effects` or `gen` in your own flake replaces the pinned copy. Some Den templates use
+[import-tree](https://github.com/denful/import-tree) to load their modules.
+See [Library vs Framework](/extending-den/library-or-framework/) for ways
+to use Den.

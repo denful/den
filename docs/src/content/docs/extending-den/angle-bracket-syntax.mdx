@@ -1,0 +1,86 @@
+---
+title: "Angle-bracket syntax"
+description: Select aspects, namespaced aspects, and batteries with Den's angle-bracket syntax.
+---
+
+Use angle brackets when a long aspect path makes an include list hard
+to read. Set Den’s `__findFile` as a module argument and name that
+argument in each module that uses the syntax.
+
+## Enable angle brackets
+
+Add this module to a flake that imports `inputs.den.flakeModule` and
+supplies `nixpkgs`. Keep your existing state version if you adapt
+the example.
+
+```nix
+{ den, inputs, __findFile, ... }:
+{
+  imports = [ (inputs.den.namespace "tools" false) ];
+  _module.args.__findFile = den.lib.__findFile;
+
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.hostName = "lab-igloo";
+
+  den.aspects.base.nixos.environment.etc."base.txt".text = "base";
+  den.aspects.profile.editor.nixos.environment.etc."profile.txt".text = "profile editor";
+  tools.editor.nixos.environment.etc."tools.txt".text = "namespace editor";
+
+  den.aspects.igloo.includes = [
+    <base>
+    <profile/editor>
+    <tools/editor>
+    <den/hostname>
+  ];
+}
+```
+
+In `nixosConfigurations.igloo.config`, the three aspects create
+`/etc/base.txt`, `/etc/profile.txt`, and `/etc/tools.txt`. The hostname
+battery sets `networking.hostName` to `"lab-igloo"`. Defining these
+aspects makes them available. The host’s `includes` selects them.
+
+The assignment to `_module.args.__findFile` supplies the lookup function.
+Naming `__findFile` in the function header puts it in scope for
+the bracket expressions. If several files use brackets, set the
+argument once and bind it in each file.
+
+## Lookup rules
+
+Den splits the path at slashes and dots. For example, `<tools/editor>`
+and `<tools.editor>` resolve to the same value.
+
+| Path | Resolves to |
+| --- | --- |
+| `<den/hostname>` | `den.batteries.hostname`. A registered battery takes precedence immediately after `den`. |
+| `<den.batteries.hostname>` | The same battery, accessed through the general `den.*` lookup. |
+| `<base>` | A top-level aspect, `den.aspects.base`. |
+| `<profile/editor>` | A direct nested aspect, `den.aspects.profile.editor`. |
+| `<tools/editor>` | `den.ful.tools.editor` when no top-level aspect is named `tools`. |
+
+For a name other than `den`, Den looks in `den.aspects` before looking
+in `den.ful`. If an aspect and a namespace share a name, use direct
+attribute access to select the namespace. See [Share with Namespaces](/extending-den/namespaces/)
+and [Configure Aspects](/aspects/configuring-aspects/) for the underlying
+attribute paths.
+
+## Fix a lookup that fails
+
+| Error | What to check |
+| --- | --- |
+| `Namespace 'tools' has no aspect 'missing'` | Check the aspect name in `den.ful.tools` or in the exported namespace. |
+| `Aspect 'profile' has no key 'missing' (checked direct and provides)` | Check the child key under `den.aspects.profile`. |
+| `Aspect not found: missing-root` | Check the first path segment against `den.aspects` and `den.ful`. |
+| `file 'base' was not found in the Nix search path (add it using $NIX_PATH or -I)` | Bind Den’s `__findFile` in the module using the bracket path. The message comes from Nix’s ordinary lookup. |
+
+Den exposes ordinary `provides` children as direct keys. For example,
+`<foo/child>` uses the direct alias for `foo.provides.child` and emits no
+warning. Den tries `provides` only when the direct key is absent or
+`null`. For example, a `foo.provides.policyEnforcement` child falls
+back when the direct `policyEnforcement` option is `null`:
+
+```text
+evaluation warning: den: bracket path uses 'provides.policyEnforcement' — migrate to direct nesting at key 'policyEnforcement'
+```
+
+Use a child name that is available for [direct nesting](/aspects/configuring-aspects/#nested-aspects).

@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/explanation/class-modules.mdx. Cells evaluate on
+# Backs docs/src/content/docs/core-concepts/classes.mdx. Cells evaluate on
 # den's real defaults (plain evalModules, transition defaults on) plus the
 # page's printed shared setup.
 { inputs, lib, ... }:

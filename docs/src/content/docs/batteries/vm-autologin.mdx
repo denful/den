@@ -1,0 +1,25 @@
+---
+title: "den.batteries.vm-autologin"
+description: "Configure automatic TTY1 login in the NixOS VM variant."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Configures automatic TTY1 login on NixOS VMs via a systemd getty override. NixOS VMs only.
+
+Call it with the login account name as a string. Include it in the NixOS host’s aspect.
+
+```nix
+# Partial. Add to a Den module.
+den.aspects.laptop.includes = [
+  (den.batteries.vm-autologin "alice")
+];
+```
+
+The example adds `getty@tty1` under `virtualisation.vmVariant.systemd.services`. The setting applies to the VM variant.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/vm-autologin.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/vm-autologin.nix)
+</Aside>
+
+[All batteries](/batteries/)
