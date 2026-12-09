@@ -1,6 +1,6 @@
 # Backed examples for docs/src/content/docs/explanation/resolving-scopes.mdx.
 # Each cell pairs a variant with its control (the same setup with the other
-# variant), so every difference the page states is observed here.
+# variant), so every difference the page states is checked here.
 { inputs, lib, ... }:
 let
   evaluate =
@@ -35,6 +35,7 @@ let
       name: builtins.elem "wheel" ((igloo cfg).users.users.${name}.extraGroups or [ ])
     );
   etc = cfg: name: (igloo cfg).environment.etc.${name}.text or null;
+  fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   # Which users got the admin aspect, and whether the host's own scope did.
   admins =
     policy:
@@ -140,12 +141,49 @@ let
       (den.lib.policy.resolve.to.withIncludes "user" [ den.aspects.admin ] { })
     ]
     ++ map (user: den.lib.policy.resolve.to "user" { inherit user; }) (lib.attrValues host.users);
+  # tux resolved twice, once with withIncludes [ admin ] and once without.
+  withAdmin =
+    den: host:
+    den.lib.policy.resolve.to.withIncludes "user" [ den.aspects.admin ] { user = host.users.tux; };
+  plainTux = den: host: den.lib.policy.resolve.to "user" { user = host.users.tux; };
+  twoPolicies =
+    adminName: plainName:
+    let
+      cfg = evaluate [
+        (
+          { den, ... }:
+          {
+            den.aspects.admin = {
+              user.extraGroups = [ "wheel" ];
+              nixos.environment.etc.admin.text = "admin";
+            };
+            den.policies.${adminName} = { host, ... }: [ (withAdmin den host) ];
+            den.policies.${plainName} = { host, ... }: [ (plainTux den host) ];
+            den.aspects.igloo.includes = [
+              den.policies.${adminName}
+              den.policies.${plainName}
+            ];
+          }
+        )
+      ];
+    in
+    groups cfg // { host = etc cfg "admin"; };
+
+  describeUser =
+    { den, ... }:
+    {
+      den.aspects.describe =
+        { user, ... }:
+        {
+          user.description = "user ${user.name}";
+        };
+      den.schema.user.includes = [ den.aspects.describe ];
+    };
 in
 {
   flake.tests.docs-resolving-scopes = {
-    # Enrichment at the host scope is visible to the user scopes resolved
-    # under it.
-    test-enrichment-reaches-child-scopes = {
+    # A value published at the host scope reaches the user scopes under it.
+    test-value-reaches-child-scopes = {
       expr = descriptions (evaluate [
         (usersWith (resolve: user: resolve.to "user" { inherit user; }))
         describeWithGreeting
@@ -176,17 +214,7 @@ in
             mk:
             descriptions (evaluate [
               (usersWith mk)
-              (
-                { den, ... }:
-                {
-                  den.aspects.describe =
-                    { user, ... }:
-                    {
-                      user.description = "user ${user.name}";
-                    };
-                  den.schema.user.includes = [ den.aspects.describe ];
-                }
-              )
+              describeUser
             ])
           )
           [
@@ -199,9 +227,9 @@ in
       };
     };
 
-    # Without `.to`, a non-entity binding beside the entity binding enriches
-    # the CURRENT scope: one merged value, seen by the host and every user.
-    # With `.to`, every binding goes into the new scope only.
+    # Without `.to`, a non-entity binding beside the entity binding goes to
+    # the current scope: one value, seen by the host and every user. With
+    # `.to`, every binding goes into the new scope only.
     test-extra-binding-plain-vs-to =
       let
         run =
@@ -249,10 +277,24 @@ in
         };
       };
 
+    # `.to` with the record bound under another name, or with no record, is
+    # an error. The control binds it under the kind's name.
+    test-to-needs-the-kind-binding = {
+      expr = map (mk: fails (descriptions (evaluate [ (usersWith mk) ]))) [
+        (resolve: user: resolve.to "user" { member = user; })
+        (resolve: _: resolve.to "user" { flag = true; })
+        (resolve: user: resolve.to "user" { inherit user; })
+      ];
+      expected = [
+        true
+        true
+        false
+      ];
+    };
+
     # The MicroVM pattern: `.to` a different kind, carrying the existing host.
-    # The kind's own includes run with `host` in context. The control resolves
-    # `host` again: the host kind's includes do not contain `audit`, so it never
-    # runs, until the resolve attaches it with withIncludes.
+    # The kind's own includes run with `host` in context. Resolving `host`
+    # again does not run them, unless the resolve attaches them itself.
     test-to-another-kind-with-same-entity =
       let
         run =
@@ -288,95 +330,15 @@ in
         };
       };
 
-    # A binding whose name is not an entity kind enriches; no user scope opens.
-    test-misnamed-binding-is-enrichment = {
-      expr = descriptions (evaluate [
-        (usersWith (resolve: user: resolve { member = user; }))
-        (
-          { den, ... }:
-          {
-            den.aspects.describe =
-              { user, ... }:
-              {
-                user.description = "user ${user.name}";
-              };
-            den.schema.user.includes = [ den.aspects.describe ];
-          }
-        )
-      ]);
-      expected = {
-        pingu = null;
-        tux = null;
-      };
-    };
-
-    # `.to` does not rename a binding: a record bound under another name opens
-    # no user entity, and nothing reports it. The control binds `user`.
-    test-to-without-its-binding = {
-      expr =
-        map
-          (
-            mk:
-            descriptions (evaluate [
-              (usersWith mk)
-              (
-                { den, ... }:
-                {
-                  den.aspects.describe =
-                    { user, ... }:
-                    {
-                      user.description = "user ${user.name}";
-                    };
-                  den.schema.user.includes = [ den.aspects.describe ];
-                }
-              )
-            ])
-          )
-          [
-            (resolve: user: resolve.to "user" { member = user; })
-            (resolve: user: resolve.to "user" { inherit user; })
-          ];
-      expected = [
-        {
-          pingu = null;
-          tux = null;
-        }
-        {
-          pingu = "user pingu";
-          tux = "user tux";
-        }
-      ];
-    };
-
-    # `resolve.shared` was removed (den #866): every form throws at use. The
-    # control is the plain form.
-    test-shared-removed = {
-      expr =
-        map
-          (
-            mk: !(builtins.tryEval (builtins.deepSeq (descriptions (evaluate [ (usersWith mk) ])) true)).success
-          )
-          [
-            (resolve: user: resolve.shared { inherit user; })
-            (resolve: user: resolve.shared.to "user" { inherit user; })
-            (resolve: user: resolve.shared.withIncludes [ ] { inherit user; })
-            (resolve: user: resolve { inherit user; })
-          ];
-      expected = [
-        true
-        true
-        true
-        false
-      ];
-    };
-
-    # withIncludes attaches the aspect to that one resolve's scope; an include
-    # returned beside the resolves goes to every entity the policy resolves.
+    # withIncludes attaches the aspect to that one resolve's entity; an
+    # include returned beside the resolves goes to every entity the policy
+    # resolves. Neither reaches the host.
     test-withincludes-vs-include-alongside = {
       expr = {
         withIncludes = admins withIncludesOnTux;
         alongside = admins includeAlongside;
         plainWithIncludes = admins (withIncludesForm (resolve: resolve.withIncludes));
+        includeOnly = admins includeOnly;
       };
       expected = {
         withIncludes = {
@@ -394,13 +356,18 @@ in
           tux = true;
           host = null;
         };
+        includeOnly = {
+          pingu = false;
+          tux = false;
+          host = "admin";
+        };
       };
     };
 
-    # An include beside one policy's resolve, when another policy resolves
-    # pingu at the same scope. With an explicit target (`.to`) the include
-    # stays with its own policy's entities; without one it reaches pingu too.
-    test-include-alongside-across-policies =
+    # An include beside one policy's resolve stays with that policy's
+    # entities, with or without `.to`: pingu, resolved by another policy at
+    # the same scope, never gets it.
+    test-include-alongside-stays-with-its-policy =
       let
         run =
           mk:
@@ -433,130 +400,63 @@ in
           to = run (resolve: resolve.to "user");
           plain = run (resolve: resolve);
         };
-        expected = {
-          to = {
-            pingu = false;
-            tux = true;
-          };
-          plain = {
-            pingu = true;
-            tux = true;
-          };
-        };
+        expected = lib.genAttrs [ "to" "plain" ] (_: {
+          pingu = false;
+          tux = true;
+        });
       };
 
-    # withIncludes attaches only when its resolve is the first one for that
-    # entity: resolved first without it, tux never gets admin.
-    test-withincludes-needs-first-resolve =
-      let
-        withAdmin =
-          den: host:
-          den.lib.policy.resolve.to.withIncludes "user" [ den.aspects.admin ] { user = host.users.tux; };
-        plainTux = den: host: den.lib.policy.resolve.to "user" { user = host.users.tux; };
-        onePolicy = order: admins (den: { host, ... }: map (f: f den host) order);
-        # Policies at one scope run in name order, not in `includes` order.
-        twoPolicies =
-          adminName: plainName:
-          let
-            cfg = evaluate [
-              (
-                { den, ... }:
-                {
-                  den.aspects.admin = {
-                    user.extraGroups = [ "wheel" ];
-                    nixos.environment.etc.admin.text = "admin";
-                  };
-                  den.policies.${adminName} = { host, ... }: [ (withAdmin den host) ];
-                  den.policies.${plainName} = { host, ... }: [ (plainTux den host) ];
-                  den.aspects.igloo.includes = [
-                    den.policies.${adminName}
-                    den.policies.${plainName}
-                  ];
-                }
-              )
-            ];
-          in
-          groups cfg // { host = etc cfg "admin"; };
-      in
-      {
-        expr = {
-          samePolicyPlainFirst = onePolicy [
-            plainTux
-            withAdmin
-          ];
-          samePolicyAdminFirst = onePolicy [
-            withAdmin
-            plainTux
-          ];
-          twoPoliciesPlainFirst = twoPolicies "b-with-admin" "a-plain-tux";
-          twoPoliciesAdminFirst = twoPolicies "a-with-admin" "b-plain-tux";
-        };
-        expected = {
-          samePolicyPlainFirst = {
-            pingu = false;
-            tux = false;
-            host = null;
-          };
-          samePolicyAdminFirst = {
-            pingu = false;
-            tux = true;
-            host = null;
-          };
-          twoPoliciesPlainFirst = {
-            pingu = false;
-            tux = false;
-            host = null;
-          };
-          twoPoliciesAdminFirst = {
-            pingu = false;
-            tux = true;
-            host = null;
-          };
-        };
-      };
-
-    # `.to` with a binding that names nothing (no record) throws, unlike the
-    # silent `member = user` case above.
-    test-to-with-unnameable-binding-throws = {
-      expr =
-        map
-          (
-            mk: !(builtins.tryEval (builtins.deepSeq (descriptions (evaluate [ (usersWith mk) ])) true)).success
-          )
+    # withIncludes applies however many times the entity is resolved, in any
+    # order, within one policy or across two (whatever their names).
+    test-withincludes-any-order = {
+      expr = {
+        samePolicyPlainFirst = admins (
+          den:
+          { host, ... }:
           [
-            (resolve: _: resolve.to "user" { flag = true; })
-            (resolve: user: resolve.to "user" { member = user; })
-          ];
+            (plainTux den host)
+            (withAdmin den host)
+          ]
+        );
+        samePolicyAdminFirst = admins (
+          den:
+          { host, ... }:
+          [
+            (withAdmin den host)
+            (plainTux den host)
+          ]
+        );
+        twoPoliciesPlainFirst = twoPolicies "b-with-admin" "a-plain-tux";
+        twoPoliciesAdminFirst = twoPolicies "a-with-admin" "b-plain-tux";
+      };
+      expected =
+        lib.genAttrs
+          [
+            "samePolicyPlainFirst"
+            "samePolicyAdminFirst"
+            "twoPoliciesPlainFirst"
+            "twoPoliciesAdminFirst"
+          ]
+          (_: {
+            pingu = false;
+            tux = true;
+            host = null;
+          });
+    };
+
+    # withIncludes on a resolve that names no entity (enrichment-only or empty
+    # bindings) is an error. The control resolves tux.
+    test-withincludes-needs-an-entity = {
+      expr = map (policy: fails (admins policy)) [
+        withIncludesOnEnrichment
+        withIncludesEmpty
+        withIncludesOnTux
+      ];
       expected = [
+        true
         true
         false
       ];
-    };
-
-    # withIncludes on enrichment-only or empty bindings: the include goes nowhere.
-    test-withincludes-dropped = {
-      expr = {
-        enrichment = admins withIncludesOnEnrichment;
-        empty = admins withIncludesEmpty;
-        includeOnly = admins includeOnly;
-      };
-      expected = {
-        enrichment = {
-          pingu = false;
-          tux = false;
-          host = null;
-        };
-        empty = {
-          pingu = false;
-          tux = false;
-          host = null;
-        };
-        includeOnly = {
-          pingu = false;
-          tux = false;
-          host = "admin";
-        };
-      };
     };
   };
 }
