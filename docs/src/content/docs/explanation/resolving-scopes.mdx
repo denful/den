@@ -141,6 +141,38 @@ policies use it (`resolve.to "host"`, `resolve.to "flake-system"`), as do
 the [fleet demo](/tutorials/fleet-demo/) and the
 [ACL environments guide](/guides/acl-environments/).
 
+### Entering a different kind with the same entity
+
+`resolve.to` can name a kind other than the one the record belongs to.
+Den then runs that kind's schema includes and policies, and the record you
+pass stays available to them as context. In this example, the
+`audit-host` kind's include runs with the existing host bound, and the
+igloo configuration gets `/etc/audit` set to `"audited igloo"`:
+
+```nix
+# Partial. Add to the common module.
+den.aspects.audit = { host, ... }: {
+  nixos.environment.etc.audit.text = "audited ${host.name}";
+};
+den.schema.audit-host.includes = [ den.aspects.audit ];
+den.policies.to-audit = { host, ... }: [
+  (resolve.to "audit-host" { inherit host; })
+];
+den.aspects.igloo.includes = [ den.policies.to-audit ];
+```
+
+With `resolve.to "host" { inherit host; }` instead, `audit-host`'s
+includes never run, and igloo has no `/etc/audit`.
+
+The [MicroVM template](/tutorials/microvm/) uses this pattern. In
+[`microvm-integration.nix`](https://github.com/denful/den/blob/main/templates/microvm/modules/microvm-integration.nix),
+`host-to-microvm-host` returns `resolve.to "microvm-host" { inherit host; }`
+for a host that lists guests. The `microvm-host` kind's includes then
+resolve one `microvm-guest` scope per guest, carrying the server as `host`
+and the guest as `vm`. Each guest's own OS modules come from a separate
+`den.lib.resolveEntity "host" { host = vm; }` walk inside the
+`microvm-guest` policy.
+
 ## `resolve.shared` and `resolve.shared.to`
 
 `resolve.shared bindings` and `resolve.shared.to kind bindings` take the
