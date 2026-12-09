@@ -65,7 +65,7 @@ export default defineConfig({
 			},
 		}),
 		starlight({
-			title: 'den',
+			title: 'Den',
 			social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/denful/den' }
       ],
