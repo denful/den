@@ -433,7 +433,7 @@
           };
         };
         # Force the warnings to trigger the throw.
-        callResult = builtins.tryEval (builtins.deepSeq validatorResult.warnings.condition true);
+        callResult = builtins.tryEval (builtins.deepSeq validatorResult.config.warnings.condition true);
       in
       {
         expr = callResult.success;

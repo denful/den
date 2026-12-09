@@ -17,7 +17,7 @@ let
         name:
         let
           # The option, not config._module.args: under a freeformType, config
-          # is only available once `warnings` below has been merged.
+          # may depend on diagnostics from this validator.
           mArgs = moduleArgs.options._module.args.value or { };
           hasReal =
             (builtins.tryEval (builtins.seq (mArgs.${name} or null) (mArgs ? ${name}))).value or false;
@@ -36,14 +36,18 @@ let
             "den: class module arg '${name}' collision — den-wins, module-system value shadowed"
           ]
       ) denArgNames;
-      # A target without a `warnings` option (e.g. a freeform settings
-      # submodule) gets the report as eval-time warnings instead.
-      report =
-        collisionChecks != [ ]
-        && (moduleArgs.options ? warnings || lib.foldr lib.warn false collisionChecks);
+      hasWarnings = moduleArgs.options ? warnings;
     in
     {
-      warnings = lib.mkIf report collisionChecks;
+      config =
+        lib.optionalAttrs hasWarnings {
+          warnings = lib.mkIf (collisionChecks != [ ]) collisionChecks;
+        }
+        // {
+          # Force the fallback while checking a target that has no warnings
+          # option, without contributing a definition to the target config.
+          _module.check = lib.mkIf (!hasWarnings && lib.foldr lib.warn false collisionChecks) true;
+        };
     };
 
   resolveCollisionPolicy =
