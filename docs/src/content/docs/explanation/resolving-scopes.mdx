@@ -1,6 +1,6 @@
 ---
 title: Resolving Scopes
-description: What policy.resolve does, the difference between enrichment and entity resolution, and when to use resolve, resolve.to, resolve.shared and resolve.withIncludes.
+description: What policy.resolve does, the difference between enrichment and entity resolution, and when to use resolve, resolve.to and resolve.withIncludes.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -188,43 +188,18 @@ and the guest as `vm`. Each guest's own OS modules come from a separate
 `den.lib.resolveEntity "host" { host = vm; }` walk inside the
 `microvm-guest` policy.
 
-## `resolve.shared` and `resolve.shared.to`
+## Removed: `resolve.shared`
 
-`resolve.shared bindings` and `resolve.shared.to kind bindings` take the
-same arguments as `resolve` and `resolve.to`. They mark the effect as a
-shared fan-out rather than an isolated one: Den's built-in
-`host-to-users` policy returns `resolve.shared { inherit user; }`.
-
-In the current Den, the mark changes nothing you can observe. The tests ran
-the `team` example above with all four forms, and also a case where each
-user's own policy publishes a value into its user scope (to check whether
-one user can see the other's). The results:
-
-| Form | `pingu` | `tux` | host's `/etc/team` | each user sees only its own value |
-| --- | --- | --- | --- | --- |
-| `resolve.to` | `team-pingu` | `team-tux` | not set | yes |
-| `resolve.shared.to` | `team-pingu` | `team-tux` | not set | yes |
-| `resolve` | `team-tux` | `team-tux` | `team-tux` | yes |
-| `resolve.shared` | `team-tux` | `team-tux` | `team-tux` | yes |
-
-In both forms each resolve opens its own sibling scope, and sibling scopes
-do not see each other's values. What separates the rows is `.to`, not
-`.shared`.
-
-<Aside type="note">
-The shared mark is stored on the effect, but no part of Den's resolution
-reads it. Until that changes, `resolve.shared` behaves as `resolve`, and
-`resolve.shared.to` as `resolve.to`. If you read `.shared` in Den's code or
-in a config, read it as the plain form.
-</Aside>
+`resolve.shared`, `resolve.shared.to` and `resolve.shared.withIncludes`
+behaved exactly as the plain forms, and
+[den #866](https://github.com/denful/den/pull/866) removed them. Using one is
+now an error; drop `.shared`.
 
 ## `resolve.withIncludes`
 
 `resolve.withIncludes includes bindings` resolves an entity, as `resolve`
 does, and adds the aspects in `includes` to that one entity's scope.
-`resolve.to.withIncludes kind includes bindings` and
-`resolve.shared.withIncludes includes bindings` are the same with `.to` and
-`.shared`.
+`resolve.to.withIncludes kind includes bindings` is the same with `.to`.
 
 The aspects attach only when this resolve is the first one for that entity.
 If another resolve opened the same entity's scope earlier, the scope is
@@ -248,8 +223,8 @@ den.aspects.igloo.includes = [ den.policies.my-users ];
 
 `tux` is in `wheel` and `pingu` is not. The host has no `/etc/admin`,
 because the aspect's `nixos` content stays in `tux`'s scope.
-`resolve.withIncludes` and `resolve.shared.withIncludes`, with the kind
-taken from the `user` binding, give the same result.
+`resolve.withIncludes`, with the kind taken from the `user` binding, gives
+the same result.
 
 Compare this with a `policy.include` returned beside the resolves:
 
@@ -275,9 +250,7 @@ resolved `pingu` with `resolve.to`:
 | `tux`'s resolve in the first policy | `tux` in `wheel` | `pingu` in `wheel` |
 | --- | --- | --- |
 | `resolve.to "user" { user = …; }` | yes | no |
-| `resolve.shared.to "user" { user = …; }` | yes | no |
 | `resolve { user = …; }` | yes | yes |
-| `resolve.shared { user = …; }` | yes | yes |
 
 With `.to`, the include stays with the entities its own policy resolves.
 Without `.to`, it reaches every entity resolved at that scope, including
@@ -297,7 +270,6 @@ resolve on a host.
 | Resolve an entity and pass it values of its own | `resolve.to "user" { user = record; other = value; }` |
 | Resolve several entities, each with an aspect of its own | `resolve.to.withIncludes "user" [ aspect ] { user = record; }` |
 | Resolve entities and give the same aspect to every one this policy resolves | `resolve.to` for each, plus one `policy.include aspect`; without `.to` the include also reaches entities other policies resolve at that scope |
-| You meet `resolve.shared` or `resolve.shared.to` in existing code | Read it as `resolve` or `resolve.to`; the shared mark has no effect today |
 
 ## Common mistakes
 
@@ -326,9 +298,6 @@ see one shared value. Use `resolve.to` to keep a value with its entity.
 `resolve { user = …; }` also reaches users that other policies resolve at
 the same scope. Use `resolve.to`, or `withIncludes`, to keep it with its
 own entities.
-
-**Expecting `.shared` to share values between siblings.** It does not;
-see the table above.
 
 **`withIncludes` on a resolve that opens no scope.** With enrichment-only
 bindings, as in `resolve.withIncludes [ admin ] { flag = true; }`, or with

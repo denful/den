@@ -126,7 +126,7 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
 0.17 rewrote Den's core around [effects](/explanation/effects/). That rewrite brought **policies**, the biggest new idea since parametric aspects, and **entity identity**.
 
 - **Policies** (0.17). A [policy](/explanation/policies/) states a relation between entities as a rule: given the entities it names, it returns effects that Den carries out.
-  - `resolve` (`resolve.shared` and `resolve.to`) reaches another entity, for example a host's users or a custom entity kind;
+  - `resolve` (and `resolve.to`) reaches another entity, for example a host's users or a custom entity kind;
   - `include` applies an aspect;
   - `provide` and `route` deliver content to a class or another entity;
   - `exclude`, `instantiate` and `spawn` cover the rest.
@@ -137,7 +137,7 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
   # Partial. Den's built-in host-to-users policy (already defined by Den; omits `{ lib, den, ... }: { ... }`):
   den.policies.host-to-users =
     { host, ... }:
-    map (user: den.lib.policy.resolve.shared { inherit user; })
+    map (user: den.lib.policy.resolve { inherit user; })
       (lib.attrValues host.users);
   den.schema.host.includes = [ den.policies.host-to-users ];
   ```
@@ -182,6 +182,7 @@ The same release lets a host choose what it receives (`admits`), lets a policy n
 - **The `noflake` template's `default.nix` returns the flake outputs.** `default.nix` now returns `.config.flake` directly, so hosts build with `-A nixosConfigurations.<host>` instead of `-A flake.nixosConfigurations.<host>` (`nix-shell -A den.sh` is unchanged). Existing copies keep working; to update, append `.flake` to `evalModules`, and in `modules/nh.nix` declare `options.flake.den.sh` and drop `outPrefix = [ "flake" ]` (see [No-Flake](/tutorials/noflake/)).
 - **A standalone home's `host` cannot be set.** Setting `den.homes.<system>.<home>.host` now fails with an error because `host` is derived from the home's name. Declare host options in `den.hosts` (with `class = "external"` or `intoAttr = [ ]` if Den should not build an OS config) and name the home `<user>@<host>`.
 - **A `filterBy` constraint stays within the entity that registers it.** A `filterBy` or `filterBy.global` in a host's `meta.handleWith` no longer drops matching aspects from hosts walked after it; it applies only within the registering entity, as `exclude` and `substitute` already did.
+- **`policy.resolve.shared` is removed.** It behaved exactly as `policy.resolve`, so drop `.shared`: `resolve.shared`, `resolve.shared.to` and `resolve.shared.withIncludes` become `resolve`, `resolve.to` and `resolve.withIncludes`. Using the old name is an error that says so.
 
 ## Upgrading in one jump
 
