@@ -56,7 +56,7 @@ in
         expr = igloo.environment.etc ? "pet";
         expectedError = {
           type = "ThrownError";
-          msg = "entity kind 'pet'";
+          msg = "needs the pet itself";
         };
       }
     );
@@ -72,7 +72,7 @@ in
         expr = igloo.networking.hostName;
         expectedError = {
           type = "ThrownError";
-          msg = "entity kind 'user'";
+          msg = "needs the user itself";
         };
       }
     );
