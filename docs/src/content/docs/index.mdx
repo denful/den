@@ -6,8 +6,8 @@ head:
 description: Write each feature once and choose which NixOS, nix-darwin, and Home Manager configurations receive it.
 template: splash
 hero:
-  title: Configure by feature, from laptop to fleet.
-  tagline: Den is a Nix configuration framework for NixOS, nix-darwin, and Home Manager. Keep a feature's settings together and decide which machines and users get them.
+  title: Organize your Nix setup by feature.
+  tagline: Den combines settings for things like your shell or a web service into system, home, and infrastructure configs. You choose which machines and users get each feature.
   actions:
     - text: Find your starting point
       link: "#pick-your-starting-point"
@@ -16,7 +16,9 @@ hero:
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Share shell settings across your own machines, or keep a fleet's load balancer in step with the web servers it serves.
+On a workstation that starts fresh at boot, [each feature lists the files it needs to keep](/tutorials/case-study-disks-impermanence/), so there's no separate list to maintain by hand.
+
+In a homelab or a production fleet, [the same host addresses can feed Linux routing and Kubernetes manifests](/tutorials/case-study-kubernetes/).
 
 [What is Den?](/overview/)
 
