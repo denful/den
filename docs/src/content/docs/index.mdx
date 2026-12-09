@@ -12,28 +12,13 @@ hero:
     - text: Find your starting point
       link: "#pick-your-starting-point"
       icon: right-arrow
-    - text: What is Den?
-      link: /overview/
-      variant: secondary
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Looking something up? See the [Reference](/reference/).
+Share shell settings across your own machines, or keep a fleet's load balancer in step with the web servers it serves.
 
-## Why Den
-
-### Your own machines
-
-Your laptop and desktop don't need identical configs to feel like yours. Keep the shell and editor settings you use every day together, then share them across your machines. What's specific to each machine stays there.
-
-### A homelab or a production fleet
-
-Add a web server and you shouldn't have to edit the load balancer by hand. Give the new host the web-server aspect, and a policy collects its address and port for the load balancer. In the Fleet Demo, only production web hosts are added.
-
-At either size, an aspect holds the settings for a feature. You can include it directly, or let a policy decide where it belongs from the facts you've declared.
-
-[See both examples](/overview/#the-same-ideas-at-two-scales).
+[What is Den?](/overview/)
 
 ## Pick your starting point
 
@@ -43,51 +28,4 @@ At either size, an aspect holds the settings for a feature. You can include it d
   <LinkCard title="I already use flakes" href="/guides/from-flake-to-den/" description="Add Den to your existing flake without rewriting your modules." />
 </CardGrid>
 
-## What you can do with it
-
-- [Run the Fleet Demo](/tutorials/fleet-demo/) to see how the same configuration generates a backend list and host inventory.
-- [Generate Kubernetes manifests from a NixOS fleet](/tutorials/case-study-kubernetes/).
-
-## Testimonials
-
-<div class="testimonials">
-
-> Den takes the Dendritic pattern to a whole new level, and I cannot imagine going back.\
-> — `@adda` - Very early Den adopter after using Dendritic flake-parts and Unify. [\[repo\]](https://codeberg.org/Adda/nixos-config)
-
-> I’m super impressed with den so far, I’m excited to try out some new patterns that Unify couldn’t easily do.\
-> — `@quasigod` - Author of [_Unify_](https://codeberg.org/quasigod/unify) dendritic-framework, on adopting Den. [\[repo\]](https://tangled.org/quasigod.xyz/nixconfig)
-
-> Massive work you did here!\
-> — `@drupol` - Author of [_“Flipping the Configuration Matrix”_](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/#flipping-the-configuration-matrix) Dendritic blog post.
-
-> Thanks for the awesome library and the support for non-flakes… it’s positively brilliant!. I really hope this gets wider adoption.\
-> — `@vczf` - At [`#den-lib:matrix.org`](https://matrix.to/#/#den-lib:matrix.org) channel.
-
-> Den is a playground for some very advanced concepts. I’m convinced that some of its ideas will play a role in future Nix areas. In my opinion there are some raw diamonds in Den.\
-> — `@Doc-Steve` - Author of [_Dendritic Design Guide_](https://github.com/Doc-Steve/dendritic-design-with-flake-parts)
-
-</div>
-
-## Explore by example
-
-Browse [Templates & Examples](/tutorials/overview/) or pick an example below.
-
-<CardGrid>
-  <LinkCard title="Templates & Examples" href="/tutorials/overview/" description="Starter templates, repository demos, and case studies compared side by side." />
-  <LinkCard title="Case Study: Kubernetes from a NixOS Fleet" href="/tutorials/case-study-kubernetes/" description="One source of truth for hosts, BGP, and the cluster manifests that depend on them." />
-  <LinkCard title="Case Study: Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
-  <LinkCard title="Quirk Recipes" href="/guides/quirk-recipes/" description="Language aspects that configure every editor, per-aspect persistence, and shared overlays." />
-  <LinkCard title="Fleet Demo" href="/tutorials/fleet-demo/" description="Environments, many hosts, and cross-host data in a runnable repository demo." />
-  <LinkCard title="MicroVM" href="/tutorials/microvm/" description="Run a MicroVM on its own, or configure a guest as part of a NixOS host." />
-</CardGrid>
-
-## Den is made possible by amazing people
-
-<a href="https://github.com/denful/den/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=denful/den" />
-</a>
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=denful/den&type=date&legend=top-left)](https://github.com/denful/den)
+[Run the Fleet Demo](/tutorials/fleet-demo/).

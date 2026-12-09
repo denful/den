@@ -44,12 +44,6 @@
   letter-spacing: -0.03em;
 }
 
-@media (width < 50rem) {
-  .hero > .logo-animation {
-    display: none;
-  }
-}
-
 .sl-markdown-content h2 {
   letter-spacing: -0.02em;
 }

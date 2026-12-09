@@ -3,12 +3,9 @@ import { Image } from 'astro:assets';
 import { LinkButton } from '@astrojs/starlight/components';
 
 const PAGE_TITLE_ID = '_top';
-import LogoAnimation from './LogoAnimation.astro';
 
 const { data } = Astro.locals.starlightRoute.entry;
 const { title = data.title, tagline, image, actions = [] } = data.hero || {};
-
-const isIndex = Astro.locals.starlightRoute.entry.id === '';
 
 const imageAttrs = {
 	loading: 'eager' as const,
@@ -34,16 +31,15 @@ if (image) {
 ---
 
 <div class="hero">
-	{isIndex && <LogoAnimation />}
-	{!isIndex && darkImage && (
+	{darkImage && (
 		<Image
 			src={darkImage}
 			{...imageAttrs}
 			class:list={{ 'light:sl-hidden': Boolean(lightImage) }}
 		/>
 	)}
-	{!isIndex && lightImage && <Image src={lightImage} {...imageAttrs} class="dark:sl-hidden" />}
-	{!isIndex && rawHtml && <div class="hero-html sl-flex" set:html={rawHtml} />}
+	{lightImage && <Image src={lightImage} {...imageAttrs} class="dark:sl-hidden" />}
+	{rawHtml && <div class="hero-html sl-flex" set:html={rawHtml} />}
 	<div class="sl-flex stack">
 		<div class="sl-flex copy">
 			<h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
@@ -119,9 +115,12 @@ if (image) {
 
 		@media (min-width: 50rem) {
 			.hero {
+				padding-block: clamp(1.5rem, calc(0.5rem + 4vmin), 4rem) 1rem;
+			}
+
+			.hero:has(> img, > .hero-html) {
 				grid-template-columns: 7fr 4fr;
 				gap: 3%;
-				padding-block: clamp(1.5rem, calc(0.5rem + 4vmin), 4rem) 1rem;
 			}
 
 			.hero > img,
