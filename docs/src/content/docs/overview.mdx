@@ -3,7 +3,7 @@ title: Documentation Overview
 description: Find the right Den documentation page for your starting point or task.
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and
 custom Nix module systems by feature instead of by host. You write a
@@ -69,7 +69,6 @@ These are the ideas the rest of the documentation builds on:
 The [Glossary](/reference/glossary/) defines each term.
 
 <CardGrid>
-  <LinkCard title="Core Principles" href="/explanation/core-principles/" description="Configure a feature once and choose which hosts, users, and homes receive it, with a runnable example." />
   <LinkCard title="Understand Den" href="/explanation/" description="Every conceptual explanation, grouped by the question it answers." />
   <LinkCard title="Diagrams" href="/explanation/diagrams/" description="Capture and render resolution graphs to see what lands where." />
 </CardGrid>
@@ -124,10 +123,7 @@ den.aspects.laptop.nixos = { host, config, pkgs, ... }: {
 
 ## How It Works
 
-The [resolution pipeline](/explanation/context-pipeline/) uses
-[algebraic effects](/explanation/effects/) to work through the hosts and users
-you declare. [Policies](/explanation/policies/) decide which entities to visit
-and which scope receives each contribution.
+Den lets you organize NixOS, nix-darwin, Home Manager, hjem, nix-maid, and custom module systems around reusable [aspects](/explanation/aspects/). A pure [algebraic effects](/explanation/effects/) pipeline resolves your aspects per host and user, giving you extensible [policies](/explanation/policies/) for fleet topology, [diagrams](/explanation/diagrams/) of what lands where, and [custom classes](/guides/custom-classes/) for any other Nix module domain.
 
 <div style="display: grid; grid-template-columns: 1fr 1fr; grid-gap: 20px;">
 <div>
@@ -158,30 +154,47 @@ flowchart BT
 
 ## Den as a library
 
-Use `den.lib` to compose any Nix module system, including
-[Terranix](/tutorials/terranix-demo/) and [nvf](/tutorials/nvf-standalone/).
-Define a [custom class](/guides/custom-classes/) to collect modules for
-your own system. Den works with plain flakes, flake-parts, and
-[without flakes](/tutorials/noflake/). See
-[Library vs Framework](/explanation/library-vs-framework/) for the boundary.
+Use `den.lib` directly to compose any Nix module domain outside NixOS, Darwin, and Home Manager — see [Library vs Framework](/explanation/library-vs-framework/).
+
+<CardGrid>
+  <Card title="Aspect-Oriented" icon="puzzle">
+    [Aspects](/explanation/aspects/) bundle NixOS, Darwin, Home Manager, or [custom class](/guides/custom-classes/) config in one composable unit. Aspects include and nest other aspects, and Den includes each named aspect once per scope.
+  </Card>
+  <Card title="Extensible Effects Pipeline" icon="right-arrow">
+    Built on [algebraic effects](/explanation/effects/) via `nix-effects`. [Policies](/explanation/policies/) shape entity topology and bind context without hardcoding host-user hierarchies.
+  </Card>
+  <Card title="No Lock-in" icon="open-book">
+    Works with flake-parts, plain flakes, or [without flakes at all](/tutorials/noflake/). Apply the same aspect composition to [Terranix](/tutorials/terranix-demo/), [nvf](/tutorials/nvf-standalone/), or your own Nix module domain.
+  </Card>
+  <Card title="Shareable Aspects & Diagrams" icon="star">
+    Publish and consume aspect libraries with [Namespaces](/guides/namespaces/), and inspect resolution graphs with [Diagrams](/explanation/diagrams/).
+  </Card>
+</CardGrid>
 
 ## Den as a framework
 
-Den adds ready-made schemas, policies, and [batteries](/reference/batteries/)
-for configuring NixOS, nix-darwin, Home Manager, hjem, and nix-maid. They
-take your declarations and build the usual Nix outputs.
+On top of `den.lib`, Den ships ready-made schemas, policies, and batteries for NixOS, nix-darwin, and user-environment tools (Home Manager, hjem, nix-maid):
 
 ```mermaid
 flowchart LR
-  Schema["den.hosts / den.users / den.homes"] --> Pipeline["Resolution"]
+  Schema["den.hosts / den.users / den.homes"] --> Pipeline["den.policies pipeline"]
   Aspects["den.aspects"] --> Pipeline
   Batteries["den.batteries"] --> Pipeline
-  Pipeline --> Out["nixosConfigurations / darwinConfigurations / homeConfigurations"]
+  Pipeline --> Resolve["Resolution"]
+  Resolve --> Out["nixos / darwin / homeConfigurations"]
 ```
 
-The [Core Principles](/explanation/core-principles/) page walks through a
-runnable example. [MicroVM](/tutorials/microvm/) shows how to extend this
-setup to a guest machine.
+<Steps>
+1. **Schema** — `den.hosts`, `den.users`, and `den.homes` declare machines, shared users, and standalone homes with extensible `den.schema` modules.
+2. **Aspects** — `den.aspects.*` bundles per-class configs (`nixos`, `darwin`, `homeManager`, or any custom class) with `includes` referencing other aspects and nested aspects forming a tree.
+3. **Policies & Batteries** — `den.policies` fan out across entity kinds (`{host}` → `{host, user}`, `{home}`) and bind context. Built-in batteries integrate Home Manager, hjem, nix-maid, WSL, and common host/user patterns.
+4. **Resolution** — Functions receive entity data automatically based on their argument shape. [Class modules](/explanation/class-modules/) accept Den context and NixOS module arguments in one function.
+5. **Output** — Each host or home is instantiated into `nixosConfigurations`, `darwinConfigurations`, or `homeConfigurations` (or your own flake outputs).
+</Steps>
+
+<LinkButton icon="right-arrow" variant="primary" href="/explanation/core-principles/">Read Core Principles</LinkButton>
+
+<LinkButton variant="minimal" href="/tutorials/microvm/">Extensibility Example: MicroVM</LinkButton>
 
 ## Project
 

@@ -31,16 +31,20 @@ settings in two module systems for each desktop host.
   services.displayManager.gdm.enable = true;
   services.desktopManager.gnome.enable = true;
 }
+```
 
+```nix
 # alice/home.nix
 {
   dconf.settings."org/gnome/desktop/interface".clock-show-weekday = true;
 }
 ```
 
-**With Den.** Put both pieces in one aspect and include it on your desktop
-hosts. `provides.to-users` sends the preferences to every user on those
-hosts who uses Home Manager.
+**With Den.** Put both pieces in one aspect, which groups a feature’s
+configuration across module systems. Include it on the desktop and leave
+the headless server out. An aspect included on a host configures the
+host. Use `provides.to-users` to pass the Home Manager settings to that
+host’s Home Manager users.
 
 ```nix
 # Partial flake module. The desktop and server hosts and their Home Manager
@@ -58,7 +62,7 @@ hosts who uses Home Manager.
 ```
 
 The desktop gets GNOME and its users see the weekday in their clocks.
-The headless server receives neither setting. [What is Den?](/overview/)
+The headless server receives neither setting. [What is Den?](/overview/#the-problem)
 
 ## Pick your starting point
 
