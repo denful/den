@@ -19,6 +19,8 @@ hero:
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
+<section class="sec">
+
 <span id="the-problem"></span>
 
 ## Organized by feature, not by machine
@@ -39,17 +41,21 @@ The same host facts can also feed other systems. In the
 [Kubernetes case study](/tutorials/case-study-kubernetes/), host addresses
 configure routing and feed the nixidy environment.
 
-<div class="home-start" id="pick-your-starting-point">
+</section>
+
+<section class="sec home-start" id="pick-your-starting-point">
 
 ## Start from where you are
 
-<ul class="home-start-links">
-  <li><a href="/tutorials/minimal/"><strong>New to Nix configs:</strong> build your first host</a></li>
-  <li><a href="/guides/from-zero-to-den/"><strong>Have <code>/etc/nixos</code>:</strong> bring your NixOS config</a></li>
-  <li><a href="/guides/from-flake-to-den/"><strong>Have a flake:</strong> adopt Den in your flake</a></li>
-</ul>
-
+<div class="home-start-links">
+  <a class="card path" href="/tutorials/minimal/"><strong>New to Nix configs:</strong> build your first host</a>
+  <a class="card path" href="/guides/from-zero-to-den/"><strong>Have <code>/etc/nixos</code>:</strong> bring your NixOS config</a>
+  <a class="card path" href="/guides/from-flake-to-den/"><strong>Have a flake:</strong> adopt Den in your flake</a>
 </div>
+
+</section>
+
+<section class="sec">
 
 <span id="the-den-way"></span>
 <span id="how-it-works"></span>
@@ -63,8 +69,8 @@ while the server receives neither setting.
 These three excerpts form one module. The fixture declares the hosts
 and users separately.
 
-<div class="home-walkthrough-step">
-<div>
+<div class="home-walkthrough-step wstep">
+<div class="wtext">
 
 ### Write the aspect
 
@@ -86,8 +92,8 @@ Keep the system Bluetooth setting and the Home Manager applet in one aspect. The
 
 </div>
 
-<div class="home-walkthrough-step">
-<div>
+<div class="home-walkthrough-step wstep">
+<div class="wtext">
 
 ### Choose the machines
 
@@ -103,8 +109,8 @@ Include Bluetooth on the laptop and desktop. The server keeps its existing confi
 
 </div>
 
-<div class="home-walkthrough-step">
-<div>
+<div class="home-walkthrough-step wstep">
+<div class="wtext">
 
 ### Give users the applet
 
@@ -130,6 +136,10 @@ checkout, run `nix develop -c just test docs-home-bluetooth`.
 
 [Read the full tutorial](/tutorials/minimal/).
 
+</section>
+
+<section class="sec">
+
 ## Explore by example
 
 <CardGrid>
@@ -145,9 +155,22 @@ Den can route user settings to [hjem](/guides/home-manager/#hjem) or
 [Terranix](/tutorials/terranix-demo/) or
 [nixidy](/tutorials/case-study-kubernetes/).
 
+</section>
+
+<section class="sec vetband">
+<div class="vetwrap">
+
 ## Already using Den?
 
-[What's changed](/whats-changed/) · [Use Den as a library or framework](/explanation/library-vs-framework/)
+<div class="vetlinks">
+  <a href="/whats-changed/">What's changed</a>
+  <a href="/explanation/library-vs-framework/">Use Den as a library or framework</a>
+</div>
+
+</div>
+</section>
+
+<section class="sec">
 
 ## Community
 
@@ -174,12 +197,22 @@ of the setup that uses them.
 
 [Read why Den exists](/motivation/).
 
+</section>
+
+<section class="sec">
+
 ## Den is made possible by amazing people
 
 <a href="https://github.com/denful/den/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=denful/den" />
 </a>
 
+</section>
+
+<section class="sec">
+
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=denful/den&type=date&legend=top-left)](https://github.com/denful/den)
+
+</section>

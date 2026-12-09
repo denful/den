@@ -33,8 +33,7 @@ if (image) {
 }
 ---
 
-<div class="hero">
-	{isIndex && <LogoAnimation />}
+<div class:list={["hero", { heroA: isIndex }]}>
 	{!isIndex && darkImage && (
 		<Image
 			src={darkImage}
@@ -44,9 +43,14 @@ if (image) {
 	)}
 	{!isIndex && lightImage && <Image src={lightImage} {...imageAttrs} class="dark:sl-hidden" />}
 	{!isIndex && rawHtml && <div class="hero-html sl-flex" set:html={rawHtml} />}
-	<div class="sl-flex stack">
+	<div class:list={["sl-flex stack", { heroCopy: isIndex }]}>
 		<div class="sl-flex copy">
-			<h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
+			{isIndex ? (
+				<div class="titleRow">
+					<h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
+					<LogoAnimation />
+				</div>
+			) : <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />}
 			{tagline && <div class="tagline" set:html={tagline} />}
 		</div>
 		{

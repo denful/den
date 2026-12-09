@@ -8,6 +8,23 @@ import starlightLinksValidator from 'starlight-links-validator';
 import { unified } from '@astrojs/markdown-remark';
 import { wholeTokenTextMarkers } from './src/ec-whole-token-markers.mjs';
 
+// Match the mockup's code panels in both page themes.
+const mockupCodeThemes = /** @type {const} */ (['dark', 'light']).map((type) => ({
+	name: `den-mockup-${type}`,
+	type,
+	colors: {
+		'editor.background': type === 'dark' ? '#080b11' : '#0e1420',
+		'editor.foreground': '#d6dce8',
+	},
+	settings: [
+		{ scope: ['keyword', 'storage', 'constant'], settings: { foreground: '#8fb0ff' } },
+		{ scope: ['variable', 'entity.name.function'], settings: { foreground: '#7dd3c0' } },
+		{ scope: ['string'], settings: { foreground: '#a6d189' } },
+		{ scope: ['comment'], settings: { foreground: '#747e92', fontStyle: 'italic' } },
+		{ scope: ['punctuation'], settings: { foreground: '#9aa4b6' } },
+	],
+}));
+
 // https://astro.build/config
 export default defineConfig({
 	// Canonical URLs, the sitemap and Open Graph tags are built against this;
@@ -66,6 +83,7 @@ export default defineConfig({
 		starlight({
 			title: 'den',
 			expressiveCode: {
+				themes: mockupCodeThemes,
 				plugins: [wholeTokenTextMarkers()],
 			},
 			social: [
