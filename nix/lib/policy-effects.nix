@@ -182,13 +182,18 @@ in
       withIncludes = mkResolveWith;
       # A thunk, so it throws at first use, where the caller is.
       shared = throw ''
-        den: `policy.resolve.shared` was removed. It behaved exactly as the plain form, so drop `.shared`:
+        den: `policy.resolve.shared` was removed. Delete `.shared` and your config works as before:
 
-          policy.resolve.shared bindings                  ->  policy.resolve bindings
-          policy.resolve.shared.to kind bindings          ->  policy.resolve.to kind bindings
-          policy.resolve.shared.withIncludes incs binds   ->  policy.resolve.withIncludes incs binds
+          resolve.shared { ... }                       ->  resolve { ... }
+          resolve.shared.to "kind" { ... }             ->  resolve.to "kind" { ... }
+          resolve.shared.withIncludes [ ... ] { ... }  ->  resolve.withIncludes [ ... ] { ... }
 
-        The trace may not show where it's called; search your configuration for `resolve.shared`.
+        Nix may not show which file this came from; search your config for `resolve.shared`.
+
+        If you added `.shared` so that settings would also reach the parent (for example, a
+        container's settings landing on its host), it never did that. Whether settings reach the
+        parent depends on the kind you resolve into: a kind with no entity of its own, like the
+        MicroVM template's `microvm-host`, hands its settings to the parent.
       '';
       # resolve.to "kind" { bindings } — explicit target kind for routing.
       to = {
