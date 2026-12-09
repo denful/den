@@ -28,7 +28,7 @@ The examples use one host with two users. They turn off the built-in
 
 ```nix
 # Partial. The common module every example below adds to.
-{ den, ... }:
+{ den, lib, ... }:
 {
   den.default.nixos.system.stateVersion = "25.11";
   den.migrations.user-host-content.acknowledged = true;
@@ -98,8 +98,9 @@ nothing else.
 
 ## `resolve.to`
 
-`resolve.to kind bindings` always opens a new scope for `kind`. Every
-binding goes into that new scope, and none into the current one.
+`resolve.to kind bindings` opens a new scope for `kind` whenever the
+bindings are not empty. Every binding goes into that new scope, and none
+into the current one.
 
 The difference from plain `resolve` shows when you add a plain value beside
 the entity binding. Each user here gets its own `team` value:
@@ -178,6 +179,11 @@ does, and adds the aspects in `includes` to that one entity's scope.
 `resolve.shared.withIncludes includes bindings` are the same with `.to` and
 `.shared`.
 
+The aspects attach only when this resolve is the first one for that entity.
+If another resolve opened the same entity's scope earlier, the scope is
+reused and `withIncludes` adds nothing to it (see
+[Common mistakes](#common-mistakes)).
+
 Here only `tux` gets the `admin` aspect:
 
 ```nix
@@ -210,12 +216,25 @@ den.policies.my-users = { host, ... }: [
 ```
 
 Now both users are in `wheel`, and the host still has no `/etc/admin`. An
-include returned by a policy that also resolves entities goes to every
-entity that policy resolves, not to the scope the policy runs in. It does
-not reach an entity a different policy resolves: when `pingu` was resolved
-by a second policy, only `tux` got `admin`. A policy that returns the
-include and no resolve puts it in its own scope; then the host had
-`/etc/admin` and neither user was in `wheel`.
+include returned by a policy that also resolves entities goes to the
+entities resolved, not to the scope the policy runs in. A policy that
+returns the include and no resolve puts it in its own scope; then the host
+had `/etc/admin` and neither user was in `wheel`.
+
+Which entities get it depends on `.to`. In the tests, a policy resolved
+`tux` and returned the include, and a second policy at the same scope
+resolved `pingu` with `resolve.to`:
+
+| `tux`'s resolve in the first policy | `tux` in `wheel` | `pingu` in `wheel` |
+| --- | --- | --- |
+| `resolve.to "user" { user = …; }` | yes | no |
+| `resolve.shared.to "user" { user = …; }` | yes | no |
+| `resolve { user = …; }` | yes | yes |
+| `resolve.shared { user = …; }` | yes | yes |
+
+With `.to`, the include stays with the entities its own policy resolves.
+Without `.to`, it reaches every entity resolved at that scope, including
+ones another policy resolves.
 
 Reach for `withIncludes` when one policy resolves several entities and only
 some of them should get an aspect. Den's home environment integrations,
@@ -230,8 +249,8 @@ resolve on a host.
 | Resolve an entity, binding only its record | `resolve { user = record; }` or `resolve.to "user" { user = record; }` |
 | Resolve an entity and pass it values of its own | `resolve.to "user" { user = record; other = value; }` |
 | Resolve several entities, each with an aspect of its own | `resolve.to.withIncludes "user" [ aspect ] { user = record; }` |
-| Resolve entities and give the same aspect to every one this policy resolves | `resolve.to` for each, plus one `policy.include aspect` |
-| Shared fan-out | `resolve.shared`, `resolve.shared.to`; today these behave as the plain forms |
+| Resolve entities and give the same aspect to every one this policy resolves | `resolve.to` for each, plus one `policy.include aspect`; without `.to` the include also reaches entities other policies resolve at that scope |
+| You meet `resolve.shared` or `resolve.shared.to` in existing code | Read it as `resolve` or `resolve.to`; the shared mark has no effect today |
 
 ## Common mistakes
 
@@ -246,11 +265,20 @@ unset.
 user; }` opens a scope of kind `user`, but nothing is bound to `user` in
 it, so aspects that ask for `{ user, ... }` never run. Den reports no
 error. Bind the record under the kind's name:
-`resolve.to "user" { user = record; }`.
+`resolve.to "user" { user = record; }`. Den is silent here because the
+record under `member` still gives the new scope a name. A binding that
+names nothing, as in `resolve.to "user" { flag = true; }`, fails with
+`den: entity kind 'user' was resolved at scope '…' with no binding that
+names it`.
 
 **Extra values without `.to`.** `resolve { inherit user; team = …; }` puts
 `team` in the current scope, not the user's, so every user and the host
 see one shared value. Use `resolve.to` to keep a value with its entity.
+
+**An include beside a plain `resolve`.** A `policy.include` returned next to
+`resolve { user = …; }` also reaches users that other policies resolve at
+the same scope. Use `resolve.to`, or `withIncludes`, to keep it with its
+own entities.
 
 **Expecting `.shared` to share values between siblings.** It does not;
 see the table above.
@@ -260,6 +288,16 @@ bindings, as in `resolve.withIncludes [ admin ] { flag = true; }`, or with
 empty bindings, as in `resolve.to.withIncludes "user" [ admin ] { }`, the
 aspects are dropped. They reach neither the current scope nor any user,
 and Den reports no error.
+
+**`withIncludes` on an entity already resolved.** When `tux` is resolved
+twice at a scope, once with `withIncludes [ admin ]` and once without,
+`admin` lands only if the `withIncludes` resolve comes first. Resolved the
+other way round, `tux` is not in `wheel`. Within one policy, the order is
+the order of the returned list. Across two policies at one scope, the
+tests found that the policy names set the order, not the order of
+`includes`: `admin` landed with the policies named `a-with-admin` and
+`b-plain-tux`, and not with `b-with-admin` and `a-plain-tux`. Attach the
+aspects on the resolve that opens the entity.
 
 ## See also
 
