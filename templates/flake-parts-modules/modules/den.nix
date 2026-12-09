@@ -10,6 +10,7 @@
   den.hosts.x86_64-linux.igloo.users.tux = { };
 
   den.aspects.igloo = {
+    nixos.system.stateVersion = "25.11";
     # User TODO: Remove for real host
     nixos.fileSystems."/".device = "/dev/no-boot";
     nixos.fileSystems."/".fsType = "auto";
