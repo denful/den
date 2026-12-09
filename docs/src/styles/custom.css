@@ -50,3 +50,33 @@ a, code, code * {
 .top-level > li > details > ul a span {
   font-family: var(--font-jetbrains-mono);
 }
+
+html:has(.home-walkthrough-step) .sl-markdown-content > .sl-heading-wrapper.level-h2 {
+  margin-block-start: 2.5em;
+  padding-block-start: 0.9em;
+  border-block-start: 1px solid var(--sl-color-hairline);
+}
+
+.home-walkthrough-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding-block: 1.25rem;
+  border-block-start: 1px solid var(--sl-color-hairline);
+}
+
+.sl-markdown-content .home-walkthrough-step :is(h3, .sl-heading-wrapper, .expressive-code) {
+  margin-block-start: 0;
+}
+
+.home-docs-index .sl-link-card {
+  padding: 0.75rem 1rem;
+}
+
+@media (min-width: 50rem) {
+  .home-walkthrough-step {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 2rem;
+  }
+}

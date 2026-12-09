@@ -12,22 +12,29 @@ hero:
     - text: Build your first host
       link: /tutorials/minimal/
       icon: right-arrow
+    - text: Bring a plain NixOS config
+      link: /guides/from-zero-to-den/
+      variant: minimal
+    - text: Add Den to a flake
+      link: /guides/from-flake-to-den/
+      variant: minimal
+    - text: What is Den?
+      link: /overview/
+      variant: minimal
+    - text: Why Den?
+      link: /motivation/
+      variant: minimal
 ---
 
 import { CardGrid, LinkButton, LinkCard } from '@astrojs/starlight/components';
+
+<span id="pick-your-starting-point"></span>
 
 ## Organized by feature, not by machine
 
 Most Nix configurations are organized by machine: a `configuration.nix` for each host, a `home.nix` for each user. A feature you care about, such as your shell, a VPN, or Bluetooth on your laptops, ends up spread across those files and split between NixOS and Home Manager, with values passed through `specialArgs` to reach the modules that need them. Adding a machine means copying. Changing the feature means finding every copy.
 
 Den organizes the same configuration by feature. Each feature lives in one aspect, with its NixOS, nix-darwin, and Home Manager settings side by side. You include it on the machines that need it, and a policy can decide which users get what from facts you've declared. When features need to share data, Den carries it between hosts: in the [Fleet Demo](/tutorials/fleet-demo/), the load balancer's backends follow the web servers you declare, and in the [Kubernetes case study](/tutorials/case-study-kubernetes/), the same host data configures routing and feeds the cluster's manifests.
-
-<p id="pick-your-starting-point">
-  <a href="/guides/from-zero-to-den/">Bring a plain NixOS config</a> ·
-  <a href="/guides/from-flake-to-den/">Add Den to a flake</a>
-</p>
-
-[What is Den?](/overview/) · [Why Den?](/motivation/)
 
 ## Testimonials
 
@@ -66,7 +73,19 @@ users/alice/home.nix            # enable the Blueman applet
 The laptop and desktop get Bluetooth, and their Home Manager users get the
 Blueman applet. The server gets neither.
 
-```nix
+These three excerpts form one module. The hosts and users are declared
+separately in the fixture.
+
+<div class="home-walkthrough-step">
+<div>
+
+### Write the aspect
+
+Keep the system Bluetooth setting and the Home Manager applet in one aspect. The aspect also includes the policy that delivers the applet.
+
+</div>
+
+```nix title="modules/bluetooth.nix (part 1 of 3)"
 # Partial: the fixture declares the hosts and Home Manager users.
 { den, lib, ... }:
 {
@@ -76,23 +95,53 @@ Blueman applet. The server gets neither.
     includes = [ den.policies.bluetooth-applet ];
   };
 
+```
+
+</div>
+
+<div class="home-walkthrough-step">
+<div>
+
+### Choose the machines
+
+Include Bluetooth on the laptop and desktop. The server keeps its existing configuration.
+
+</div>
+
+```nix title="modules/bluetooth.nix (part 2 of 3)"
   den.aspects.laptop.includes = [ den.aspects.bluetooth ];
   den.aspects.desktop.includes = [ den.aspects.bluetooth ];
 
+```
+
+</div>
+
+<div class="home-walkthrough-step">
+<div>
+
+### Give users the applet
+
+On the selected hosts, the policy gives the applet to users who use Home Manager.
+
+</div>
+
+```nix title="modules/bluetooth.nix (part 3 of 3)"
   den.policies.bluetooth-applet = { user, ... }:
     lib.optional (lib.elem "homeManager" user.classes)
       (den.lib.policy.include den.aspects.bluetooth.applet);
 }
 ```
 
+</div>
+
 Compose the feature instead of copying it between files.
 
-Including the aspect also activates its policy, which adds the applet
-for users who use Home Manager. Den can give an aspect its host and user
-context without you threading those values through `specialArgs`.
+Den can give an aspect its host and user context without you threading
+those values through `specialArgs`. The runnable fixture is in
+`templates/ci/modules/docs-examples/home-bluetooth.nix`. From the Den
+checkout, run `nix develop -c just test docs-home-bluetooth`.
 
-The runnable fixture is in `templates/ci/modules/docs-examples/home-bluetooth.nix`.
-From the Den checkout, run `nix develop -c just test docs-home-bluetooth`.
+[Read the full tutorial](/tutorials/minimal/).
 
 ## How it works
 
@@ -139,7 +188,8 @@ module system.
 
 Den supplies ready-made schemas, routing, and integrations for NixOS,
 nix-darwin, and home environments, including hosted and standalone Home
-Manager, hjem, and nix-maid. Custom classes can feed other tools, such
+Manager, [hjem](/guides/home-manager/#hjem), and
+[nix-maid](/guides/home-manager/#nix-maid). Custom classes can feed other tools, such
 as [Terranix](/tutorials/terranix-demo/) and
 [nixidy](/tutorials/case-study-kubernetes/). The
 [resolution pipeline](/explanation/context-pipeline/) explains how Den
@@ -148,6 +198,17 @@ assembles the outputs.
 <LinkButton icon="right-arrow" variant="primary" href="/explanation/core-principles/">Read Core Principles</LinkButton>
 
 <LinkButton variant="minimal" href="/tutorials/microvm/">Extensibility Example: MicroVM</LinkButton>
+
+## Already using Den?
+
+<div class="home-docs-index">
+<CardGrid>
+  <LinkCard title="Reference" href="/reference/" description="Look up options, functions, and batteries." />
+  <LinkCard title="What's changed" href="/whats-changed/" description="Read release notes and upgrade guidance." />
+  <LinkCard title="Advanced concepts" href="/explanation/" description="See how policies, quirks, and custom classes work." />
+  <LinkCard title="Examples & case studies" href="/tutorials/overview/" description="Find templates and see how real fleets fit together." />
+</CardGrid>
+</div>
 
 ## Den is made possible by amazing people
 
