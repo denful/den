@@ -17,7 +17,8 @@ let
       text =
         let
           command = getCommand item;
-          attr = if command == "home" then "" else lib.concatStringsSep "." (outPrefix ++ item.intoAttr);
+          path = published item;
+          attr = if command == "home" then "" else lib.concatStringsSep "." (outPrefix ++ path);
           from =
             (
               if fromFlake then
@@ -31,7 +32,7 @@ let
             )
             ++ (lib.optionals (command == "home") [
               "-c"
-              item.name
+              (lib.last path)
             ]);
 
           args = lib.concatStringsSep " " (from ++ defaultArgs);
@@ -59,8 +60,24 @@ let
   );
   homes = lib.concatMap lib.attrValues (lib.attrValues den.homes);
 
-  hostApps = args: pkgs: map (os args pkgs) hosts;
-  homeApps = args: pkgs: map (hm args pkgs) homes;
+  # The output path den publishes: a name on two systems becomes `name@system`,
+  # as in aspects/fx/edges/instantiate.nix (disambiguate).
+  published =
+    item:
+    let
+      same = lib.filter (i: i.intoAttr == item.intoAttr) (hosts ++ homes);
+      multiSystem = builtins.length (lib.unique (map (i: i.system) same)) > 1;
+    in
+    if multiSystem then
+      lib.init item.intoAttr ++ [ "${lib.last item.intoAttr}@${item.system}" ]
+    else
+      item.intoAttr;
+
+  # Like flake packages, each system's set has only the items on that system.
+  onSystem = pkgs: lib.filter (i: i.system == pkgs.stdenv.hostPlatform.system);
+
+  hostApps = args: pkgs: map (os args pkgs) (onSystem pkgs hosts);
+  homeApps = args: pkgs: map (hm args pkgs) (onSystem pkgs homes);
   denApps = args: pkgs: (hostApps args pkgs) ++ (homeApps args pkgs);
 
   denShell =
