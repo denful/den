@@ -272,6 +272,40 @@ in
         };
       };
 
+    # The MicroVM pattern: `.to` a different kind, carrying the existing host.
+    # The kind's own includes run with `host` in context. The control resolves
+    # `host` again, and those includes never run.
+    test-to-another-kind-with-same-entity =
+      let
+        run =
+          mk:
+          etc (evaluate [
+            (
+              { den, ... }:
+              {
+                den.aspects.audit =
+                  { host, ... }:
+                  {
+                    nixos.environment.etc.audit.text = "audited ${host.name}";
+                  };
+                den.schema.audit-host.includes = [ den.aspects.audit ];
+                den.policies.to-audit = { host, ... }: [ (mk den.lib.policy.resolve host) ];
+                den.aspects.igloo.includes = [ den.policies.to-audit ];
+              }
+            )
+          ]) "audit";
+      in
+      {
+        expr = {
+          otherKind = run (resolve: host: resolve.to "audit-host" { inherit host; });
+          sameKind = run (resolve: host: resolve.to "host" { inherit host; });
+        };
+        expected = {
+          otherKind = "audited igloo";
+          sameKind = null;
+        };
+      };
+
     # A binding whose name is not an entity kind enriches; no user scope opens.
     test-misnamed-binding-is-enrichment = {
       expr = descriptions (evaluate [
