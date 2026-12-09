@@ -53,6 +53,8 @@ let
             builtins.seq reentryClash newScopeId
           else if isSameScope && isEntityKind && !isReentry then
             throw "den: entity kind '${entityKind}' was resolved at scope '${parentScope}' with no binding that names it, so it has no scope of its own. Bind its record under `${entityKind}` in the resolve (e.g. `resolve.to \"${entityKind}\" { ${entityKind} = <record>; }`)."
+          else if isEntityKind && !(scopedCtx ? ${entityKind}) then
+            throw "den: entity kind '${entityKind}' was resolved at scope '${parentScope}' with no record bound under `${entityKind}` (bound: ${lib.concatStringsSep ", " (builtins.attrNames scopedCtx)}), so its aspects could never bind it. Bind its record under `${entityKind}` in the resolve (e.g. `resolve.to \"${entityKind}\" { ${entityKind} = <record>; }`)."
           else
             newScopeId
         );
