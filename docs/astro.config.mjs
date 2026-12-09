@@ -3,33 +3,21 @@ import { defineConfig, fontProviders } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
 import mermaid from 'astro-mermaid';
-import catppuccin from "@catppuccin/starlight";
 import starlightLinksValidator from 'starlight-links-validator';
 import { unified } from '@astrojs/markdown-remark';
-import { wholeTokenTextMarkers } from './src/ec-whole-token-markers.mjs';
-
-// Match the mockup's code panels in both page themes.
-const mockupCodeThemes = /** @type {const} */ (['dark', 'light']).map((type) => ({
-	name: `den-mockup-${type}`,
-	type,
-	colors: {
-		'editor.background': type === 'dark' ? '#080b11' : '#0e1420',
-		'editor.foreground': '#d6dce8',
-	},
-	settings: [
-		{ scope: ['keyword', 'storage', 'constant'], settings: { foreground: '#8fb0ff' } },
-		{ scope: ['variable', 'entity.name.function'], settings: { foreground: '#7dd3c0' } },
-		{ scope: ['string'], settings: { foreground: '#a6d189' } },
-		{ scope: ['comment'], settings: { foreground: '#747e92', fontStyle: 'italic' } },
-		{ scope: ['punctuation'], settings: { foreground: '#9aa4b6' } },
-	],
-}));
 
 // https://astro.build/config
 export default defineConfig({
 	// Canonical URLs, the sitemap and Open Graph tags are built against this;
 	// left unset, all three are either relative or absent.
 	site: 'https://den.denful.dev',
+	// Overview pages the sidebar replaced.
+	redirects: {
+		'/explanation': '/explanation/core-principles/',
+		'/guides': '/guides/declare-hosts/',
+		'/reference': '/reference/schema/',
+		'/guides/batteries': '/reference/batteries/',
+	},
 	// Sätteri is Astro's default processor; the remark pipeline is opted into
 	// explicitly, as gen's site does, so both sites render markdown the same way
 	// and remark plugins (astro-mermaid's included) run on it.
@@ -49,16 +37,9 @@ export default defineConfig({
 		},
 		{
 			provider: fontProviders.google(),
-			name: "Victor Mono",
-			cssVariable: "--font-victor-mono",
-			weights: [400, 600, 700],
-			styles: ["normal", "italic"],
-		},
-		{
-			provider: fontProviders.google(),
 			name: "JetBrains Mono",
 			cssVariable: "--font-jetbrains-mono",
-			weights: [400, 600],
+			weights: [400, 500, 600],
 			styles: ["normal", "italic"],
 		},
 	],
@@ -89,247 +70,186 @@ export default defineConfig({
 		}),
 		starlight({
 			title: 'den',
-			expressiveCode: {
-				themes: mockupCodeThemes,
-				plugins: [wholeTokenTextMarkers()],
-			},
 			social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/denful/den' }
       ],
-			// Starlight's own sidebar: a collapsible tree, as on gen's site. A tab
-			// switcher used to live here, where picking a tab silently replaced the
-			// panel below it.
+			// Kept to one level. The From Zero, From Flake and No-flake pages are
+			// reached from the tabs on Installation; guides/migrate is a moved-page stub.
 			sidebar: [
 				{
-					label: 'Start',
+					label: 'Getting started',
 					items: [
-						{ label: 'Overview', slug: 'overview' },
-						{ label: 'Why Den?', slug: 'motivation' },
+						{ label: 'What is Den?', slug: 'overview' },
+						{ label: 'Installation', slug: 'tutorials/minimal' },
+						{ label: 'Starter templates', slug: 'tutorials/overview' },
 						{ label: 'Coming from...', slug: 'explanation/coming-from' },
-						{ label: 'From Zero to Den', slug: 'guides/from-zero-to-den' },
-						{ label: 'From Flake to Den', slug: 'guides/from-flake-to-den' },
-						{ label: 'Migrating from den.ctx', slug: 'guides/migrate-ctx', badge: { text: 'legacy', variant: 'note' } },
-						{ label: "What's Changed in Den", slug: 'whats-changed' },
+						{ label: "What's changed", slug: 'whats-changed' },
 					],
 				},
 				{
-					label: 'Understand',
+					label: 'Core concepts',
 					items: [
-						{ label: 'Understand overview', slug: 'explanation' },
-						{ label: 'Core Principles', slug: 'explanation/core-principles' },
-						{ label: 'Where Does My Config Land?', slug: 'explanation/where-config-lands' },
-						{ label: 'Choosing a Mechanism', slug: 'explanation/choosing-a-mechanism' },
-						{
-							label: 'Building blocks',
-							collapsed: false,
-							items: [
-								{ label: 'Entities & Schema', slug: 'explanation/entities' },
-								{ label: 'Aspects & Functors', slug: 'explanation/aspects' },
-								{ label: 'Class Modules', slug: 'explanation/class-modules' },
-								{ label: 'Parametric Aspects', slug: 'explanation/parametric' },
-							],
-						},
-						{
-							label: 'Moving content',
-							collapsed: false,
-							items: [
-								{ label: 'Policies', slug: 'explanation/policies' },
-								{ label: 'Policy Activation', slug: 'explanation/policy-activation' },
-								{ label: 'Resolving Scopes', slug: 'explanation/resolving-scopes' },
-								{ label: 'Receiving Content', slug: 'explanation/receiving-content' },
-								{ label: 'Crossing Scopes', slug: 'explanation/crossing-scopes' },
-							],
-						},
-						{
-							label: 'Data flow',
-							collapsed: false,
-							items: [
-								{ label: 'Quirks & Pipes', slug: 'explanation/quirks-and-pipes' },
-								{ label: 'Fleets & Multi-Host', slug: 'explanation/fleet' },
-							],
-						},
-						{
-							label: 'Internals',
-							collapsed: true,
-							items: [
-								{ label: 'Resolution Pipeline', slug: 'explanation/context-pipeline' },
-								{ label: 'Scope Partitioning', slug: 'explanation/scope-partitioning', badge: { text: 'advanced', variant: 'caution' } },
-								{ label: 'ABC on Den Effects', slug: 'explanation/effects', badge: { text: 'advanced', variant: 'caution' } },
-								{ label: 'Structural Introspection', slug: 'explanation/structural-introspection', badge: { text: 'advanced', variant: 'caution' } },
-								{ label: 'Library vs Framework', slug: 'explanation/library-vs-framework', badge: { text: 'advanced', variant: 'caution' } },
-							],
-						},
+						{ label: 'How Den works', slug: 'explanation/core-principles' },
+						{ label: 'Hosts, users and homes', slug: 'explanation/entities' },
+						{ label: 'Aspects', slug: 'explanation/aspects' },
+						{ label: 'Classes', slug: 'explanation/class-modules' },
+						{ label: 'Parametric aspects', slug: 'explanation/parametric' },
+						{ label: 'Where config lands', slug: 'explanation/where-config-lands' },
+						{ label: 'Choosing a mechanism', slug: 'explanation/choosing-a-mechanism' },
 					],
 				},
 				{
-					label: 'Build',
+					label: 'Hosts and users',
 					items: [
-						{ label: 'Guides overview', slug: 'guides' },
-						{
-							label: 'Hosts, users & homes',
-							collapsed: false,
-							items: [
-								{ label: 'Declare Hosts & Users', slug: 'guides/declare-hosts' },
-								{ label: 'Shared Users', slug: 'guides/user-registry', badge: { text: 'new', variant: 'success' } },
-								{ label: 'Home Environments', slug: 'guides/home-manager' },
-								{ label: 'Standalone Home Manager', slug: 'guides/standalone-home-manager' },
-								{ label: 'Host↔User Mutual Config', slug: 'guides/mutual' },
-							],
-						},
-						{
-							label: 'Aspects',
-							collapsed: false,
-							items: [
-								{ label: 'Configure Aspects', slug: 'guides/configure-aspects' },
-								{ label: 'Aspect Settings', slug: 'guides/aspect-settings' },
-								{ label: 'Use Batteries', slug: 'guides/batteries' },
-							],
-						},
-						{
-							label: 'Data between aspects',
-							collapsed: false,
-							items: [
-								{ label: 'Quirks & Pipes', slug: 'guides/quirks' },
-								{ label: 'Cross-Scope Pipes', slug: 'guides/quirks-cross-scope' },
-								{ label: 'Quirk Recipes', slug: 'guides/quirk-recipes' },
-							],
-						},
-						{
-							label: 'Packages & outputs',
-							collapsed: false,
-							items: [
-								{ label: 'nixpkgs: Overlays, Channels and Patches', slug: 'guides/nixpkgs' },
-								{ label: 'Multi-channel Fleet', slug: 'guides/nixpkgs/multi-channel-fleet' },
-								{ label: 'Flake Outputs from Aspects', slug: 'guides/flake-outputs' },
-							],
-						},
-						{
-							label: 'Extend',
-							collapsed: true,
-							items: [
-								{ label: 'Custom Nix Classes', slug: 'guides/custom-classes' },
-								{ label: 'Custom Class Examples', slug: 'guides/custom-class-examples' },
-								{ label: 'Define Your Own Entity Kind', slug: 'guides/custom-entity-kinds' },
-								{ label: 'Share with Namespaces', slug: 'guides/namespaces' },
-								{ label: 'Angle Brackets Syntax', slug: 'guides/angle-brackets' },
-							],
-						},
-						{
-							label: 'Troubleshooting',
-							collapsed: true,
-							items: [
-								{ label: 'Debug Configurations', slug: 'guides/debug' },
-								{ label: 'Bug Reproduction', slug: 'tutorials/bogus' },
-							],
-						},
+						{ label: 'Declaring hosts and users', slug: 'guides/declare-hosts' },
+						{ label: 'Shared users', slug: 'guides/user-registry', badge: { text: 'new', variant: 'success' } },
+						{ label: 'Home Manager, hjem and nix-maid', slug: 'guides/home-manager' },
+						{ label: 'Standalone Home Manager', slug: 'guides/standalone-home-manager' },
+						{ label: 'Settings between hosts and users', slug: 'guides/mutual' },
+					],
+				},
+				{
+					label: 'Aspects',
+					items: [
+						{ label: 'Configuring aspects', slug: 'guides/configure-aspects' },
+						{ label: 'Aspect settings', slug: 'guides/aspect-settings' },
+					],
+				},
+				{
+					label: 'Policies',
+					items: [
+						{ label: 'Policies', slug: 'explanation/policies' },
+						{ label: 'Activating policies', slug: 'explanation/policy-activation' },
+						{ label: 'Receiving content', slug: 'explanation/receiving-content' },
+						{ label: 'Crossing scopes', slug: 'explanation/crossing-scopes' },
+					],
+				},
+				{
+					label: 'Sharing data',
+					items: [
+						{ label: 'Quirks and pipes', slug: 'explanation/quirks-and-pipes' },
+						{ label: 'Using quirks and pipes', slug: 'guides/quirks' },
+						{ label: 'Cross-scope pipes', slug: 'guides/quirks-cross-scope' },
+						{ label: 'Quirk recipes', slug: 'guides/quirk-recipes' },
+					],
+				},
+				{
+					label: 'Packages and outputs',
+					items: [
+						{ label: 'nixpkgs, overlays and patches', slug: 'guides/nixpkgs' },
+						{ label: 'Multiple nixpkgs channels', slug: 'guides/nixpkgs/multi-channel-fleet' },
+						{ label: 'Flake outputs', slug: 'guides/flake-outputs' },
+					],
+				},
+				{
+					label: 'Fleets and diagrams',
+					items: [
+						{ label: 'Fleets', slug: 'explanation/fleet' },
+						{ label: 'Diagrams', slug: 'explanation/diagrams' },
+						{ label: 'Visualizing a fleet', slug: 'tutorials/case-study-diagrams' },
+					],
+				},
+				{
+					label: 'Extending Den',
+					items: [
+						{ label: 'Custom classes', slug: 'guides/custom-classes' },
+						{ label: 'Custom class examples', slug: 'guides/custom-class-examples' },
+						{ label: 'Custom entity kinds', slug: 'guides/custom-entity-kinds' },
+						{ label: 'Namespaces', slug: 'guides/namespaces' },
+						{ label: 'Angle-bracket syntax', slug: 'guides/angle-brackets' },
+						{ label: 'Library or framework', slug: 'explanation/library-vs-framework' },
+					],
+				},
+				{
+					label: 'Troubleshooting',
+					items: [
+						{ label: 'Debugging', slug: 'guides/debug' },
+						{ label: 'Reporting a bug', slug: 'tutorials/bogus' },
+						{ label: 'CI tests', slug: 'tutorials/ci' },
 					],
 				},
 				{
 					label: 'Examples',
 					items: [
-						{ label: 'Templates & Examples', slug: 'tutorials/overview' },
-						{
-							label: 'Starter templates',
-							collapsed: false,
-							items: [
-								{ label: 'Minimal', slug: 'tutorials/minimal' },
-								{ label: 'Default', slug: 'tutorials/default' },
-								{ label: 'No-Flake', slug: 'tutorials/noflake' },
-								{ label: 'Example', slug: 'tutorials/example' },
-								{ label: 'MicroVM', slug: 'tutorials/microvm' },
-								{ label: 'Flake Parts Modules', slug: 'tutorials/flake-parts-modules' },
-								{ label: 'NVF Standalone', slug: 'tutorials/nvf-standalone' },
-							],
-						},
-						{
-							label: 'Demos',
-							collapsed: false,
-							items: [
-								{ label: 'Fleet Demo', slug: 'tutorials/fleet-demo' },
-								{ label: 'Terranix Demo', slug: 'tutorials/terranix-demo' },
-							],
-						},
-						{
-							label: 'Case studies',
-							collapsed: false,
-							items: [
-								{ label: 'Kubernetes from a NixOS Fleet', slug: 'tutorials/case-study-kubernetes' },
-								{ label: 'Access Control & Environments', slug: 'guides/acl-environments' },
-								{ label: 'Disks & Impermanence', slug: 'tutorials/case-study-disks-impermanence' },
-							],
-						},
-						{ label: 'CI Tests', slug: 'tutorials/ci' },
-					],
-				},
-				{
-					label: 'Diagrams',
-					collapsed: true,
-					items: [
-						{ label: 'Diagrams Guide', slug: 'explanation/diagrams' },
-						{ label: 'Case Study: Visualising a Fleet', slug: 'tutorials/case-study-diagrams' },
-						{ label: 'den.lib.capture & den-diagram', slug: 'reference/diag' },
+						{ label: 'Fleet demo', slug: 'tutorials/fleet-demo' },
+						{ label: 'Kubernetes from a NixOS fleet', slug: 'tutorials/case-study-kubernetes' },
+						{ label: 'Access control and environments', slug: 'guides/acl-environments' },
+						{ label: 'Disks and impermanence', slug: 'tutorials/case-study-disks-impermanence' },
+						{ label: 'Terranix demo', slug: 'tutorials/terranix-demo' },
+						{ label: 'Default template', slug: 'tutorials/default' },
+						{ label: 'Example template', slug: 'tutorials/example' },
+						{ label: 'MicroVM', slug: 'tutorials/microvm' },
+						{ label: 'Flake-parts modules', slug: 'tutorials/flake-parts-modules' },
+						{ label: 'NVF standalone', slug: 'tutorials/nvf-standalone' },
 					],
 				},
 				{
 					label: 'Reference',
 					items: [
-						{ label: 'Reference overview', slug: 'reference' },
-						{ label: 'Glossary', slug: 'reference/glossary' },
 						{ label: 'den.schema', slug: 'reference/schema' },
 						{ label: 'den.aspects', slug: 'reference/aspects' },
-						{
-							label: 'Batteries',
-							collapsed: true,
-							items: [
-								{ label: 'den.batteries', slug: 'reference/batteries' },
-								{ label: 'define-user', slug: 'reference/batteries/define-user' },
-								{ label: 'hostname', slug: 'reference/batteries/hostname' },
-								{ label: 'os class', slug: 'reference/batteries/os-class' },
-								{ label: 'user class', slug: 'reference/batteries/user-class' },
-								{ label: 'primary-user', slug: 'reference/batteries/primary-user' },
-								{ label: 'user-shell', slug: 'reference/batteries/user-shell' },
-								{ label: 'mutual-provider', slug: 'reference/batteries/mutual-provider' },
-								{ label: 'host-aspects', slug: 'reference/batteries/host-aspects' },
-								{ label: 'user-aspects', slug: 'reference/batteries/user-aspects' },
-								{ label: 'user-quirks', slug: 'reference/batteries/user-quirks' },
-								{ label: 'tty-autologin', slug: 'reference/batteries/tty-autologin' },
-								{ label: 'vm-autologin', slug: 'reference/batteries/vm-autologin' },
-								{ label: 'wsl class', slug: 'reference/batteries/wsl-class' },
-								{ label: 'forward', slug: 'reference/batteries/forward' },
-								{ label: 'import-tree', slug: 'reference/batteries/import-tree' },
-								{ label: 'flake-scope', slug: 'reference/batteries/flake-scope' },
-								{ label: 'homeManager class', slug: 'reference/batteries/home-manager-class' },
-								{ label: 'hjem class', slug: 'reference/batteries/hjem-class' },
-								{ label: 'maid class', slug: 'reference/batteries/maid-class' },
-								{ label: 'unfree', slug: 'reference/batteries/unfree' },
-								{ label: 'insecure', slug: 'reference/batteries/insecure' },
-								{ label: "inputs'", slug: 'reference/batteries/inputs' },
-								{ label: "self'", slug: 'reference/batteries/self' },
-							],
-						},
-						{ label: 'den.quirks', slug: 'reference/quirks' },
 						{ label: 'den.policies', slug: 'reference/policies' },
+						{ label: 'den.quirks', slug: 'reference/quirks' },
 						{ label: 'den.lib', slug: 'reference/lib' },
-						{ label: 'flake.* & entry points', slug: 'reference/output' },
-						{
-							label: 'Compatibility',
-							collapsed: true,
-							items: [
-								{ label: 'den.ctx (compat)', slug: 'explanation/context-system', badge: { text: 'legacy', variant: 'note' } },
-								{ label: 'den.lib (deprecated)', slug: 'reference/lib-deprecated', badge: { text: 'legacy', variant: 'note' } },
-							],
-						},
+						{ label: 'den.lib.capture', slug: 'reference/diag' },
+						{ label: 'Flake outputs and entry points', slug: 'reference/output' },
+						{ label: 'Glossary', slug: 'reference/glossary' },
+					],
+				},
+				{
+					label: 'Batteries',
+					items: [
+						{ label: 'den.batteries', slug: 'reference/batteries' },
+						{ label: 'define-user', slug: 'reference/batteries/define-user' },
+						{ label: 'flake-scope', slug: 'reference/batteries/flake-scope' },
+						{ label: 'forward', slug: 'reference/batteries/forward' },
+						{ label: 'hjem class', slug: 'reference/batteries/hjem-class' },
+						{ label: 'homeManager class', slug: 'reference/batteries/home-manager-class' },
+						{ label: 'host-aspects', slug: 'reference/batteries/host-aspects' },
+						{ label: 'hostname', slug: 'reference/batteries/hostname' },
+						{ label: 'import-tree', slug: 'reference/batteries/import-tree' },
+						{ label: "inputs'", slug: 'reference/batteries/inputs' },
+						{ label: 'insecure', slug: 'reference/batteries/insecure' },
+						{ label: 'maid class', slug: 'reference/batteries/maid-class' },
+						{ label: 'mutual-provider', slug: 'reference/batteries/mutual-provider' },
+						{ label: 'os class', slug: 'reference/batteries/os-class' },
+						{ label: 'primary-user', slug: 'reference/batteries/primary-user' },
+						{ label: "self'", slug: 'reference/batteries/self' },
+						{ label: 'tty-autologin', slug: 'reference/batteries/tty-autologin' },
+						{ label: 'unfree', slug: 'reference/batteries/unfree' },
+						{ label: 'user class', slug: 'reference/batteries/user-class' },
+						{ label: 'user-aspects', slug: 'reference/batteries/user-aspects' },
+						{ label: 'user-shell', slug: 'reference/batteries/user-shell' },
+						{ label: 'vm-autologin', slug: 'reference/batteries/vm-autologin' },
+						{ label: 'wsl class', slug: 'reference/batteries/wsl-class' },
+					],
+				},
+				{
+					label: 'Internals',
+					items: [
+						{ label: 'Resolution pipeline', slug: 'explanation/context-pipeline' },
+						{ label: 'Scope partitioning', slug: 'explanation/scope-partitioning' },
+						{ label: 'Effects', slug: 'explanation/effects' },
+						{ label: 'Structural introspection', slug: 'explanation/structural-introspection' },
+					],
+				},
+				{
+					label: 'Legacy',
+					items: [
+						{ label: 'Migrating from den.ctx', slug: 'guides/migrate-ctx' },
+						{ label: 'den.ctx', slug: 'explanation/context-system' },
+						{ label: 'den.lib (deprecated)', slug: 'reference/lib-deprecated' },
 					],
 				},
 				{
 					label: 'Project',
-					collapsed: true,
 					items: [
-						{ label: 'Versioning', slug: 'releases' },
-						{ label: 'Future: den on gen', slug: 'future' },
 						{ label: 'Community', slug: 'community' },
-						{ label: 'Contributors Guide', slug: 'contributing' },
-						{ label: 'Maintainers Guide', slug: 'maintainers' },
+						{ label: 'Contributing', slug: 'contributing' },
+						{ label: 'Maintainers guide', slug: 'maintainers' },
+						{ label: 'Versioning', slug: 'releases' },
+						{ label: 'Roadmap', slug: 'future' },
+						{ label: 'Why Den exists', slug: 'motivation' },
 					],
 				},
 			],
@@ -347,10 +267,9 @@ export default defineConfig({
 				starlightLinksValidator({
 					errorOnRelativeLinks: false,
 					errorOnLocalLinks: false,
-				}),
-				catppuccin({
-					dark: { flavor: "macchiato", accent: "mauve" },
-					light: { flavor: "latte", accent: "mauve" },
+					// Homepage sections are rendered by a component, so the validator
+					// can't see their ids. The anchor exists on the built page.
+					exclude: ['/#pick-your-starting-point'],
 				}),
 			],
 			editLink: {

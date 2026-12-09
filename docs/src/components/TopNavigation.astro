@@ -4,15 +4,26 @@ interface Props {
 }
 
 const { mobile = false } = Astro.props;
-const slug = Astro.locals.starlightRoute.entry.id;
-const segment = slug.split('/')[0];
+const { entry, sidebar } = Astro.locals.starlightRoute;
+const slug = entry.id;
+
 const links = [
 	{ label: 'Docs', slug: 'overview', section: 'docs' },
-	{ label: 'Guides', slug: 'guides', section: 'guides' },
-	{ label: 'Examples', slug: 'tutorials/overview', section: 'tutorials' },
-	{ label: 'Reference', slug: 'reference', section: 'reference' },
+	{ label: 'Examples', slug: 'tutorials/fleet-demo', section: 'examples' },
+	{ label: 'Reference', slug: 'reference/schema', section: 'reference' },
+	{ label: 'Community', slug: 'community', section: 'community' },
 ];
-const section = ['guides', 'tutorials', 'reference'].includes(segment) ? segment : slug ? 'docs' : null;
+
+// Highlight the shortcut for the sidebar group you're in. Anything else is docs.
+const sectionByGroup: Record<string, string> = {
+	Examples: 'examples',
+	Reference: 'reference',
+	Batteries: 'reference',
+};
+const group = sidebar.find(
+	(item) => item.type === 'group' && item.entries.some((link) => link.type === 'link' && link.isCurrent),
+)?.label;
+const section = !slug ? null : slug === 'community' ? 'community' : sectionByGroup[group ?? ''] ?? 'docs';
 ---
 
 <nav aria-label="Documentation shortcuts" class:list={['top-navigation', { mobile }]}>
@@ -40,15 +51,16 @@ const section = ['guides', 'tutorials', 'reference'].includes(segment) ? segment
 	}
 
 	a {
-		color: var(--sl-color-gray-2);
+		color: var(--sl-color-gray-3);
 		text-decoration: none;
 	}
 
-	a:hover,
+	a:hover {
+		color: var(--sl-color-white);
+	}
+
 	a[aria-current] {
 		color: var(--sl-color-text-accent);
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
 	}
 
 	@media (min-width: 72rem) {

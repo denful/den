@@ -1,0 +1,24 @@
+---
+// Inline arrow icon, so arrows render the same in every font.
+const { class: className } = Astro.props;
+---
+
+<svg
+	class:list={['den-arrow', className]}
+	viewBox="0 0 16 16"
+	width="1em"
+	height="1em"
+	fill="none"
+	stroke="currentColor"
+	stroke-width="1.75"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+
+<style>
+	.den-arrow {
+		display: inline-block;
+		vertical-align: -0.125em;
+		flex: none;
+	}
+</style>

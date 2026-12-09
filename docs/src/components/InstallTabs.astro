@@ -1,0 +1,48 @@
+---
+// The ways to install Den, shown as tabs at the top of each installation page.
+// Only the first page is in the sidebar; the tabs lead to the others.
+const tabs = [
+	{ label: 'New project', id: 'tutorials/minimal' },
+	{ label: 'From /etc/nixos', id: 'guides/from-zero-to-den' },
+	{ label: 'From a flake', id: 'guides/from-flake-to-den' },
+	{ label: 'Without flakes', id: 'tutorials/noflake' },
+];
+const current = Astro.locals.starlightRoute.entry.id;
+---
+
+<nav class="install-tabs not-content" aria-label="Ways to install Den">
+	{
+		tabs.map(({ label, id }) => (
+			<a href={`/${id}/`} aria-current={id === current ? 'page' : undefined}>
+				{label}
+			</a>
+		))
+	}
+</nav>
+
+<style>
+	.install-tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.5rem;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+		margin-bottom: 1.5rem;
+	}
+	a {
+		padding-block: 0.5rem;
+		margin-bottom: -1px;
+		border-bottom: 2px solid transparent;
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+		font-weight: 500;
+		text-decoration: none;
+	}
+	a:hover {
+		color: var(--sl-color-white);
+	}
+	a[aria-current='page'] {
+		color: var(--sl-color-text-accent);
+		border-bottom-color: var(--sl-color-text-accent);
+		font-weight: 600;
+	}
+</style>

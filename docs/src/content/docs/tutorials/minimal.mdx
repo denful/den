@@ -1,9 +1,12 @@
 ---
-title: "Template: Minimal"
+title: "Installation"
 description: Build one NixOS configuration with Den's minimal flake template.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import InstallTabs from '../../../components/InstallTabs.astro';
+
+<InstallTabs />
 
 Build a NixOS configuration for `igloo` with one user, `tux`. The template uses nixpkgs and import-tree and evaluates its modules with `lib.evalModules`.
 

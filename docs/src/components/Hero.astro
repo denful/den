@@ -1,150 +1,123 @@
 ---
-import { Image } from 'astro:assets';
-import { LinkButton } from '@astrojs/starlight/components';
-
-const PAGE_TITLE_ID = '_top';
+// Only the homepage sets `hero`, so this replaces Starlight's hero with the homepage one.
 import LogoAnimation from './LogoAnimation.astro';
+import Arrow from './Arrow.astro';
 
 const { data } = Astro.locals.starlightRoute.entry;
-const { title = data.title, tagline, image, actions = [] } = data.hero || {};
-
-const isIndex = Astro.locals.starlightRoute.entry.id === '';
-
-const imageAttrs = {
-	loading: 'eager' as const,
-	decoding: 'async' as const,
-	width: 400,
-	height: 400,
-	alt: image?.alt || '',
-};
-
-let darkImage: ImageMetadata | undefined;
-let lightImage: ImageMetadata | undefined;
-let rawHtml: string | undefined;
-if (image) {
-	if ('file' in image) {
-		darkImage = image.file;
-	} else if ('dark' in image) {
-		darkImage = image.dark;
-		lightImage = image.light;
-	} else {
-		rawHtml = image.html;
-	}
-}
+const { title = data.title, tagline, actions = [] } = data.hero || {};
 ---
 
-<div class:list={["hero", { heroA: isIndex }]}>
-	{!isIndex && darkImage && (
-		<Image
-			src={darkImage}
-			{...imageAttrs}
-			class:list={{ 'light:sl-hidden': Boolean(lightImage) }}
-		/>
-	)}
-	{!isIndex && lightImage && <Image src={lightImage} {...imageAttrs} class="dark:sl-hidden" />}
-	{!isIndex && rawHtml && <div class="hero-html sl-flex" set:html={rawHtml} />}
-	<div class:list={["sl-flex stack", { heroCopy: isIndex }]}>
-		<div class="sl-flex copy">
-			{isIndex ? (
-				<div class="titleRow">
-					<h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
-					<LogoAnimation />
-				</div>
-			) : <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />}
-			{tagline && <div class="tagline" set:html={tagline} />}
-		</div>
+<div class="den-hero not-content">
+	<div class="title-row">
+		<h1 id="_top" data-page-title set:html={title} />
+		<LogoAnimation />
+	</div>
+	{tagline && <p class="lede" set:html={tagline} />}
+	<div class="den-actions">
 		{
-			actions.length > 0 && (
-				<div class="sl-flex actions">
-					{actions.map(
-						({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
-							<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
-								{text}
-								{icon?.html && <Fragment set:html={icon.html} />}
-							</LinkButton>
-						)
-					)}
-				</div>
-			)
+			actions.map(({ link: href, text }) => (
+				<a class="den-btn primary" {href}>
+					{text}
+					<Arrow />
+				</a>
+			))
 		}
+		<button type="button" class="den-btn search" data-den-open-search>
+			<span>Quick search…</span>
+			<kbd>Ctrl K</kbd>
+		</button>
 	</div>
 </div>
 
+<script>
+	// "Quick search…" opens Starlight's own search dialog.
+	document.querySelectorAll('[data-den-open-search]').forEach((button) =>
+		button.addEventListener('click', () => {
+			document.querySelector<HTMLButtonElement>('site-search button[data-open-modal]')?.click();
+		}),
+	);
+</script>
+
 <style>
-	@layer starlight.core {
-		.hero {
-			display: grid;
-			align-items: center;
-			gap: 1rem;
-			padding-bottom: 1rem;
-		}
-
-		.hero > img,
-		.hero > .hero-html {
-			object-fit: contain;
-			width: min(70%, 20rem);
-			height: auto;
-			margin-inline: auto;
-		}
-
-		.stack {
-			flex-direction: column;
-			gap: clamp(1.5rem, calc(1.5rem + 1vw), 2rem);
-			text-align: center;
-		}
-
-		.copy {
-			flex-direction: column;
-			gap: 1rem;
-			align-items: center;
-		}
-
-		.copy > * {
-			max-width: 50ch;
-		}
-
-		h1 {
-			font-size: clamp(var(--sl-text-3xl), calc(0.25rem + 5vw), var(--sl-text-6xl));
-			line-height: var(--sl-line-height-headings);
-			font-weight: 600;
-			color: var(--sl-color-white);
-		}
-
-		.tagline {
-			font-size: clamp(var(--sl-text-base), calc(0.0625rem + 2vw), var(--sl-text-xl));
-			color: var(--sl-color-gray-2);
-		}
-
-		.actions {
-			gap: 1rem 2rem;
-			flex-wrap: wrap;
-			justify-content: center;
-		}
-
-		@media (min-width: 50rem) {
-			.hero {
-				grid-template-columns: 7fr 4fr;
-				gap: 3%;
-				padding-block: clamp(1.5rem, calc(0.5rem + 4vmin), 4rem) 1rem;
-			}
-
-			.hero > img,
-			.hero > .hero-html {
-				order: 2;
-				width: min(100%, 25rem);
-			}
-
-			.stack {
-				text-align: start;
-			}
-
-			.copy {
-				align-items: flex-start;
-			}
-
-			.actions {
-				justify-content: flex-start;
-			}
+	.den-hero {
+		display: grid;
+		gap: 1.375rem;
+		padding-block: clamp(2rem, 5vw, 4.5rem) clamp(1.5rem, 3vw, 2.5rem);
+	}
+	.title-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: clamp(1rem, 4vw, 3rem);
+	}
+	h1 {
+		margin: 0;
+		min-width: 0;
+		max-width: 20ch;
+		font-size: clamp(2rem, 5.2vw, 3.5rem);
+		line-height: 1.04;
+		letter-spacing: -0.035em;
+		font-weight: 800;
+		color: var(--den-fg);
+		text-wrap: balance;
+	}
+	h1 :global(em) {
+		font-style: normal;
+		color: var(--den-accent);
+	}
+	.den-hero :global(.logo-animation) {
+		order: 0;
+		flex: none;
+		width: clamp(88px, 17vw, 190px);
+		margin: 0;
+	}
+	.lede {
+		margin: 0;
+		max-width: 60ch;
+		font-size: clamp(1rem, 1.7vw, 1.125rem);
+		line-height: 1.6;
+		color: var(--den-muted);
+	}
+	.den-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.625rem;
+		align-items: center;
+	}
+	.den-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font: 600 0.9rem/1 var(--__sl-font);
+		padding: 0.7rem 1rem;
+		border-radius: 0.55rem;
+		border: 1px solid var(--den-line);
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.den-btn.primary {
+		background: var(--den-btn-bg);
+		color: var(--den-btn-fg);
+		border-color: var(--den-btn-bg);
+	}
+	.den-btn.search {
+		background: var(--den-surface);
+		color: var(--den-muted);
+		font-weight: 500;
+		min-width: 13.75rem;
+		justify-content: space-between;
+	}
+	kbd {
+		font: 500 0.7rem var(--__sl-font);
+		border: 1px solid var(--den-line);
+		border-radius: 0.25rem;
+		padding: 0.1rem 0.35rem;
+		background: var(--den-surface-2);
+		color: var(--den-muted);
+	}
+	@media (max-width: 30rem) {
+		.den-btn.search {
+			min-width: 0;
 		}
 	}
 </style>

@@ -1,29 +1,75 @@
 /*
- * Font assignment. Victor Mono carries headings and chrome, JetBrains Mono
- * carries body code and links.
+ * Palette, fonts and site chrome.
  *
- * The first selector list is mirrored by the emphasis rule in layout.css —
- * Victor Mono's italic is a cursive face, so wherever this applies, `em` has to
- * be restyled. Keep the two lists in step.
+ * Every colour is set once here with light-dark(): a blue-tinted navy in dark
+ * mode, white with cool greys in light mode. Everything else uses the
+ * --sl-color-* and --den-* tokens below.
  */
 
-.copy,
-.site-title,
-.tab-link,
-header,
-strong,
-article.card p.title,
-.starlight-aside__title,
-.expressive-code .title,
-pre[data-language="console"] *,
-pre[data-language="plaintext"] *,
-h1, h2, h3, h4, h5, h6, th {
-  font-family: var(--font-victor-mono);
+:root {
+  color-scheme: light dark;
+
+  --sl-font: var(--font-inter);
+  --sl-font-mono: var(--font-jetbrains-mono);
+
+  /* Starlight's grey scale runs from "text" (white) to "page" (black). */
+  --sl-color-white: light-dark(#111827, #ffffff);
+  --sl-color-gray-1: light-dark(#1b2230, #e5e9f0);
+  --sl-color-gray-2: light-dark(#2d3545, #c3cad6);
+  --sl-color-gray-3: light-dark(#5a6475, #98a2b3);
+  --sl-color-gray-4: light-dark(#8d96a6, #5d687b);
+  --sl-color-gray-5: light-dark(#e1e5ec, #232b39);
+  --sl-color-gray-6: light-dark(#f3f5f8, #151b26);
+  --sl-color-gray-7: light-dark(#f7f8fb, #151b26);
+  --sl-color-black: light-dark(#ffffff, #11161f);
+
+  --sl-color-accent-low: light-dark(#e9effc, #19233b);
+  --sl-color-accent: light-dark(#3a66d1, #5b84e8);
+  --sl-color-accent-high: light-dark(#2c55bb, #7ea3f8);
+
+  --sl-color-text: var(--sl-color-gray-2);
+  --sl-color-text-accent: var(--sl-color-accent-high);
+  --sl-color-text-invert: var(--sl-color-black);
+  --sl-color-bg: var(--sl-color-black);
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-bg-sidebar: var(--sl-color-black);
+  --sl-color-bg-inline-code: var(--sl-color-gray-6);
+  --sl-color-bg-accent: var(--sl-color-accent-high);
+  --sl-color-hairline: var(--sl-color-gray-5);
+  --sl-color-hairline-light: var(--sl-color-gray-5);
+  --sl-color-hairline-shade: var(--sl-color-gray-5);
+
+  /* Code panels stay dark in both modes, as on the homepage. */
+  --sl-color-code-bg: light-dark(#0e1420, #080b11);
+  --sl-color-code-fg: #d6dce8;
+  --sl-color-code-line: light-dark(#1c2536, #192131);
+
+  /* Tokens for the homepage components. */
+  --den-fg: var(--sl-color-gray-1);
+  --den-muted: var(--sl-color-gray-3);
+  --den-line: var(--sl-color-gray-5);
+  --den-surface: var(--sl-color-black);
+  --den-surface-2: var(--sl-color-gray-7);
+  --den-accent: light-dark(#3a66d1, #7ea3f8);
+  --den-btn-bg: light-dark(#111827, #e5e9f0);
+  --den-btn-fg: light-dark(#ffffff, #11161f);
 }
 
-.testimonials blockquote,
-a, code, code * {
-  font-family: var(--font-jetbrains-mono);
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--sl-color-accent) 28%, transparent);
 }
 
 /* Starlight's page inset and stock menu button still switch at 50rem. */
@@ -41,429 +87,12 @@ a, code, code * {
   }
 }
 
-/* Sidebar: top-level items use monospace, sub-items use sans */
-.top-level > li > details > summary .group-label,
-.top-level > li > a span {
-  font-family: var(--font-victor-mono);
-}
+/* ── Header ───────────────────────────────────────────────────────────── */
 
-.top-level > li > details > ul a span {
-  font-family: var(--font-jetbrains-mono);
-}
-
-/* Palette and spacing adapted from the homepage mockup. */
-:root {
-  color-scheme: light dark;
-  --sl-color-bg: light-dark(#f3f5f8, #0a0d13);
-  --sl-color-surface: light-dark(#ffffff, #11161f);
-  --sl-color-surface-2: light-dark(#f7f8fb, #151b26);
-  --sl-color-white: light-dark(#111827, #e5e9f0);
-  --sl-color-muted: light-dark(#5a6475, #98a2b3);
-  --sl-color-line: light-dark(#e1e5ec, #232b39);
-  --sl-color-accent: light-dark(#3a66d1, #7ea3f8);
-  --sl-color-accent-ink: light-dark(#ffffff, #0a0d13);
-  --sl-color-accent-soft: light-dark(#e9effc, #19233b);
-
-  --sl-color-black: var(--sl-color-bg);
-  --sl-color-gray-1: var(--sl-color-white);
-  --sl-color-gray-2: var(--sl-color-muted);
-  --sl-color-gray-3: var(--sl-color-muted);
-  --sl-color-gray-4: var(--sl-color-muted);
-  --sl-color-gray-5: var(--sl-color-line);
-  --sl-color-gray-6: var(--sl-color-surface-2);
-  --sl-color-gray-7: var(--sl-color-surface);
-  --sl-color-text: var(--sl-color-white);
-  --sl-color-text-accent: var(--sl-color-accent);
-  --sl-color-text-invert: var(--sl-color-accent-ink);
-  --sl-color-accent-low: var(--sl-color-accent-soft);
-  --sl-color-accent-high: var(--sl-color-accent);
-  --sl-color-bg-nav: var(--sl-color-surface);
-  --sl-color-bg-sidebar: var(--sl-color-surface-2);
-  --sl-color-bg-inline-code: var(--sl-color-accent-soft);
-  --sl-color-bg-accent: var(--sl-color-accent);
-  --sl-color-hairline: var(--sl-color-line);
-  --sl-color-hairline-light: var(--sl-color-line);
-  --sl-color-hairline-shade: var(--sl-color-line);
-
-  --sl-color-code-bg: light-dark(#0e1420, #080b11);
-  --sl-color-code-fg: #d6dce8;
-  --sl-color-code-line: light-dark(#1c2536, #192131);
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
-:focus-visible {
-  outline: 2px solid var(--sl-color-accent);
-  outline-offset: 2px;
-}
-
-.expressive-code {
-  --ec-codeBg: var(--sl-color-code-bg);
-  --ec-codeFg: var(--sl-color-code-fg);
-  --ec-frm-edBg: var(--sl-color-code-bg);
-  --ec-frm-edTabBarBg: var(--sl-color-code-bg);
-  --ec-frm-edActTabBg: var(--sl-color-code-bg);
-  --ec-frm-edActTabFg: var(--sl-color-code-fg);
-  --ec-frm-trmBg: var(--sl-color-code-bg);
-  --ec-frm-inlBtnFg: var(--sl-color-code-fg);
-}
-
-.expressive-code .frame pre {
-  background-color: var(--sl-color-code-bg) !important;
-}
-
-.expressive-code .frame {
-  border-radius: 12px !important;
-  border-color: var(--sl-color-code-line) !important;
-}
-
-.expressive-code .frame.has-title:not(.is-terminal) .header {
-  background: var(--sl-color-code-bg) !important;
-  color: var(--sl-color-code-fg);
-  border-color: var(--sl-color-code-line) !important;
-}
-
-html:has(.heroA) .main-pane .content-panel {
-  padding-inline: 0;
-}
-
-html:has(.heroA) .main-pane .content-panel > .sl-container {
-  max-width: 1040px;
-  margin-inline: auto;
-  padding-inline: clamp(16px, 4vw, 40px);
-}
-
-.hero.heroA {
-  padding-block: clamp(48px, 7vw, 88px) clamp(32px, 5vw, 56px);
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.heroA .heroCopy {
-  display: grid;
-  gap: 22px;
-  min-width: 0;
-}
-
-.heroA .titleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: clamp(16px, 4vw, 48px);
-  min-width: 0;
-  width: 100%;
-  max-width: none;
-}
-
-.heroA .titleRow h1 {
-  min-width: 0;
-  max-width: 20ch;
-  font-size: clamp(32px, 5.2vw, 56px);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-
-.heroA .titleRow .logo-animation {
-  order: 0;
-  flex: none;
-  width: clamp(88px, 17vw, 190px);
-  margin-inline: 0;
-}
-
-.heroA .tagline {
-  max-width: 60ch;
-  font-size: clamp(16px, 1.7vw, 18px);
-  line-height: 1.6;
-}
-
-.mnav .top-navigation:not(.mobile) {
-  gap: 18px;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.sl-markdown-content .sec {
-  padding-block: clamp(40px, 6vw, 72px);
-  margin-block-start: 0;
-}
-
-.sec + .sec {
-  border-top: 1px solid var(--sl-color-line);
-}
-
-.sl-markdown-content .sec :is(h2, .sl-heading-wrapper.level-h2) {
-  margin-block-start: 0;
-}
-
-.home-start-links {
-  display: grid;
-  gap: 16px;
-}
-
-.sl-markdown-content .home-start.sec {
-  padding-block: clamp(24px, 4vw, 40px);
-}
-
-.sl-markdown-content .home-start-links .card.path {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px;
-  border: 1px solid var(--sl-color-line);
-  border-radius: 12px;
-  background: var(--sl-color-surface);
-  color: var(--sl-color-white);
-}
-
-.wstep {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px 36px;
-  padding-block: 24px;
-  border-top: 1px solid var(--sl-color-line);
-  align-items: start;
-}
-
-.wtext {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-}
-
-.sl-markdown-content .wstep :is(h3, .sl-heading-wrapper, .expressive-code) {
-  margin-block-start: 0;
-}
-
-.wtext p {
-  color: var(--sl-color-muted);
-  font-size: 14.5px;
-  max-width: 46ch;
-  margin: 0;
-}
-
-.sl-markdown-content .vetband {
-  background: var(--sl-color-surface-2);
-  padding: 20px 0;
-  box-shadow: 0 0 0 100vmax var(--sl-color-surface-2);
-  clip-path: inset(0 -100vmax);
-}
-
-.vetwrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.vetlinks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  font-size: 14.5px;
-}
-
-.sl-markdown-content .vetlinks a {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--sl-color-line);
-  border-radius: 10px;
-  background: var(--sl-color-surface);
-  color: var(--sl-color-white);
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.vetlinks a::after {
-  content: "\2192";
-  color: var(--sl-color-accent);
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.home-start-links a:hover,
-.vetlinks a:hover {
-  border-color: var(--sl-color-accent);
-}
-
-@media (width < 50rem) {
-  .heroA .titleRow {
-    flex-direction: column-reverse;
-  }
-
-  .vetlinks {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (min-width: 50rem) {
-  .wstep {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  }
-
-  .vetwrap {
-    grid-template-columns: max-content minmax(0, 1fr);
-  }
-}
-
-@media (min-width: 72rem) {
-  .home-start-links {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-
-:root {
-  --home-reading-font: var(--font-inter, "Inter"), system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-
-html:has(.heroA) :is(.heroA, .sl-markdown-content) {
-  font-family: var(--home-reading-font);
-}
-
-html:has(.heroA) :is(.heroA, .sl-markdown-content) :is(h1, h2, h3, h4, h5, h6, .copy, a, strong, .testimonials blockquote) {
-  font-family: inherit;
-}
-
-.heroA .titleRow h1 {
-  font-weight: 800;
-}
-
-.heroA .titleRow h1 em {
-  color: var(--sl-color-accent);
-  font: inherit;
-  border: 0;
-}
-
-html:has(.heroA) .sl-markdown-content h2 {
+.mnav .site-title {
   font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.heroA .actions {
-  align-items: center;
-  gap: 12px 20px;
-}
-
-.heroA .actions a.primary {
-  padding: 10px 15px;
-  border: 1px solid var(--sl-color-white);
-  border-radius: 9px;
-  background: var(--sl-color-white);
-  color: var(--sl-color-surface);
-  font-weight: 600;
-}
-
-.heroA .actions a.minimal {
-  padding: 8px 0;
+  letter-spacing: -0.03em;
   color: var(--sl-color-white);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.sl-markdown-content .home-start-links .path {
-  text-decoration: none;
-}
-
-.sl-markdown-content .home-start-links .path:hover,
-.sl-markdown-content .home-start-links .path:focus-visible {
-  border-color: var(--sl-color-accent);
-}
-
-.path .audience {
-  color: var(--sl-color-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.path strong {
-  font-size: 1.125rem;
-  line-height: 1.3;
-}
-
-.path > span:not(.audience) {
-  color: var(--sl-color-muted);
-  font-size: 0.9rem;
-}
-
-.path::after {
-  content: "→" / "";
-  color: var(--sl-color-accent);
-  margin-block-start: auto;
-}
-
-.wstep .expressive-code .frame.has-title {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: 2.75rem auto;
-  background-color: var(--sl-color-code-bg);
-}
-
-.wstep .expressive-code .frame.has-title .header {
-  grid-area: 1 / 1 / 2 / -1;
-  padding-inline-end: 3rem;
-  border-block-end: 1px solid #596478 !important;
-}
-
-.wstep .expressive-code .frame.has-title pre {
-  grid-area: 2 / 1 / 3 / -1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-color: #818da2 var(--sl-color-code-bg);
-}
-
-.wstep .expressive-code .frame.has-title .copy {
-  grid-area: 1 / 2 / 2 / 3;
-  position: relative;
-  inset: auto;
-  z-index: 1;
-  align-self: center;
-  margin-inline-end: 0.5rem;
-}
-
-.wstep .expressive-code .copy button {
-  opacity: 1;
-}
-
-html:has(.heroA) .sl-heading-wrapper .sl-anchor-link {
-  opacity: 0;
-}
-
-html:has(.heroA) .sl-heading-wrapper:hover .sl-anchor-link,
-html:has(.heroA) .sl-heading-wrapper .sl-anchor-link:focus-visible {
-  opacity: 1;
-}
-
-html:has(.heroA) .testimonials code {
-  font: inherit;
-  background: none;
-  padding: 0;
-}
-
-.home-contributors {
-  display: inline-block;
-  margin-block-start: 1.75rem;
-}
-
-.mnav .title-wrapper {
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.mnav .house-mark {
-  width: 1.4rem;
-  flex: none;
-  color: var(--sl-color-accent);
 }
 
 .mnav den-version-select:empty {
@@ -473,17 +102,14 @@ html:has(.heroA) .testimonials code {
 .mnav den-version-select select {
   font: inherit;
   color: var(--sl-color-text);
-  background: var(--sl-color-surface-2);
-  border: 1px solid var(--sl-color-line);
+  background: var(--sl-color-gray-7);
+  border: 1px solid var(--sl-color-gray-5);
   border-radius: 7px;
   padding: 0.25rem 0.45rem;
 }
 
 @media (min-width: 72rem) {
   .mnav.header {
-    width: min(100%, 1040px);
-    margin-inline: auto;
-    padding-inline: clamp(16px, 4vw, 40px);
     gap: 1rem;
   }
 
@@ -496,4 +122,86 @@ html:has(.heroA) .testimonials code {
     min-width: 0;
     padding-inline: 0.75rem;
   }
+
+  /* On the homepage the header shares the content's centred column. */
+  :root:not([data-has-sidebar]) .mnav.header {
+    width: min(100%, 67.5rem);
+    margin-inline: auto;
+    padding-inline: 0;
+  }
+}
+
+/* On the homepage the header uses the content's side padding at every width,
+   so the site name lines up with the page's left edge. */
+:root:not([data-has-sidebar]) {
+  --sl-nav-pad-x: var(--sl-content-pad-x);
+}
+
+/* ── Badges ───────────────────────────────────────────────────────────── */
+
+/* A light blue pill for every badge, instead of Starlight's solid blocks. */
+.sl-badge {
+  --sl-color-bg-badge: var(--sl-color-accent-low);
+  --sl-color-border-badge: color-mix(in srgb, var(--sl-color-accent-high) 35%, transparent);
+  --sl-color-text-badge: var(--sl-color-accent-high);
+  font-family: var(--__sl-font);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  border-radius: 999px;
+}
+
+.sidebar-content .sl-badge {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  padding: 0.125rem 0.55rem;
+  vertical-align: 0.05em;
+}
+
+/* ── Code ─────────────────────────────────────────────────────────────── */
+
+.expressive-code {
+  --ec-codeBg: var(--sl-color-code-bg);
+  --ec-codeFg: var(--sl-color-code-fg);
+  --ec-frm-edBg: var(--sl-color-code-bg);
+  --ec-frm-edTabBarBg: var(--sl-color-code-bg);
+  --ec-frm-edActTabBg: var(--sl-color-code-bg);
+  --ec-frm-edActTabFg: var(--sl-color-code-fg);
+  --ec-frm-trmBg: var(--sl-color-code-bg);
+  --ec-frm-trmTtbBg: var(--sl-color-code-bg);
+  --ec-frm-inlBtnFg: var(--sl-color-code-fg);
+}
+
+.expressive-code .frame {
+  border: 1px solid var(--sl-color-code-line) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+
+.expressive-code .frame pre {
+  background-color: var(--sl-color-code-bg) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+.expressive-code .frame.has-title .header {
+  background: var(--sl-color-code-bg) !important;
+  color: var(--sl-color-code-fg);
+  border-color: var(--sl-color-code-line) !important;
+}
+
+/*
+ * Expressive Code text markers. Expressive Code derives their colour from the
+ * syntax theme, which lands as a flat grey box, so they follow the accent
+ * instead. Declared on both :root and .expressive-code because its light-mode
+ * rules re-declare these on the .expressive-code element itself.
+ */
+:root,
+.expressive-code {
+  --ec-tm-markBg: color-mix(in srgb, var(--sl-color-accent) 18%, transparent);
+  --ec-tm-markBrdCol: color-mix(in srgb, var(--sl-color-accent) 55%, transparent);
+  --ec-tm-insBg: color-mix(in srgb, var(--sl-color-green) 16%, transparent);
+  --ec-tm-insBrdCol: color-mix(in srgb, var(--sl-color-green) 50%, transparent);
+  --ec-tm-delBg: color-mix(in srgb, var(--sl-color-red) 16%, transparent);
+  --ec-tm-delBrdCol: color-mix(in srgb, var(--sl-color-red) 50%, transparent);
 }
