@@ -312,10 +312,11 @@ way:
 
 Two things to know about this path:
 
-- **Host and user packages can reach `perSystem`.** For example, the template's
+- **Host and user packages reach `perSystem` when a policy resolves the hosts
+  from the `flake-parts` scope.** The template's
   [`perSystem-from-hosts.nix`](https://github.com/denful/den/blob/main/templates/flake-parts-modules/modules/perSystem-from-hosts.nix)
-  resolves hosts from the `flake-parts` scope, so the `packages-to-flake-parts`
-  route can collect packages from those hosts and their users. Keep
+  is that policy; without it, the `packages-to-flake-parts` route has no hosts
+  or users to collect packages from. Keep
   `packages-to-flake` excluded when sending the same packages through
   `perSystem`.
 - **An aspect on both routes collides.** If one aspect reaches both the
