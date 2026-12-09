@@ -310,7 +310,7 @@ export default defineConfig({
 				Head: './src/components/Head.astro',
 				Footer: './src/components/Footer.astro',
 				SocialIcons: './src/components/SocialIcons.astro',
-				PageSidebar: './src/components/PageSidebar.astro',
+				PageFrame: './src/components/PageFrame.astro',
 				Hero: './src/components/Hero.astro',
 			},
 			plugins: [

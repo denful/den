@@ -26,8 +26,19 @@ a, code, code * {
   font-family: var(--font-jetbrains-mono);
 }
 
-.sponsor-card * {
-  font-family: "DejaVu Sans";
+/* Starlight's page inset and stock menu button still switch at 50rem. */
+@media (50rem <= width < 72rem) {
+  :root[data-has-sidebar] {
+    --sl-content-inline-start: 0rem;
+  }
+
+  .sl-menu-button {
+    display: flex;
+  }
+
+  body:has(#starlight__sidebar:popover-open) {
+    overflow: hidden;
+  }
 }
 
 /* Sidebar: top-level items use monospace, sub-items use sans */
