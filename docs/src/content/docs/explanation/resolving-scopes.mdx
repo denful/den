@@ -98,9 +98,15 @@ nothing else.
 
 ## `resolve.to`
 
-`resolve.to kind bindings` opens a new scope for `kind` whenever the
-bindings are not empty. Every binding goes into that new scope, and none
-into the current one.
+`resolve.to kind bindings` resolves `kind` whenever the bindings are not
+empty. For an entity kind such as `user`, that opens a new scope. Every
+binding goes into that new scope, and none into the current one.
+
+A kind that is not an entity kind is a routing kind, such as the MicroVM
+template's `microvm-host`. When its bindings add nothing new, as in
+`{ inherit host; }`, it does not open a scope of its own. Its content runs
+in the parent's scope, which belongs to the parent's entity. See
+[Entering a different kind with the same entity](#entering-a-different-kind-with-the-same-entity).
 
 The difference from plain `resolve` shows when you add a plain value beside
 the entity binding. Each user here gets its own `team` value:
@@ -161,8 +167,16 @@ den.policies.to-audit = { host, ... }: [
 den.aspects.igloo.includes = [ den.policies.to-audit ];
 ```
 
-With `resolve.to "host" { inherit host; }` instead, `audit-host`'s
-includes never run, and igloo has no `/etc/audit`.
+With `resolve.to "host" { inherit host; }` instead, igloo has no
+`/etc/audit`. That resolve selects the `host` kind, and the host kind's
+schema includes do not contain `audit`. Attaching it on that resolve, as in
+`resolve.to.withIncludes "host" [ den.aspects.audit ] { inherit host; }`,
+gives `"audited igloo"` again. What `.to "audit-host"` adds is the kind:
+every include and policy registered on `audit-host` runs, without listing
+them on the resolve.
+
+`audit-host` is a routing kind, so this resolve opens no scope of its own.
+`audit`'s `nixos` content lands in igloo's own configuration.
 
 The [MicroVM template](/tutorials/microvm/) uses this pattern. In
 [`microvm-integration.nix`](https://github.com/denful/den/blob/main/templates/microvm/modules/microvm-integration.nix),

@@ -274,7 +274,8 @@ in
 
     # The MicroVM pattern: `.to` a different kind, carrying the existing host.
     # The kind's own includes run with `host` in context. The control resolves
-    # `host` again, and those includes never run.
+    # `host` again: the host kind's includes do not contain `audit`, so it never
+    # runs, until the resolve attaches it with withIncludes.
     test-to-another-kind-with-same-entity =
       let
         run =
@@ -289,7 +290,7 @@ in
                     nixos.environment.etc.audit.text = "audited ${host.name}";
                   };
                 den.schema.audit-host.includes = [ den.aspects.audit ];
-                den.policies.to-audit = { host, ... }: [ (mk den.lib.policy.resolve host) ];
+                den.policies.to-audit = { host, ... }: [ (mk den host) ];
                 den.aspects.igloo.includes = [ den.policies.to-audit ];
               }
             )
@@ -297,12 +298,16 @@ in
       in
       {
         expr = {
-          otherKind = run (resolve: host: resolve.to "audit-host" { inherit host; });
-          sameKind = run (resolve: host: resolve.to "host" { inherit host; });
+          otherKind = run (den: host: den.lib.policy.resolve.to "audit-host" { inherit host; });
+          sameKind = run (den: host: den.lib.policy.resolve.to "host" { inherit host; });
+          sameKindWithAudit = run (
+            den: host: den.lib.policy.resolve.to.withIncludes "host" [ den.aspects.audit ] { inherit host; }
+          );
         };
         expected = {
           otherKind = "audited igloo";
           sameKind = null;
+          sameKindWithAudit = "audited igloo";
         };
       };
 
