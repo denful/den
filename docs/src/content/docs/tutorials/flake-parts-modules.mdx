@@ -35,8 +35,8 @@ nix flake check -L
 
 `nix flake update den` moves Den to current `main` and keeps the template's
 other locked inputs. `nix flake show` then lists the outputs described in
-[What it produces](#what-it-produces), and `nix flake check -L` evaluates the
-outputs and runs the checks. It can print warnings such as these, which
+[What it produces](#what-it-produces), and `nix flake check -L` ends with
+`all checks passed!`. Along the way it prints warnings such as these, which
 you can ignore in this demo:
 
 ```console
