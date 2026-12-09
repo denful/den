@@ -21,30 +21,40 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 ## Set up GNOME
 
-**Without Den.** Enable GNOME in the host’s NixOS configuration. Set its
-preferences in each user’s Home Manager configuration. Repeat those
-settings in two module systems for each desktop host.
+**Without Den.** Put GNOME and its packages in the desktop’s NixOS
+configuration. Put GNOME preferences in each user’s Home Manager
+configuration. Repeat this for each desktop.
 
 ```nix
 # desktop/configuration.nix
+{ pkgs, ... }:
 {
-  services.displayManager.gdm.enable = true;
-  services.desktopManager.gnome.enable = true;
+  services = {
+    desktopManager.gnome.enable = true;
+    displayManager.gdm = {
+      enable = true;
+      autoSuspend = false;
+    };
+  };
+  environment.systemPackages = [ pkgs.gnome-tweaks ];
 }
 ```
 
 ```nix
 # alice/home.nix
+{ ... }:
 {
-  dconf.settings."org/gnome/desktop/interface".clock-show-weekday = true;
+  dconf.settings = {
+    "org/gnome/desktop/interface".show-battery-percentage = true;
+    "org/gnome/mutter".edge-tiling = true;
+  };
 }
 ```
 
-**With Den.** Put both pieces in one aspect, which groups a feature’s
-configuration across module systems. Include it on the desktop and leave
-the headless server out. An aspect included on a host configures the
-host. Use `provides.to-users` to pass the Home Manager settings to that
-host’s Home Manager users.
+**With Den.** Put both configurations in one aspect, a group of settings
+for one feature. Include it on the desktop and leave the headless server
+out. The host gets the NixOS settings. `provides.to-users` sends the Home
+Manager settings to that host’s Home Manager users.
 
 ```nix
 # Partial flake module. The desktop and server hosts and their Home Manager
@@ -52,17 +62,35 @@ host’s Home Manager users.
 { den, ... }:
 {
   den.aspects.gnome = {
-    nixos.services.displayManager.gdm.enable = true;
-    nixos.services.desktopManager.gnome.enable = true;
-    provides.to-users.homeManager.dconf.settings."org/gnome/desktop/interface".clock-show-weekday = true;
+    nixos = { pkgs, ... }:
+    {
+      services = {
+        desktopManager.gnome.enable = true;
+        displayManager.gdm = {
+          enable = true;
+          autoSuspend = false;
+        };
+      };
+      environment.systemPackages = [ pkgs.gnome-tweaks ];
+    };
+
+    provides.to-users.homeManager = { ... }:
+    {
+      dconf.settings = {
+        "org/gnome/desktop/interface".show-battery-percentage = true;
+        "org/gnome/mutter".edge-tiling = true;
+      };
+    };
   };
 
   den.aspects.desktop.includes = [ den.aspects.gnome ];
 }
 ```
 
-The desktop gets GNOME and its users see the weekday in their clocks.
-The headless server receives neither setting. [What is Den?](/overview/#the-problem)
+The desktop runs GNOME with GDM auto-suspend disabled and GNOME Tweaks
+installed. Its Home Manager users see the battery percentage and can tile
+windows by dragging them to an edge. The headless server gets none of
+these settings. [What is Den?](/overview/#the-problem)
 
 ## Pick your starting point
 
@@ -74,7 +102,7 @@ The headless server receives neither setting. [What is Den?](/overview/#the-prob
 
 ## Share shell settings across machines
 
-Include a shell aspect on Alice’s user aspect. She gets the same Bash alias
+Include the shell settings on Alice’s aspect to give her the same Bash alias
 on the desktop and server.
 
 ```nix
@@ -112,7 +140,7 @@ on the desktop and server.
 
 ## Explore by example
 
-Browse all starter templates, repository demos, and architecture case studies in [Templates & Examples](/tutorials/overview/), or jump straight into a worked example:
+Browse [Templates & Examples](/tutorials/overview/) or pick an example below.
 
 <CardGrid>
   <LinkCard title="Templates & Examples" href="/tutorials/overview/" description="Starter templates, repository demos, and case studies compared side by side." />
