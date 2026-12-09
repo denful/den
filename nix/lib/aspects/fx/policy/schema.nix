@@ -300,8 +300,10 @@ let
         { isFirst, newAspectIds }:
         let
           newIdSet = lib.genAttrs newAspectIds (_: true);
-          # Policy and schema includes are recorded as seen but never supplemented.
-          newAspectValues = builtins.filter (a: newIdSet ? ${identity.key a}) includeAspects;
+          # Every resolution's includes apply, so none depends on which policy fired first.
+          newAspectValues = builtins.filter (a: newIdSet ? ${identity.key a}) (
+            includeAspects ++ policyIncludes ++ resolveIncludes
+          );
         in
         if isFirst then
           fx.bind (fx.send "resolve-schema-entity" {
