@@ -16,7 +16,12 @@ let
       m = builtins.match ''.*exec nh [a-z]+ "\$action" ([^ ]+)( -c ([^ ]+))?.*'' a.text;
     in
     if lib.elemAt m 2 != null then lib.elemAt m 2 else lib.elemAt m 0;
-  view = apps: map (a: { inherit (a) name; target = target a; }) apps;
+  view =
+    apps:
+    map (a: {
+      inherit (a) name;
+      target = target a;
+    }) apps;
 in
 {
   flake.tests.nh-wrappers = {
