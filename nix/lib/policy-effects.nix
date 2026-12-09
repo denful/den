@@ -193,8 +193,7 @@ in
         If you added `.shared` so that settings would also reach the parent (for example, a
         container's settings landing on its host), it never did that. Whether settings reach the
         parent depends on the kind you resolve into: a kind with no entity of its own, like the
-        MicroVM template's `microvm-host`, hands its settings to the parent. See "Entering a
-        different kind with the same entity" in den's docs: /explanation/resolving-scopes/
+        MicroVM template's `microvm-host`, hands its settings to the parent.
       '';
       # resolve.to "kind" { bindings } — explicit target kind for routing.
       to = {
