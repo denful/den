@@ -52,9 +52,10 @@ automatically for that user.
 
 ## `provides.to-users` or a policy
 
-Use `provides.to-users` when the host decides what its users get. Use a
-policy when the recipient rule should be reusable separately from the
-aspect it assigns.
+Use `provides.to-users` when a host supplies a setting to its own users.
+For that case, the setting and its destination fit together in one
+definition. Use a policy when you want to keep the rule for choosing
+recipients separate from the settings it assigns.
 
 Import this setup module and one of the modules in the tabs into a flake
 that imports `inputs.den.flakeModule` and supplies `nixpkgs` and
@@ -78,7 +79,7 @@ to a machine you already use.
 ```
 
 <Tabs>
-<TabItem label="Every user on a host">
+<TabItem label="Host-owned setting">
 
 ```nix
 {
@@ -86,30 +87,66 @@ to a machine you already use.
 }
 ```
 
-Git is enabled in the Home Manager settings for both users on `igloo`.
-The Home Manager configuration for `tux` on `iceberg` keeps its default.
+The host aspect supplies the Git setting to both its Home Manager users.
+The user on `iceberg` keeps the default.
 
 </TabItem>
-<TabItem label="Recipients selected by a rule">
+<TabItem label="Separate policy">
 
 ```nix
 { den, lib, ... }:
 {
   den.aspects.git.homeManager.programs.git.enable = true;
-  den.policies.git-for-selected-users = { host, user, ... }:
-    lib.optional (host.name == "igloo" && user.name == "tux") (
+  den.policies.git-for-igloo-users = { host, ... }:
+    lib.optional (host.name == "igloo") (
       den.lib.policy.include den.aspects.git
     );
-  den.schema.user.includes = [ den.policies.git-for-selected-users ];
+  den.schema.user.includes = [ den.policies.git-for-igloo-users ];
 }
 ```
 
-Git is enabled for `tux` on `igloo`. The policy returns an empty list
-for `pingu` on `igloo` and for `tux` on `iceberg`. The same `git`
-aspect can be included by another rule.
+This gives the same three users the same result. The `git` aspect holds
+the setting. The policy holds the recipient rule. You can include the
+same aspect elsewhere or assign it with a different policy.
 
 </TabItem>
 </Tabs>
+
+### Assign several aspects using host data
+
+Use this module instead of either tab, with the same setup. A flag on the
+host lets one policy assign Git and shell settings to every workstation’s
+users. Adding a workstation only requires setting its flag and declaring
+its users.
+
+```nix
+{ den, lib, ... }:
+{
+  den.schema.host.options.isWorkstation = lib.mkEnableOption "workstation";
+  den.hosts.x86_64-linux.igloo.isWorkstation = true;
+  den.hosts.x86_64-linux.shelf = {
+    isWorkstation = true;
+    users.tux = { };
+  };
+
+  den.aspects.git.homeManager.programs.git.enable = true;
+  den.aspects.shell.homeManager.programs.bash = {
+    enable = true;
+    shellAliases.ll = "ls -l";
+  };
+
+  den.policies.workstation-tools = { host, ... }:
+    lib.optionals (host.isWorkstation or false) (
+      map den.lib.policy.include [ den.aspects.git den.aspects.shell ]
+    );
+  den.schema.user.includes = [ den.policies.workstation-tools ];
+}
+```
+
+Both users on `igloo` and the user on `shelf` get Git and the Bash alias.
+The user on `iceberg` gets neither. A function in `provides.to-users` can
+also read context. The policy’s advantage here is that one rule selects
+recipients across hosts and assigns independently reusable aspects.
 
 ## `policy.route` or `den.batteries.forward`
 
