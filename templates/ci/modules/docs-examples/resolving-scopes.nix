@@ -83,29 +83,6 @@ let
       den.aspects.igloo.includes = [ den.aspects.host-team ];
     };
 
-  # A per-user policy enriches each user scope with its own value; a sibling
-  # must not see the other's value.
-  siblingSetup =
-    mkResolve:
-    { den, ... }:
-    {
-      imports = [ (usersWith mkResolve) ];
-      den.policies.note =
-        { user, ... }:
-        [
-          (den.lib.policy.resolve { note = "note-${user.name}"; })
-        ];
-      den.aspects.describe-note =
-        { user, note, ... }:
-        {
-          user.description = note;
-        };
-      den.schema.user.includes = [
-        den.policies.note
-        den.aspects.describe-note
-      ];
-    };
-
   adminSetup =
     policy:
     { den, ... }:
@@ -371,86 +348,27 @@ in
       ];
     };
 
-    # `.shared` and the plain form give the same result, siblings included.
-    test-shared-matches-isolated =
-      let
-        run =
-          mk:
-          let
-            team = evaluate [ (teamSetup mk) ];
-            sibling = evaluate [ (siblingSetup mk) ];
-          in
-          {
-            team = {
-              users = descriptions team;
-              host = etc team "team";
-            };
-            sibling = descriptions sibling;
-          };
-      in
-      {
-        expr = {
-          isolated = run (
-            resolve: user:
-            resolve.to "user" {
-              inherit user;
-              team = "team-${user.name}";
-            }
-          );
-          shared = run (
-            resolve: user:
-            resolve.shared.to "user" {
-              inherit user;
-              team = "team-${user.name}";
-            }
-          );
-          isolatedPlain = run (
-            resolve: user:
-            resolve {
-              inherit user;
-              team = "team-${user.name}";
-            }
-          );
-          sharedPlain = run (
-            resolve: user:
-            resolve.shared {
-              inherit user;
-              team = "team-${user.name}";
-            }
-          );
-        };
-        expected =
-          let
-            to = {
-              team = {
-                users = {
-                  pingu = "team-pingu";
-                  tux = "team-tux";
-                };
-                host = null;
-              };
-              sibling = {
-                pingu = "note-pingu";
-                tux = "note-tux";
-              };
-            };
-            plain = to // {
-              team = {
-                users = {
-                  pingu = "team-tux";
-                  tux = "team-tux";
-                };
-                host = "team-tux";
-              };
-            };
-          in
-          {
-            isolated = to;
-            shared = to;
-            isolatedPlain = plain;
-            sharedPlain = plain;
-          };
-      };
+    # `resolve.shared` was removed (den #866): every form throws at use. The
+    # control is the plain form.
+    test-shared-removed = {
+      expr =
+        map
+          (
+            mk: !(builtins.tryEval (builtins.deepSeq (descriptions (evaluate [ (usersWith mk) ])) true)).success
+          )
+          [
+            (resolve: user: resolve.shared { inherit user; })
+            (resolve: user: resolve.shared.to "user" { inherit user; })
+            (resolve: user: resolve.shared.withIncludes [ ] { inherit user; })
+            (resolve: user: resolve { inherit user; })
+          ];
+      expected = [
+        true
+        true
+        true
+        false
+      ];
+    };
 
     # withIncludes attaches the aspect to that one resolve's scope; an include
     # returned beside the resolves goes to every entity the policy resolves.
@@ -459,7 +377,6 @@ in
         withIncludes = admins withIncludesOnTux;
         alongside = admins includeAlongside;
         plainWithIncludes = admins (withIncludesForm (resolve: resolve.withIncludes));
-        sharedWithIncludes = admins (withIncludesForm (resolve: resolve.shared.withIncludes));
       };
       expected = {
         withIncludes = {
@@ -473,11 +390,6 @@ in
           host = null;
         };
         plainWithIncludes = {
-          pingu = false;
-          tux = true;
-          host = null;
-        };
-        sharedWithIncludes = {
           pingu = false;
           tux = true;
           host = null;
@@ -519,24 +431,14 @@ in
       {
         expr = {
           to = run (resolve: resolve.to "user");
-          sharedTo = run (resolve: resolve.shared.to "user");
           plain = run (resolve: resolve);
-          shared = run (resolve: resolve.shared);
         };
         expected = {
           to = {
             pingu = false;
             tux = true;
           };
-          sharedTo = {
-            pingu = false;
-            tux = true;
-          };
           plain = {
-            pingu = true;
-            tux = true;
-          };
-          shared = {
             pingu = true;
             tux = true;
           };

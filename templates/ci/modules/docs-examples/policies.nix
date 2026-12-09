@@ -12,13 +12,12 @@ let
   inherit (plain.den.lib) policy;
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   fields = e: {
-    shared = e.__shared;
     kind = e.__targetKind or null;
     includes = builtins.length e.includes;
     inherit (e) value;
   };
-  expectedResolve = shared: kind: includes: {
-    inherit shared kind includes;
+  expectedResolve = kind: includes: {
+    inherit kind includes;
     value.flag = true;
   };
   routingNames = [
@@ -79,21 +78,15 @@ in
         in
         map fields [
           (policy.resolve bindings)
-          (policy.resolve.shared bindings)
           (policy.resolve.to "host" bindings)
-          (policy.resolve.shared.to "host" bindings)
-          (policy.resolve.shared.withIncludes includes bindings)
           (policy.resolve.withIncludes includes bindings)
           (policy.resolve.to.withIncludes "host" includes bindings)
         ];
       expected = [
-        (expectedResolve false null 0)
-        (expectedResolve true null 0)
-        (expectedResolve false "host" 0)
-        (expectedResolve true "host" 0)
-        (expectedResolve true null 1)
-        (expectedResolve false null 1)
-        (expectedResolve false "host" 1)
+        (expectedResolve null 0)
+        (expectedResolve "host" 0)
+        (expectedResolve null 1)
+        (expectedResolve "host" 1)
       ];
     };
 

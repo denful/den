@@ -221,7 +221,7 @@ in
         otherSystem = graph.policies.system-to-os-outputs.fn { system = "aarch64-linux"; };
         users = map (e: {
           inherit (e.value.user) name;
-          shared = e.__shared;
+          target = e.__targetKind or null;
         }) (graph.policies.host-to-users.fn { host = graph.hosts.x86_64-linux.igloo; });
         emptyHost = graph.policies.host-to-users.fn { host = graph.hosts.x86_64-linux.router; };
       };
@@ -256,11 +256,11 @@ in
         users = [
           {
             name = "pingu";
-            shared = true;
+            target = null;
           }
           {
             name = "tux";
-            shared = true;
+            target = null;
           }
         ];
         emptyHost = [ ];
