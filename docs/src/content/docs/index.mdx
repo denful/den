@@ -61,46 +61,36 @@ users/alice/home.nix            # enable the Blueman applet
 
 ## The Den Way
 
-Bluetooth is enabled on the laptop and desktop, and Alice gets the Blueman
-applet on both. The headless server receives neither, and other users on
-the selected hosts keep their Home Manager defaults.
+The laptop and desktop get Bluetooth, and their Home Manager users get the
+Blueman applet. The server gets neither.
 
 ```nix
-# Partial: the runnable fixture declares the hosts and Home Manager users.
+# Partial: the fixture declares the hosts and Home Manager users.
 { den, lib, ... }:
-let
-  desktops = [ "laptop" "desktop" ];
-in
 {
-  den.aspects = lib.genAttrs desktops (_: {
-    includes = [ den.aspects.bluetooth ];
-  }) // {
-    bluetooth = {
-      nixos = { ... }: {
-        hardware.bluetooth.enable = true;
-      };
-      applet.homeManager = { ... }: {
-        services.blueman-applet.enable = true;
-      };
-    };
+  den.aspects.bluetooth = {
+    nixos.hardware.bluetooth.enable = true;
+    applet.homeManager.services.blueman-applet.enable = true;
+    includes = [ den.policies.bluetooth-applet ];
   };
 
-  den.policies.alice-blueman = { host, user, ... }:
-    lib.optional (
-      lib.elem host.name desktops && user.name == "alice"
-      && lib.elem "homeManager" user.classes
-    ) (den.lib.policy.include den.aspects.bluetooth.applet);
-  den.schema.user.includes = [ den.policies.alice-blueman ];
+  den.aspects.laptop.includes = [ den.aspects.bluetooth ];
+  den.aspects.desktop.includes = [ den.aspects.bluetooth ];
+
+  den.policies.bluetooth-applet = { user, ... }:
+    lib.optional (lib.elem "homeManager" user.classes)
+      (den.lib.policy.include den.aspects.bluetooth.applet);
 }
 ```
 
 Compose the feature instead of copying it between files.
 
-Den can give an aspect its host and user context without you threading
-those values through `specialArgs`. The
-[runnable fixture](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/home-bluetooth.nix)
-supplies the hosts and users. From the Den checkout, run
-`nix develop -c just test docs-home-bluetooth` to check the delivery.
+Including the aspect also activates its policy, which adds the applet
+for users who use Home Manager. Den can give an aspect its host and user
+context without you threading those values through `specialArgs`.
+
+The runnable fixture is in `templates/ci/modules/docs-examples/home-bluetooth.nix`.
+From the Den checkout, run `nix develop -c just test docs-home-bluetooth`.
 
 ## How It Works
 
@@ -117,8 +107,8 @@ Read about [Policies](/explanation/policies/), the
 
 Vic wanted people to be able to borrow a feature from someone else's Nix
 setup without inheriting that person's hosts, users, or flake inputs.
-Looking back on Unify, Vic wrote, “The problem was more about feature
-composability.” Den grew out of making those features accept the details
+Before adopting Unify, Vic realized, in his words, that “the problem was
+more about feature composability.” Den grew out of making those features accept the details
 of the setup that uses them.
 
 [Read why Den exists](/motivation/).

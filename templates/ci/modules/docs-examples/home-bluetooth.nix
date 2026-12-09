@@ -2,38 +2,21 @@
 let
   example =
     { den, lib, ... }:
-    let
-      desktops = [
-        "laptop"
-        "desktop"
-      ];
-    in
     {
-      den.aspects =
-        lib.genAttrs desktops (_: {
-          includes = [ den.aspects.bluetooth ];
-        })
-        // {
-          bluetooth = {
-            nixos =
-              { ... }:
-              {
-                hardware.bluetooth.enable = true;
-              };
-            applet.homeManager =
-              { ... }:
-              {
-                services.blueman-applet.enable = true;
-              };
-          };
-        };
+      den.aspects.bluetooth = {
+        nixos.hardware.bluetooth.enable = true;
+        applet.homeManager.services.blueman-applet.enable = true;
+        includes = [ den.policies.bluetooth-applet ];
+      };
 
-      den.policies.alice-blueman =
-        { host, user, ... }:
-        lib.optional (
-          lib.elem host.name desktops && user.name == "alice" && lib.elem "homeManager" user.classes
-        ) (den.lib.policy.include den.aspects.bluetooth.applet);
-      den.schema.user.includes = [ den.policies.alice-blueman ];
+      den.aspects.laptop.includes = [ den.aspects.bluetooth ];
+      den.aspects.desktop.includes = [ den.aspects.bluetooth ];
+
+      den.policies.bluetooth-applet =
+        { user, ... }:
+        lib.optional (lib.elem "homeManager" user.classes) (
+          den.lib.policy.include den.aspects.bluetooth.applet
+        );
     };
 
   config =
@@ -48,17 +31,26 @@ let
             den.default.includes = [ den.batteries.define-user ];
             den.default.nixos.system.stateVersion = "25.11";
             den.default.homeManager.home.stateVersion = "25.11";
-            den.schema.user.classes = [
-              "user"
-              "homeManager"
-            ];
             den.hosts.x86_64-linux = {
               laptop.users = {
-                alice = { };
-                bob = { };
+                alice.classes = [
+                  "user"
+                  "homeManager"
+                ];
+                bob.classes = [
+                  "user"
+                  "homeManager"
+                ];
+                casey = { };
               };
-              desktop.users.alice = { };
-              server.users.alice = { };
+              desktop.users.alice.classes = [
+                "user"
+                "homeManager"
+              ];
+              server.users.alice.classes = [
+                "user"
+                "homeManager"
+              ];
             };
           }
         )
@@ -69,13 +61,17 @@ let
   applet = name: user: (host name).home-manager.users.${user}.services.blueman-applet.enable;
 in
 {
-  flake.tests.docs-home-bluetooth.test-selected-hosts-and-user = {
+  flake.tests.docs-home-bluetooth.test-selected-hosts-and-home-manager-users = {
     expr = {
       bluetooth = map (name: (host name).hardware.bluetooth.enable) [
         "laptop"
         "desktop"
         "server"
       ];
+      noHomeManager = {
+        account = (host "laptop").users.users ? casey;
+        home = (host "laptop").home-manager.users ? casey;
+      };
       applet = [
         (applet "laptop" "alice")
         (applet "desktop" "alice")
@@ -89,10 +85,14 @@ in
         true
         false
       ];
+      noHomeManager = {
+        account = true;
+        home = false;
+      };
       applet = [
         true
         true
-        false
+        true
         false
       ];
     };
