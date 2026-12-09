@@ -29,7 +29,7 @@ Your laptop and desktop don't need identical configs to feel like yours. Keep th
 
 ### A homelab or a production fleet
 
-Adding a host shouldn't mean hunting for every list that mentions it. Mark the host for monitoring and let a policy add it to the monitor's target list. The list follows the hosts you've declared, not a second inventory you have to remember to edit.
+Add a web server and you shouldn't have to edit the load balancer by hand. Give the new host the web-server aspect, and a policy collects its address and port for the load balancer. In the Fleet Demo, only production web hosts are added.
 
 At either size, an aspect holds the settings for a feature. You can include it directly, or let a policy decide where it belongs from the facts you've declared.
 

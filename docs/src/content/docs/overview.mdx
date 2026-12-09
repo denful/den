@@ -10,13 +10,13 @@ across NixOS, nix-darwin, and Home Manager. [Skip to the guides](#im-new).
 
 ## The same ideas at two scales
 
-### The Problem
+<h3 id="the-problem">What gets duplicated</h3>
 
 On your own machines, copying settings makes it easy for one shell to
 drift from another. In a fleet, maintaining a second list of hosts makes
 it easy to miss a new machine.
 
-### The Den Way
+<h3 id="the-den-way">Two ways to reuse configuration</h3>
 
 #### Bring your setup to a new machine
 
@@ -39,24 +39,22 @@ Alice on each host, then add this module.
 }
 ```
 
-#### Add a machine without editing the monitor
+#### Add a web server without editing the load balancer
 
 In the [runnable Fleet Demo](/tutorials/fleet-demo/#try-it), adding a
-production web host with the Nginx aspect adds one HAProxy health-check
-target. A production host without that aspect stays out of the list.
+production web host with the Nginx aspect adds one HAProxy backend.
+
+The web aspect publishes the address and port. A policy collects them
+through a pipe. HAProxy uses the resulting backend list for its health
+checks.
 
 ```text
-Production web hosts at 10.0.1.10 and 10.0.1.11 → two health-check targets
-Add a production host with the Nginx aspect at 10.0.1.12 → one new target
-Add a production host without the aspect → no new target
+Production web hosts at 10.0.1.10 and 10.0.1.11 → two backends
+Add a production host with the Nginx aspect at 10.0.1.12 → one new backend
+A production host without the aspect and the staging web host → no new backends
 ```
 
-The Nginx aspect publishes each host’s address and port as a quirk. A
-policy collects those values from peers through a pipe, and HAProxy uses
-the resulting list for its health checks. The monitor’s configuration
-doesn’t need a separate host list.
-
-[Compare host-owned delivery and policies](/explanation/choosing-a-mechanism/#providesto-users-or-a-policy).
+[Policies](/explanation/policies/) explain how Den decides what applies.
 
 - [Aspects](/explanation/aspects/) group settings for one feature.
 - [Includes](/guides/configure-aspects/) choose where a feature is used.
