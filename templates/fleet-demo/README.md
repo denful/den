@@ -86,7 +86,7 @@ disables two of them to take full control of the scope tree:
 
 - **`den.policies.host-to-users`** is excluded from `den.schema.host` — this
   core policy walks `host.users` (inline user definitions) and resolves them
-  via `resolve.shared`. Since this demo resolves users from the external
+  via `resolve`. Since this demo resolves users from the external
   registry via `resolve.to "user"`, the default policy would be a no-op but
   is excluded for clarity.
 
