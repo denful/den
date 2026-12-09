@@ -73,10 +73,9 @@ let
   tagCrossProvider =
     r:
     let
-      isCrossProvider =
-        r.schemaEffects != [ ]
-        && r.includeEffects != [ ]
-        && builtins.any (se: se.schema.__targetKind or null != null) r.schemaEffects;
+      # A plain resolve pairs like resolve.to: bundled, its includes reached
+      # entities other policies resolved at the same scope.
+      isCrossProvider = r.schemaEffects != [ ] && r.includeEffects != [ ];
     in
     r // { inherit isCrossProvider; };
 
