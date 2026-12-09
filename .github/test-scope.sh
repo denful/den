@@ -12,10 +12,10 @@
 # files can't be listed, it answers "true".
 #
 # A change needs the tests when it touches Nix code, a lock file, or the test
-# machinery itself (this script, test.yml, justfile, ci.bash).
+# machinery itself (this script, test.yml, Justfile, ci.bash).
 set -euo pipefail
 
-pattern='(\.nix|(^|/)flake\.lock|(^|/)npins/sources\.json|^\.github/workflows/test\.yml|^\.github/test-scope\.sh|^justfile|^ci\.bash)$'
+pattern='(\.nix|(^|/)flake\.lock|(^|/)npins/sources\.json|^\.github/workflows/test\.yml|^\.github/test-scope\.sh|^Justfile|^ci\.bash)$'
 
 if [[ "${1:-}" == "--decide" ]]; then
   decide() {
@@ -76,7 +76,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   check templates/noflake/npins/sources.json true
   check .github/workflows/test.yml true
   check .github/test-scope.sh true
-  check justfile true
+  check Justfile true
   check ci.bash true
   check docs/src/content/docs/guides/from-zero-to-den.mdx false
   check README.md false
