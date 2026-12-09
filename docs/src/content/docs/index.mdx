@@ -6,8 +6,8 @@ head:
 description: Write each feature once and choose which NixOS, nix-darwin, and Home Manager configurations receive it.
 template: splash
 hero:
-  title: Share Nix settings without copying them.
-  tagline: Den is a configuration framework for NixOS, nix-darwin, and Home Manager. Group settings by feature and choose which machines and users get them.
+  title: Configure by feature, from laptop to fleet.
+  tagline: Den is a Nix configuration framework for NixOS, nix-darwin, and Home Manager. Keep a feature's settings together and decide which machines and users get them.
   actions:
     - text: Find your starting point
       link: "#pick-your-starting-point"
@@ -21,13 +21,19 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 Looking something up? See the [Reference](/reference/).
 
-## Change a feature in one place
+## Why Den
 
-Add `ripgrep` to your NixOS laptop and your Mac, and you may edit two system files. Set a Git default for their users, and now you're in Home Manager too. The next time the setup changes, you have to find every copy.
+### Your own machines
 
-With Den, the developer shell's system and user settings live together. Include the tools on the laptop and Mac, and use a policy to give workstation users the Git settings. Leave the server unchanged.
+Your laptop and desktop don't need identical configs to feel like yours. Keep the shell and editor settings you use every day together, then share them across your machines. What's specific to each machine stays there.
 
-[See the developer-shell example](/overview/#the-den-way).
+### A homelab or a production fleet
+
+Adding a host shouldn't mean hunting for every list that mentions it. Mark the host for monitoring and let a policy add it to the monitor's target list. The list follows the hosts you've declared, not a second inventory you have to remember to edit.
+
+At either size, an aspect holds the settings for a feature. You can include it directly, or let a policy decide where it belongs from the facts you've declared.
+
+[See both examples](/overview/#the-same-ideas-at-two-scales).
 
 ## Pick your starting point
 
@@ -39,13 +45,8 @@ With Den, the developer shell's system and user settings live together. Include 
 
 ## What you can do with it
 
-<CardGrid>
-  <LinkCard title="Share features across a fleet" href="/tutorials/fleet-demo/" description="Set common features once and choose which hosts get them." />
-  <LinkCard title="Configure Linux and Mac together" href="/guides/declare-hosts/" description="Declare NixOS and macOS hosts in the same configuration." />
-  <LinkCard title="Share settings with users" href="/guides/home-manager/" description="Give users the same settings on the hosts they use." />
-</CardGrid>
-
-[Run the Fleet Demo](/tutorials/fleet-demo/).
+- [Run the Fleet Demo](/tutorials/fleet-demo/) to see how the same configuration generates a backend list and host inventory.
+- [Generate Kubernetes manifests from a NixOS fleet](/tutorials/case-study-kubernetes/).
 
 ## Testimonials
 

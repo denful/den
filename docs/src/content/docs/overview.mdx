@@ -8,102 +8,55 @@ import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/
 Den groups configuration by feature so you can use the same settings
 across NixOS, nix-darwin, and Home Manager. [Skip to the guides](#im-new).
 
-## The Problem
+## The same ideas at two scales
 
-Suppose you want Zsh and ripgrep on a NixOS laptop and a Mac, plus a Git
-name for each user. You can set up the two machines in separate NixOS and
-nix-darwin modules, then set each Git name in its Home Manager module.
+### The Problem
 
-```nix
-# laptop/configuration.nix
-{ pkgs, ... }:
-{
-  programs.zsh.enable = true;
-  environment = {
-    systemPackages = [ pkgs.ripgrep ];
-    variables.DEV_SHELL_HOST = "laptop";
-  };
-}
-```
+On your own machines, copying settings makes it easy for one shell to
+drift from another. In a fleet, maintaining a second list of hosts makes
+it easy to miss a new machine.
 
-```nix
-# mac/configuration.nix
-{ pkgs, ... }:
-{
-  programs.zsh.enable = true;
-  environment = {
-    systemPackages = [ pkgs.ripgrep ];
-    variables.DEV_SHELL_HOST = "mac";
-  };
-}
-```
+### The Den Way
+
+#### Bring your setup to a new machine
+
+Alice gets the same Bash alias on her laptop and desktop. Only the laptop
+sets a custom Bash history size. Use the
+[hosted Home Manager setup](/guides/home-manager/#home-manager) to declare
+Alice on each host, then add this module.
 
 ```nix
-# alice/home.nix
-{ ... }:
+# Partial module. Alice already uses Home Manager on both hosts.
+{ den, ... }:
 {
-  programs.git = {
+  den.aspects.shared-shell.homeManager.programs.bash = {
     enable = true;
-    settings.user.name = "alice";
+    shellAliases.ll = "ls -l";
   };
+  den.aspects."alice@laptop".includes = [ den.aspects.shared-shell ];
+  den.aspects."alice@desktop".includes = [ den.aspects.shared-shell ];
+  den.aspects."alice@laptop".homeManager.programs.bash.historySize = 5000;
 }
 ```
 
-You must update both machine modules when you change the tools. The host
-and user names are also written into the modules that use them.
+#### Add a machine without editing the monitor
 
-## The Den Way
+In the [runnable Fleet Demo](/tutorials/fleet-demo/#try-it), adding a
+production web host with the Nginx aspect adds one HAProxy health-check
+target. A production host without that aspect stays out of the list.
 
-The laptop and Mac get Zsh and ripgrep. A policy gives their Home Manager
-users Git settings. The headless server gets none of these settings.
-[See the separate modules](#the-problem).
-
-Define the feature in an aspect. Choose the machines by including it on
-the laptop and Mac. Choose the users with a policy that checks whether
-their host is a workstation and whether they use Home Manager.
-
-```nix
-# Partial: declare the hosts and their Home Manager users separately.
-{ den, lib, ... }:
-let
-  shell = { host, pkgs, ... }: {
-    programs.zsh.enable = true;
-    environment = {
-      systemPackages = [ pkgs.ripgrep ];
-      variables.DEV_SHELL_HOST = host.name;
-    };
-  };
-in
-{
-  den.aspects.dev-shell = {
-    nixos = shell;
-    darwin = shell;
-
-    git.homeManager = { user, ... }: {
-      programs.git = {
-        enable = true;
-        settings.user.name = user.userName;
-      };
-    };
-  };
-
-  den.schema.host.options.isWorkstation = lib.mkEnableOption "workstation";
-  den.hosts.x86_64-linux.laptop.isWorkstation = true;
-  den.hosts.aarch64-darwin.mac.isWorkstation = true;
-
-  den.policies.workstation-git = { host, user, ... }:
-    lib.optional ((host.isWorkstation or false) && lib.elem "homeManager" user.classes)
-      (den.lib.policy.include den.aspects.dev-shell.git);
-  den.schema.user.includes = [ den.policies.workstation-git ];
-
-  den.aspects.laptop.includes = [ den.aspects.dev-shell ];
-  den.aspects.mac.includes = [ den.aspects.dev-shell ];
-}
+```text
+Production web hosts at 10.0.1.10 and 10.0.1.11 → two health-check targets
+Add a production host with the Nginx aspect at 10.0.1.12 → one new target
+Add a production host without the aspect → no new target
 ```
 
-Den passes `host` and `user` to the functions, so the host variable and
-Git name come from your declarations. You can also write the delivery with
-[`provides.to-users`](/explanation/choosing-a-mechanism/#providesto-users-or-a-policy).
+The Nginx aspect publishes each host’s address and port as a quirk. A
+policy collects those values from peers through a pipe, and HAProxy uses
+the resulting list for its health checks. The monitor’s configuration
+doesn’t need a separate host list.
+
+[Compare host-owned delivery and policies](/explanation/choosing-a-mechanism/#providesto-users-or-a-policy).
 
 - [Aspects](/explanation/aspects/) group settings for one feature.
 - [Includes](/guides/configure-aspects/) choose where a feature is used.
