@@ -48,7 +48,7 @@ In a homelab or a production fleet, [the same host addresses can feed Linux rout
 
 </div>
 
-## The Problem
+## The problem
 
 Set up Bluetooth on two NixOS desktops and the system and user settings
 live in different places. Changing the setup means finding the copies.
@@ -59,7 +59,7 @@ hosts/desktop/configuration.nix  # enable Bluetooth again
 users/alice/home.nix            # enable the Blueman applet
 ```
 
-## The Den Way
+## The Den way
 
 The laptop and desktop get Bluetooth, and their Home Manager users get the
 Blueman applet. The server gets neither.
@@ -92,7 +92,7 @@ context without you threading those values through `specialArgs`.
 The runnable fixture is in `templates/ci/modules/docs-examples/home-bluetooth.nix`.
 From the Den checkout, run `nix develop -c just test docs-home-bluetooth`.
 
-## How It Works
+## How it works
 
 An aspect holds the settings for a feature. Include it where you want it,
 or let a policy choose based on the hosts and users you've declared. Den
@@ -123,7 +123,6 @@ Browse all starter templates, repository demos, and architecture case studies in
   <LinkCard title="Case Study: Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
   <LinkCard title="Quirk Recipes" href="/guides/quirk-recipes/" description="Collect editor settings, persistence paths, and package overlays from aspects." />
   <LinkCard title="MicroVM" href="/tutorials/microvm/" description="Run a MicroVM on its own, or configure a guest as part of a NixOS host." />
-  <LinkCard title="Templates & Examples" href="/tutorials/overview/" description="Starter templates, repository demos, and case studies compared side by side." />
 </CardGrid>
 
 ## Den as a library
