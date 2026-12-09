@@ -74,6 +74,115 @@ The [Glossary](/reference/glossary/) defines each term.
   <LinkCard title="Diagrams" href="/explanation/diagrams/" description="Capture and render resolution graphs to see what lands where." />
 </CardGrid>
 
+## How It Works
+
+The [resolution pipeline](/explanation/context-pipeline/) uses
+[algebraic effects](/explanation/effects/) to work through the hosts and users
+you declare. [Policies](/explanation/policies/) decide which entities to visit
+and which scope receives each contribution.
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; grid-gap: 20px;">
+<div>
+```mermaid
+graph LR
+  H["host scope {host}"] --> U["user scope {host, user} (for each user)"]
+  U --> HM["homeManager / user class modules"]
+  H --> OS["nixos / darwin class modules"]
+```
+</div>
+<div>
+```mermaid
+flowchart BT
+  subgraph "**den.aspects.dev-tools**"
+    n["nixos"]
+    h["homeManager"]
+    d["darwin"]
+  end
+  n --> server["server (NixOS)"]
+  n --> laptop["laptop (NixOS)"]
+  d --> mac["mac (Darwin)"]
+  h -->|"to its users"| laptop
+  h -->|"to its users"| mac
+  h --> standalone["alice (standalone HM)"]
+```
+</div>
+</div>
+
+## The Problem
+
+Traditional Nix configurations are host-first. Enabling Bluetooth on three machines means repeating configuration across hosts and splitting it again between NixOS and Home Manager:
+
+```text
+# Without Den — duplicated across hosts and module systems
+hosts/laptop/configuration.nix   # hardware.bluetooth.enable = true
+hosts/laptop/home.nix            # services.blueman-applet.enable = true
+hosts/desktop/configuration.nix  # hardware.bluetooth.enable = true (again)
+hosts/mac/darwin.nix             # homebrew.brews = [ "blueutil" ] (different syntax)
+```
+
+## The Den Way
+
+Write each feature once as an **aspect**, covering every platform it touches:
+
+```nix
+# Partial: a module taking { den, lib, ... }. The hosts laptop, desktop
+# (NixOS) and mac (nix-darwin) and their Home Manager users are declared elsewhere.
+den.aspects.bluetooth = {
+  nixos.hardware.bluetooth.enable = true;
+  darwin.homebrew.brews = [ "blueutil" ];
+  # blueman-applet is Linux-only, so send it to the users of NixOS hosts.
+  provides.to-users = { host, ... }: lib.optionalAttrs (host.class == "nixos") {
+    homeManager.services.blueman-applet.enable = true;
+  };
+};
+
+# Every host that includes it receives the config for its platform
+den.aspects.laptop.includes = [ den.aspects.bluetooth ];
+den.aspects.desktop.includes = [ den.aspects.bluetooth ];
+den.aspects.mac.includes = [ den.aspects.bluetooth ];
+```
+
+Laptop and desktop get Bluetooth and their users get the Blueman applet;
+mac gets a `blueutil` entry in its nix-darwin Brewfile. nix-darwin installs it
+only when `homebrew.enable = true`, `homebrew.user` is set and Homebrew is
+installed on the Mac.
+
+Host and user data flow into class modules automatically alongside standard NixOS module arguments — without manual `specialArgs` wiring:
+
+```nix
+# Partial: Den context args and NixOS module args coexist in one function
+den.aspects.laptop.nixos = { host, config, pkgs, ... }: {
+  networking.hostName = host.name;
+};
+```
+
+## Den as a library
+
+Use `den.lib` to compose any Nix module system, including
+[Terranix](/tutorials/terranix-demo/) and [nvf](/tutorials/nvf-standalone/).
+Define a [custom class](/guides/custom-classes/) to collect modules for
+your own system. Den works with plain flakes, flake-parts, and
+[without flakes](/tutorials/noflake/). See
+[Library vs Framework](/explanation/library-vs-framework/) for the boundary.
+
+## Den as a framework
+
+Den adds ready-made schemas, policies, and [batteries](/reference/batteries/)
+for configuring NixOS, nix-darwin, Home Manager, hjem, and nix-maid. They
+take your declarations and build the usual Nix outputs.
+
+```mermaid
+flowchart LR
+  Schema["den.hosts / den.users / den.homes"] --> Pipeline["Resolution"]
+  Aspects["den.aspects"] --> Pipeline
+  Batteries["den.batteries"] --> Pipeline
+  Pipeline --> Out["nixosConfigurations / darwinConfigurations / homeConfigurations"]
+```
+
+The [Core Principles](/explanation/core-principles/) page walks through a
+runnable example. [MicroVM](/tutorials/microvm/) shows how to extend this
+setup to a guest machine.
+
 ## Project
 
 - [Versioning](/releases/) — `main` versus `latest`, and versioned manuals.
