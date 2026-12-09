@@ -187,13 +187,17 @@ Paths in `modules/legacy.nix` resolve relative to `modules/legacy.nix`, so point
 { den, ... }:
 {
   den.schema.host.includes = [
-    (den.batteries.import-tree.provides.host ../hosts)
+    ({ host, ... }: den.batteries.import-tree (toString ../hosts + "/" + host.name))
   ];
   den.schema.user.includes = [
-    (den.batteries.import-tree.provides.user ../users)
+    ({ user, ... }: den.batteries.import-tree (toString ../users + "/" + user.name))
   ];
 }
 ```
+
+Older configs may use `import-tree.provides.host` and
+`import-tree.provides.user`; both still work. See
+[Choosing a Mechanism](/explanation/choosing-a-mechanism/#providesto-users-or-a-policy) for when to use a policy for delivery.
 
 Group legacy files under `_<class>/` subdirectories named after the class they belong to:
 
