@@ -187,6 +187,8 @@ in
           policy.resolve.shared bindings                  ->  policy.resolve bindings
           policy.resolve.shared.to kind bindings          ->  policy.resolve.to kind bindings
           policy.resolve.shared.withIncludes incs binds   ->  policy.resolve.withIncludes incs binds
+
+        The trace may not show where it's called; search your configuration for `resolve.shared`.
       '';
       # resolve.to "kind" { bindings } — explicit target kind for routing.
       to = {

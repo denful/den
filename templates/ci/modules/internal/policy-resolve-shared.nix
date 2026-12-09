@@ -8,7 +8,10 @@
       { den, ... }:
       {
         expr = den.lib.policy.resolve.shared { user = "tux"; };
-        expectedError.type = "ThrownError";
+        expectedError = {
+          type = "ThrownError";
+          msg = "`policy.resolve.shared` was removed";
+        };
       }
     );
 
@@ -16,7 +19,10 @@
       { den, ... }:
       {
         expr = den.lib.policy.resolve.shared.to "user" { user = "tux"; };
-        expectedError.type = "ThrownError";
+        expectedError = {
+          type = "ThrownError";
+          msg = "`policy.resolve.shared` was removed";
+        };
       }
     );
 
@@ -24,7 +30,10 @@
       { den, ... }:
       {
         expr = den.lib.policy.resolve.shared.withIncludes [ ] { user = "tux"; };
-        expectedError.type = "ThrownError";
+        expectedError = {
+          type = "ThrownError";
+          msg = "`policy.resolve.shared` was removed";
+        };
       }
     );
 
