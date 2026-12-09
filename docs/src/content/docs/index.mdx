@@ -16,9 +16,11 @@ hero:
 
 import { CardGrid, LinkButton, LinkCard } from '@astrojs/starlight/components';
 
-On a workstation that starts fresh at boot, [each feature lists the files it needs to keep](/tutorials/case-study-disks-impermanence/), so there's no separate list to maintain by hand.
+## Organized by feature, not by machine
 
-In a homelab or a production fleet, [the same host addresses can feed Linux routing and Kubernetes manifests](/tutorials/case-study-kubernetes/).
+Most Nix configurations are organized by machine: a `configuration.nix` for each host, a `home.nix` for each user. A feature you care about, such as your shell, a VPN, or Bluetooth on your laptops, ends up spread across those files and split between NixOS and Home Manager, with values passed through `specialArgs` to reach the modules that need them. Adding a machine means copying. Changing the feature means finding every copy.
+
+Den organizes the same configuration by feature. Each feature lives in one aspect, with its NixOS, nix-darwin, and Home Manager settings side by side. You include it on the machines that need it, and a policy can decide which users get what from facts you've declared. When features need to share data, Den carries it between hosts: in the [Fleet Demo](/tutorials/fleet-demo/), the load balancer's backends follow the web servers you declare, and in the [Kubernetes case study](/tutorials/case-study-kubernetes/), the same host data configures routing and feeds the cluster's manifests.
 
 <p id="pick-your-starting-point">
   <a href="/guides/from-zero-to-den/">Bring a plain NixOS config</a> ·
