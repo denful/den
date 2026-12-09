@@ -3,8 +3,6 @@ title: Templates Overview
 description: All available Den templates and when to use each one.
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
-
 Den ships starter templates you can copy with `nix flake init`, plus demo
 directories and case studies that show larger setups. If you are new to Den,
 start with the [Minimal template](/tutorials/minimal/), then move to
@@ -103,16 +101,3 @@ modules/
 
 File names differ between templates. For example, the default template
 declares its hosts in `modules/hosts.nix`, and minimal in `modules/den.nix`.
-
-## Explore by example
-
-Browse [Templates & Examples](/tutorials/overview/) or pick an example below.
-
-<CardGrid>
-  <LinkCard title="Templates & Examples" href="/tutorials/overview/" description="Starter templates, repository demos, and case studies compared side by side." />
-  <LinkCard title="Case Study: Kubernetes from a NixOS Fleet" href="/tutorials/case-study-kubernetes/" description="One source of truth for hosts, BGP, and the cluster manifests that depend on them." />
-  <LinkCard title="Case Study: Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
-  <LinkCard title="Quirk Recipes" href="/guides/quirk-recipes/" description="Language aspects that configure every editor, per-aspect persistence, and shared overlays." />
-  <LinkCard title="Fleet Demo" href="/tutorials/fleet-demo/" description="Environments, many hosts, and cross-host data in a runnable repository demo." />
-  <LinkCard title="MicroVM" href="/tutorials/microvm/" description="Run a MicroVM on its own, or configure a guest as part of a NixOS host." />
-</CardGrid>

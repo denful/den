@@ -9,25 +9,161 @@ hero:
   title: Organize your Nix setup by feature.
   tagline: Den combines settings for things like your shell or a web service into system, home, and infrastructure configs. You choose which machines and users get each feature.
   actions:
-    - text: Find your starting point
-      link: "#pick-your-starting-point"
+    - text: Build your first host
+      link: /tutorials/minimal/
       icon: right-arrow
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkButton, LinkCard } from '@astrojs/starlight/components';
 
 On a workstation that starts fresh at boot, [each feature lists the files it needs to keep](/tutorials/case-study-disks-impermanence/), so there's no separate list to maintain by hand.
 
 In a homelab or a production fleet, [the same host addresses can feed Linux routing and Kubernetes manifests](/tutorials/case-study-kubernetes/).
 
-[What is Den?](/overview/)
+<p id="pick-your-starting-point">
+  <a href="/guides/from-zero-to-den/">Bring a plain NixOS config</a> ·
+  <a href="/guides/from-flake-to-den/">Add Den to a flake</a>
+</p>
 
-## Pick your starting point
+[What is Den?](/overview/) · [Why Den?](/motivation/)
+
+## Testimonials
+
+<div class="testimonials">
+
+> Den takes the Dendritic pattern to a whole new level, and I cannot imagine going back.\
+> — `@adda` - Very early Den adopter after using Dendritic flake-parts and Unify. [\[repo\]](https://codeberg.org/Adda/nixos-config)
+
+> I’m super impressed with den so far, I’m excited to try out some new patterns that Unify couldn’t easily do.\
+> — `@quasigod` - Author of [_Unify_](https://codeberg.org/quasigod/unify) dendritic-framework, on adopting Den. [\[repo\]](https://tangled.org/quasigod.xyz/nixconfig)
+
+> Massive work you did here!\
+> — `@drupol` - Author of [_“Flipping the Configuration Matrix”_](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/#flipping-the-configuration-matrix) Dendritic blog post.
+
+> Thanks for the awesome library and the support for non-flakes… it’s positively brilliant!. I really hope this gets wider adoption.\
+> — `@vczf` - At [`#den-lib:matrix.org`](https://matrix.to/#/#den-lib:matrix.org) channel.
+
+> Den is a playground for some very advanced concepts. I’m convinced that some of its ideas will play a role in future Nix areas. In my opinion there are some raw diamonds in Den.\
+> — `@Doc-Steve` - Author of [_Dendritic Design Guide_](https://github.com/Doc-Steve/dendritic-design-with-flake-parts)
+
+</div>
+
+## The Problem
+
+Set up Bluetooth on two NixOS desktops and the system and user settings
+live in different places. Changing the setup means finding the copies.
+
+```text
+hosts/laptop/configuration.nix   # enable Bluetooth
+hosts/desktop/configuration.nix  # enable Bluetooth again
+users/alice/home.nix            # enable the Blueman applet
+```
+
+## The Den Way
+
+Bluetooth is enabled on the laptop and desktop, and Alice gets the Blueman
+applet on both. The headless server receives neither, and other users on
+the selected hosts keep their Home Manager defaults.
+
+```nix
+# Partial: the runnable fixture declares the hosts and Home Manager users.
+{ den, lib, ... }:
+let
+  desktops = [ "laptop" "desktop" ];
+in
+{
+  den.aspects = lib.genAttrs desktops (_: {
+    includes = [ den.aspects.bluetooth ];
+  }) // {
+    bluetooth = {
+      nixos = { ... }: {
+        hardware.bluetooth.enable = true;
+      };
+      applet.homeManager = { ... }: {
+        services.blueman-applet.enable = true;
+      };
+    };
+  };
+
+  den.policies.alice-blueman = { host, user, ... }:
+    lib.optional (
+      lib.elem host.name desktops && user.name == "alice"
+      && lib.elem "homeManager" user.classes
+    ) (den.lib.policy.include den.aspects.bluetooth.applet);
+  den.schema.user.includes = [ den.policies.alice-blueman ];
+}
+```
+
+Compose the feature instead of copying it between files.
+
+Den can give an aspect its host and user context without you threading
+those values through `specialArgs`. The
+[runnable fixture](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/home-bluetooth.nix)
+supplies the hosts and users. From the Den checkout, run
+`nix develop -c just test docs-home-bluetooth` to check the delivery.
+
+## How It Works
+
+An aspect holds the settings for a feature. Include it where you want it,
+or let a policy choose based on the hosts and users you've declared. Den
+gathers the settings and any shared data, then hands each configuration
+to the tool that uses it.
+
+Read about [Policies](/explanation/policies/), the
+[resolution pipeline](/explanation/context-pipeline/), and
+[Den Effects](/explanation/effects/).
+
+## Why Den exists
+
+Vic wanted people to be able to borrow a feature from someone else's Nix
+setup without inheriting that person's hosts, users, or flake inputs.
+Looking back on Unify, Vic wrote, “The problem was more about feature
+composability.” Den grew out of making those features accept the details
+of the setup that uses them.
+
+[Read why Den exists](/motivation/).
+
+## Explore by example
+
+Browse all starter templates, repository demos, and architecture case studies in [Templates & Examples](/tutorials/overview/), or jump straight into a worked example:
 
 <CardGrid>
-  <LinkCard title="I'm starting fresh" href="/tutorials/minimal/" description="Build your first NixOS host and user from the minimal template." />
-  <LinkCard title="I have a plain NixOS config" href="/guides/from-zero-to-den/" description="Bring your existing <code>/etc/nixos</code> configuration into Den one step at a time." />
-  <LinkCard title="I already use flakes" href="/guides/from-flake-to-den/" description="Add Den to your existing flake without rewriting your modules." />
+  <LinkCard title="Fleet Demo" href="/tutorials/fleet-demo/" description="Build a NixOS fleet with generated HAProxy backends and host inventories." />
+  <LinkCard title="Case Study: Kubernetes from a NixOS Fleet" href="/tutorials/case-study-kubernetes/" description="Den assembles the nixidy environment, nixidy renders the manifests, and Argo CD applies them." />
+  <LinkCard title="Case Study: Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
+  <LinkCard title="Quirk Recipes" href="/guides/quirk-recipes/" description="Collect editor settings, persistence paths, and package overlays from aspects." />
+  <LinkCard title="MicroVM" href="/tutorials/microvm/" description="Run a MicroVM on its own, or configure a guest as part of a NixOS host." />
+  <LinkCard title="Templates & Examples" href="/tutorials/overview/" description="Starter templates, repository demos, and case studies compared side by side." />
 </CardGrid>
 
-[Run the Fleet Demo](/tutorials/fleet-demo/).
+## Den as a library
+
+Use `den.lib` to reuse aspects, functions, and data across Nix module
+systems, with or without flake-parts or flakes. See
+[Library vs Framework](/explanation/library-vs-framework/) and
+[Custom Nix Classes](/guides/custom-classes/) to use Den with another
+module system.
+
+## Den as a framework
+
+Den supplies ready-made schemas, routing, and integrations for NixOS,
+nix-darwin, and home environments, including hosted and standalone Home
+Manager, hjem, and nix-maid. Custom classes can feed other tools, such
+as [Terranix](/tutorials/terranix-demo/) and
+[nixidy](/tutorials/case-study-kubernetes/). The
+[resolution pipeline](/explanation/context-pipeline/) explains how Den
+assembles the outputs.
+
+<LinkButton icon="right-arrow" variant="primary" href="/explanation/core-principles/">Read Core Principles</LinkButton>
+
+<LinkButton variant="minimal" href="/tutorials/microvm/">Extensibility Example: MicroVM</LinkButton>
+
+## Den is made possible by amazing people
+
+<a href="https://github.com/denful/den/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=denful/den" />
+</a>
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=denful/den&type=date&legend=top-left)](https://github.com/denful/den)
