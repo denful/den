@@ -1,0 +1,63 @@
+---
+interface Props {
+	mobile?: boolean;
+}
+
+const { mobile = false } = Astro.props;
+const slug = Astro.locals.starlightRoute.entry.id;
+const segment = slug.split('/')[0];
+const links = [
+	{ label: 'Docs', slug: 'overview', section: 'docs' },
+	{ label: 'Guides', slug: 'guides', section: 'guides' },
+	{ label: 'Examples', slug: 'tutorials/overview', section: 'tutorials' },
+	{ label: 'Reference', slug: 'reference', section: 'reference' },
+];
+const section = ['guides', 'tutorials', 'reference'].includes(segment) ? segment : slug ? 'docs' : null;
+---
+
+<nav aria-label="Documentation shortcuts" class:list={['top-navigation', { mobile }]}>
+	{links.map(({ label, slug: target, section: group }) => (
+		<a href={`/${target}/`} aria-current={group === section ? (slug === target ? 'page' : 'location') : undefined}>
+			{label}
+		</a>
+	))}
+</nav>
+
+<style>
+	.top-navigation {
+		display: none;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
+		font-size: var(--sl-text-sm);
+	}
+
+	.top-navigation.mobile {
+		display: flex;
+		border-block-end: 1px solid var(--sl-color-hairline);
+		padding-block-end: 0.75rem;
+	}
+
+	a {
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+	}
+
+	a:hover,
+	a[aria-current] {
+		color: var(--sl-color-text-accent);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	@media (min-width: 72rem) {
+		.top-navigation:not(.mobile) {
+			display: flex;
+			flex-wrap: nowrap;
+		}
+
+		.top-navigation.mobile {
+			display: none;
+		}
+	}
+</style>

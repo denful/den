@@ -23,6 +23,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+import TopNavigation from './TopNavigation.astro';
 import MobileMenuToggle from '@astrojs/starlight/components/MobileMenuToggle.astro';
 
 const { hasSidebar } = Astro.locals.starlightRoute;
@@ -64,6 +65,7 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 				</script>
 				<sl-sidebar-pane popover="" id="starlight__sidebar" class="sidebar-pane">
 					<div class="sidebar-content sl-flex">
+						<TopNavigation mobile />
 						<slot name="sidebar" />
 					</div>
 				</sl-sidebar-pane>

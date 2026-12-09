@@ -12,55 +12,20 @@ hero:
     - text: Build your first host
       link: /tutorials/minimal/
       icon: right-arrow
-    - text: Bring a plain NixOS config
-      link: /guides/from-zero-to-den/
-      variant: minimal
-    - text: Add Den to a flake
-      link: /guides/from-flake-to-den/
-      variant: minimal
     - text: What is Den?
       link: /overview/
       variant: minimal
-    - text: Why Den?
-      link: /motivation/
-      variant: minimal
 ---
 
-import { CardGrid, LinkButton, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-<span id="pick-your-starting-point"></span>
+<span id="the-problem"></span>
 
 ## Organized by feature, not by machine
 
-Most Nix configurations are organized by machine: a `configuration.nix` for each host, a `home.nix` for each user. A feature you care about, such as your shell, a VPN, or Bluetooth on your laptops, ends up spread across those files and split between NixOS and Home Manager, with values passed through `specialArgs` to reach the modules that need them. Adding a machine means copying. Changing the feature means finding every copy.
-
-Den organizes the same configuration by feature. Each feature lives in one aspect, with its NixOS, nix-darwin, and Home Manager settings side by side. You include it on the machines that need it, and a policy can decide which users get what from facts you've declared. When features need to share data, Den carries it between hosts: in the [Fleet Demo](/tutorials/fleet-demo/), the load balancer's backends follow the web servers you declare, and in the [Kubernetes case study](/tutorials/case-study-kubernetes/), the same host data configures routing and feeds the cluster's manifests.
-
-## Testimonials
-
-<div class="testimonials">
-
-> Den takes the Dendritic pattern to a whole new level, and I cannot imagine going back.\
-> — `@adda` - Very early Den adopter after using Dendritic flake-parts and Unify. [\[repo\]](https://codeberg.org/Adda/nixos-config)
-
-> I’m super impressed with den so far, I’m excited to try out some new patterns that Unify couldn’t easily do.\
-> — `@quasigod` - Author of [_Unify_](https://codeberg.org/quasigod/unify) dendritic-framework, on adopting Den. [\[repo\]](https://tangled.org/quasigod.xyz/nixconfig)
-
-> Massive work you did here!\
-> — `@drupol` - Author of [_“Flipping the Configuration Matrix”_](https://not-a-number.io/2025/refactoring-my-infrastructure-as-code-configurations/#flipping-the-configuration-matrix) Dendritic blog post.
-
-> Thanks for the awesome library and the support for non-flakes… it’s positively brilliant!. I really hope this gets wider adoption.\
-> — `@vczf` - At [`#den-lib:matrix.org`](https://matrix.to/#/#den-lib:matrix.org) channel.
-
-> Den is a playground for some very advanced concepts. I’m convinced that some of its ideas will play a role in future Nix areas. In my opinion there are some raw diamonds in Den.\
-> — `@Doc-Steve` - Author of [_Dendritic Design Guide_](https://github.com/Doc-Steve/dendritic-design-with-flake-parts)
-
-</div>
-
-## The problem
-
-Set up Bluetooth on two NixOS desktops and the system and user settings
-live in different places. Changing the setup means finding the copies.
+You set up Bluetooth in each machine’s NixOS configuration and the applet
+in your Home Manager configuration. To change the feature, you have to
+find all the places that configure it.
 
 ```text
 hosts/laptop/configuration.nix   # enable Bluetooth
@@ -68,13 +33,35 @@ hosts/desktop/configuration.nix  # enable Bluetooth again
 users/alice/home.nix            # enable the Blueman applet
 ```
 
-## The Den way
+An aspect keeps the settings for one feature together. Include it on the
+machines that need it and use policies to choose what reaches their users.
+The same host facts can also feed other systems. In the
+[Kubernetes case study](/tutorials/case-study-kubernetes/), host addresses
+configure routing and feed the nixidy environment.
 
-The laptop and desktop get Bluetooth, and their Home Manager users get the
-Blueman applet. The server gets neither.
+<div class="home-start" id="pick-your-starting-point">
 
-These three excerpts form one module. The hosts and users are declared
-separately in the fixture.
+## Start from where you are
+
+<ul class="home-start-links">
+  <li><a href="/tutorials/minimal/"><strong>New to Nix configs:</strong> build your first host</a></li>
+  <li><a href="/guides/from-zero-to-den/"><strong>Have <code>/etc/nixos</code>:</strong> bring your NixOS config</a></li>
+  <li><a href="/guides/from-flake-to-den/"><strong>Have a flake:</strong> adopt Den in your flake</a></li>
+</ul>
+
+</div>
+
+<span id="the-den-way"></span>
+<span id="how-it-works"></span>
+
+## See a feature in action
+
+Including the Bluetooth aspect gives the laptop and desktop their NixOS
+settings. Its policy gives their Home Manager users the Blueman applet,
+while the server receives neither setting.
+
+These three excerpts form one module. The fixture declares the hosts
+and users separately.
 
 <div class="home-walkthrough-step">
 <div>
@@ -143,18 +130,41 @@ checkout, run `nix develop -c just test docs-home-bluetooth`.
 
 [Read the full tutorial](/tutorials/minimal/).
 
-## How it works
+## Explore by example
 
-An aspect holds the settings for a feature. Include it where you want it,
-or let a policy choose based on the hosts and users you've declared. Den
-gathers the settings and any shared data, then hands each configuration
-to the tool that uses it.
+<CardGrid>
+  <LinkCard title="Fleet Demo" href="/tutorials/fleet-demo/" description="Build a NixOS fleet with generated HAProxy backends and host inventories." />
+  <LinkCard title="Kubernetes from a NixOS Fleet" href="/tutorials/case-study-kubernetes/" description="Assemble configuration for a Kubernetes environment alongside the machines it runs on." />
+  <LinkCard title="Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
+</CardGrid>
 
-Read about [Policies](/explanation/policies/), the
-[resolution pipeline](/explanation/context-pipeline/), and
-[Den Effects](/explanation/effects/).
+Find more in [Templates & Examples](/tutorials/overview/).
 
-## Why Den exists
+Den can route user settings to [hjem](/guides/home-manager/#hjem) or
+[nix-maid](/guides/home-manager/#nix-maid), and custom classes can feed
+[Terranix](/tutorials/terranix-demo/) or
+[nixidy](/tutorials/case-study-kubernetes/).
+
+## Already using Den?
+
+[What's changed](/whats-changed/) · [Use Den as a library or framework](/explanation/library-vs-framework/)
+
+## Community
+
+<div class="testimonials">
+
+> I’m super impressed with den so far, I’m excited to try out some new patterns that Unify couldn’t easily do.\
+> — `@quasigod` - Author of [_Unify_](https://codeberg.org/quasigod/unify) dendritic-framework, on adopting Den. [\[repo\]](https://tangled.org/quasigod.xyz/nixconfig)
+
+> Thanks for the awesome library and the support for non-flakes… it’s positively brilliant!. I really hope this gets wider adoption.\
+> — `@vczf` - At [`#den-lib:matrix.org`](https://matrix.to/#/#den-lib:matrix.org) channel.
+
+> Den is a playground for some very advanced concepts. I’m convinced that some of its ideas will play a role in future Nix areas. In my opinion there are some raw diamonds in Den.\
+> — `@Doc-Steve` - Author of [_Dendritic Design Guide_](https://github.com/Doc-Steve/dendritic-design-with-flake-parts)
+
+</div>
+
+### Why Den exists
 
 Vic wanted people to be able to borrow a feature from someone else's Nix
 setup without inheriting that person's hosts, users, or flake inputs.
@@ -163,52 +173,6 @@ more about feature composability.” Den grew out of making those features accep
 of the setup that uses them.
 
 [Read why Den exists](/motivation/).
-
-## Explore by example
-
-Browse all starter templates, repository demos, and architecture case studies in [Templates & Examples](/tutorials/overview/), or jump straight into a worked example:
-
-<CardGrid>
-  <LinkCard title="Fleet Demo" href="/tutorials/fleet-demo/" description="Build a NixOS fleet with generated HAProxy backends and host inventories." />
-  <LinkCard title="Case Study: Kubernetes from a NixOS Fleet" href="/tutorials/case-study-kubernetes/" description="Den assembles the nixidy environment, nixidy renders the manifests, and Argo CD applies them." />
-  <LinkCard title="Case Study: Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
-  <LinkCard title="Quirk Recipes" href="/guides/quirk-recipes/" description="Collect editor settings, persistence paths, and package overlays from aspects." />
-  <LinkCard title="MicroVM" href="/tutorials/microvm/" description="Run a MicroVM on its own, or configure a guest as part of a NixOS host." />
-</CardGrid>
-
-## Den as a library
-
-Use `den.lib` to reuse aspects, functions, and data across Nix module
-systems, with or without flake-parts or flakes. See
-[Library vs Framework](/explanation/library-vs-framework/) and
-[Custom Nix Classes](/guides/custom-classes/) to use Den with another
-module system.
-
-## Den as a framework
-
-Den supplies ready-made schemas, routing, and integrations for NixOS,
-nix-darwin, and home environments, including hosted and standalone Home
-Manager, [hjem](/guides/home-manager/#hjem), and
-[nix-maid](/guides/home-manager/#nix-maid). Custom classes can feed other tools, such
-as [Terranix](/tutorials/terranix-demo/) and
-[nixidy](/tutorials/case-study-kubernetes/). The
-[resolution pipeline](/explanation/context-pipeline/) explains how Den
-assembles the outputs.
-
-<LinkButton icon="right-arrow" variant="primary" href="/explanation/core-principles/">Read Core Principles</LinkButton>
-
-<LinkButton variant="minimal" href="/tutorials/microvm/">Extensibility Example: MicroVM</LinkButton>
-
-## Already using Den?
-
-<div class="home-docs-index">
-<CardGrid>
-  <LinkCard title="Reference" href="/reference/" description="Look up options, functions, and batteries." />
-  <LinkCard title="What's changed" href="/whats-changed/" description="Read release notes and upgrade guidance." />
-  <LinkCard title="Advanced concepts" href="/explanation/" description="See how policies, quirks, and custom classes work." />
-  <LinkCard title="Examples & case studies" href="/tutorials/overview/" description="Find templates and see how real fleets fit together." />
-</CardGrid>
-</div>
 
 ## Den is made possible by amazing people
 
