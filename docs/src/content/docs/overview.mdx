@@ -8,8 +8,101 @@ import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/
 Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and
 custom Nix module systems by feature instead of by host. You write a
 feature once as an aspect, then include it on the hosts, users, or
-standalone homes that need it. Pick the section below that matches what you
-are doing now.
+standalone homes that need it. Start with the developer-shell example, then find the guide for your task.
+
+## The Problem
+
+Suppose you want Zsh and ripgrep on a NixOS laptop and a Mac, plus a Git
+name for each user. You can set up the two machines in separate NixOS and
+nix-darwin modules, then set each Git name in its Home Manager module.
+
+```nix
+# laptop/configuration.nix
+{ pkgs, ... }:
+{
+  programs.zsh.enable = true;
+  environment = {
+    systemPackages = [ pkgs.ripgrep ];
+    variables.DEV_SHELL_HOST = "laptop";
+  };
+}
+```
+
+```nix
+# mac/configuration.nix
+{ pkgs, ... }:
+{
+  programs.zsh.enable = true;
+  environment = {
+    systemPackages = [ pkgs.ripgrep ];
+    variables.DEV_SHELL_HOST = "mac";
+  };
+}
+```
+
+```nix
+# alice/home.nix
+{ ... }:
+{
+  programs.git = {
+    enable = true;
+    settings.user.name = "alice";
+  };
+}
+```
+
+You must update both machine modules when you change the tools. The host
+and user names are also written into the modules that use them.
+
+## The Den Way
+
+Group the developer shell’s settings in one aspect. Include it on the
+laptop and Mac and leave it out on the headless server.
+
+```nix
+# Partial: declare the hosts and their Home Manager users separately.
+{ den, lib, ... }:
+let
+  shell = { host, pkgs, ... }: {
+    programs.zsh.enable = true;
+    environment = {
+      systemPackages = [ pkgs.ripgrep ];
+      variables.DEV_SHELL_HOST = host.name;
+    };
+  };
+in
+{
+  den.aspects.dev-shell = {
+    nixos = shell;
+    darwin = shell;
+
+    git.homeManager = { user, ... }: {
+      programs.git = {
+        enable = true;
+        settings.user.name = user.userName;
+      };
+    };
+  };
+
+  den.schema.host.options.isWorkstation = lib.mkEnableOption "workstation";
+  den.hosts.x86_64-linux.laptop.isWorkstation = true;
+  den.hosts.aarch64-darwin.mac.isWorkstation = true;
+
+  den.policies.workstation-git = { host, user, ... }:
+    lib.optional ((host.isWorkstation or false) && lib.elem "homeManager" user.classes)
+      (den.lib.policy.include den.aspects.dev-shell.git);
+  den.schema.user.includes = [ den.policies.workstation-git ];
+
+  den.aspects.laptop.includes = [ den.aspects.dev-shell ];
+  den.aspects.mac.includes = [ den.aspects.dev-shell ];
+}
+```
+
+The laptop uses the `nixos` part and the Mac uses `darwin`. Both enable
+Zsh, install ripgrep, and set `DEV_SHELL_HOST` to the host’s name. A policy chooses which users get the Git settings. It includes them for
+Home Manager users on any host marked as a workstation. Den passes
+`host` and `user` to the functions, so the names come from your declarations. You can also write the delivery with
+[`provides.to-users`](/explanation/choosing-a-mechanism/#providesto-users-or-a-policy).
 
 ## I'm new
 
@@ -40,7 +133,7 @@ are doing now.
 
 <CardGrid>
   <LinkCard title="Build Guides" href="/guides/" description="Every task guide: hosts, users, homes, aspects, quirks, outputs, and troubleshooting." />
-  <LinkCard title="Choosing a Mechanism" href="/explanation/choosing-a-mechanism/" description="Pick the right mechanism (includes, policies, provides, quirks, or a custom class) first." />
+  <LinkCard title="Choosing a Mechanism" href="/explanation/choosing-a-mechanism/" description="Choose how to include, route, or share settings." />
 </CardGrid>
 
 ## I want to understand how it works
@@ -72,127 +165,6 @@ The [Glossary](/reference/glossary/) defines each term.
   <LinkCard title="Understand Den" href="/explanation/" description="Every conceptual explanation, grouped by the question it answers." />
   <LinkCard title="Diagrams" href="/explanation/diagrams/" description="Capture and render resolution graphs to see what lands where." />
 </CardGrid>
-
-## The Problem
-
-Traditional Nix configurations are host-first. Enabling Bluetooth on three machines means repeating configuration across hosts and splitting it again between NixOS and Home Manager:
-
-```text
-# Without Den — duplicated across hosts and module systems
-hosts/laptop/configuration.nix   # hardware.bluetooth.enable = true
-hosts/laptop/home.nix            # services.blueman-applet.enable = true
-hosts/desktop/configuration.nix  # hardware.bluetooth.enable = true (again)
-hosts/mac/darwin.nix             # homebrew.brews = [ "blueutil" ] (different syntax)
-```
-
-### Set up GNOME
-
-**Without Den.** Put GNOME and its packages in the desktop’s NixOS
-configuration. Put GNOME preferences in each user’s Home Manager
-configuration. Repeat this for each desktop.
-
-```nix
-# desktop/configuration.nix
-{ pkgs, ... }:
-{
-  services = {
-    desktopManager.gnome.enable = true;
-    displayManager.gdm = {
-      enable = true;
-      autoSuspend = false;
-    };
-  };
-  environment.systemPackages = [ pkgs.gnome-tweaks ];
-}
-```
-
-```nix
-# alice/home.nix
-{ ... }:
-{
-  dconf.settings = {
-    "org/gnome/desktop/interface".show-battery-percentage = true;
-    "org/gnome/mutter".edge-tiling = true;
-  };
-}
-```
-
-**With Den.** Put both configurations in one aspect, a group of settings
-for one feature. Include it on the desktop and leave the headless server
-out. The host gets the NixOS settings. `provides.to-users` sends the Home
-Manager settings to that host’s Home Manager users.
-
-```nix
-# Partial flake module. The desktop and server hosts and their Home Manager
-# users are declared elsewhere.
-{ den, ... }:
-{
-  den.aspects.gnome = {
-    nixos = { pkgs, ... }:
-    {
-      services = {
-        desktopManager.gnome.enable = true;
-        displayManager.gdm = {
-          enable = true;
-          autoSuspend = false;
-        };
-      };
-      environment.systemPackages = [ pkgs.gnome-tweaks ];
-    };
-
-    provides.to-users.homeManager = { ... }:
-    {
-      dconf.settings = {
-        "org/gnome/desktop/interface".show-battery-percentage = true;
-        "org/gnome/mutter".edge-tiling = true;
-      };
-    };
-  };
-
-  den.aspects.desktop.includes = [ den.aspects.gnome ];
-}
-```
-
-The desktop runs GNOME with GDM auto-suspend disabled and GNOME Tweaks
-installed. Its Home Manager users see the battery percentage and can tile
-windows by dragging them to an edge. The headless server gets none of
-these settings.
-
-## The Den Way
-
-Write each feature once as an **aspect**, covering every platform it touches:
-
-```nix
-# Partial: a module taking { den, lib, ... }. The hosts laptop, desktop
-# (NixOS) and mac (nix-darwin) and their Home Manager users are declared elsewhere.
-den.aspects.bluetooth = {
-  nixos.hardware.bluetooth.enable = true;
-  darwin.homebrew.brews = [ "blueutil" ];
-  # blueman-applet is Linux-only, so send it to the users of NixOS hosts.
-  provides.to-users = { host, ... }: lib.optionalAttrs (host.class == "nixos") {
-    homeManager.services.blueman-applet.enable = true;
-  };
-};
-
-# Every host that includes it receives the config for its platform
-den.aspects.laptop.includes = [ den.aspects.bluetooth ];
-den.aspects.desktop.includes = [ den.aspects.bluetooth ];
-den.aspects.mac.includes = [ den.aspects.bluetooth ];
-```
-
-Laptop and desktop get Bluetooth and their users get the Blueman applet;
-mac gets a `blueutil` entry in its nix-darwin Brewfile. nix-darwin installs it
-only when `homebrew.enable = true`, `homebrew.user` is set and Homebrew is
-installed on the Mac.
-
-Host and user data flow into class modules automatically alongside standard NixOS module arguments — without manual `specialArgs` wiring:
-
-```nix
-# Partial: Den context args and NixOS module args coexist in one function
-den.aspects.laptop.nixos = { host, config, pkgs, ... }: {
-  networking.hostName = host.name;
-};
-```
 
 ## How It Works
 

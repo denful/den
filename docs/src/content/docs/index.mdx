@@ -4,34 +4,39 @@ description: Write each feature once and choose which NixOS, nix-darwin, and Hom
 template: splash
 hero:
   title: Write each feature once. Den puts it in the right place.
-  tagline: Den is a framework for NixOS, nix-darwin, and Home Manager configurations. It’s for people who manage more than one machine or user and want to stop copying settings between them.
+  tagline: Den is a configuration framework for NixOS, nix-darwin, and Home Manager. Define shared settings once and choose which machines and users get them.
   actions:
-    - text: Get started
-      link: /tutorials/minimal/
+    - text: Find your starting point
+      link: "#pick-your-starting-point"
       icon: right-arrow
-    - text: What you can do with it
-      link: "#what-you-can-do-with-it"
+    - text: See a worked example
+      link: /overview/#the-den-way
       variant: secondary
     - text: Reference
       link: /reference/
-      variant: secondary
+      variant: minimal
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TD
-  A["One shared-tools aspect"] -->|"nixos"| L["NixOS laptop"]
-  A -->|"darwin"| M["Mac"]
-  A -->|"nixos"| S["Headless NixOS server"]
-  L -->|"to-users: homeManager"| LU["Laptop users"]
-  M -->|"to-users: homeManager"| MU["Mac users"]
-  S -->|"to-users: homeManager"| SU["Server users"]
+  A["Developer shell"] --> L["Linux laptop"]
+  A --> M["Mac"]
+  L --> U["Shell settings for their users"]
+  M --> U
 ```
 
-One aspect can supply command-line tools to all three machines and shell
-settings to their Home Manager users. Each machine gets the settings for
-its module system, called a class in Den.
+The laptop and Mac get the shared tools. A policy chooses which users
+get the Home Manager settings. The headless server leaves this feature out.
+
+## Pick your starting point
+
+<CardGrid>
+  <LinkCard title="I'm starting fresh" href="/tutorials/minimal/" description="Build your first NixOS host and user from the minimal flake template." />
+  <LinkCard title="Coming from a plain NixOS config" href="/guides/from-zero-to-den/" description="Bring your existing /etc/nixos configuration into Den one stage at a time." />
+  <LinkCard title="I have a flake already" href="/guides/from-flake-to-den/" description="Build your first host through Den while keeping your existing flake and modules." />
+</CardGrid>
 
 ## Changing one feature shouldn’t mean editing every host
 
@@ -48,61 +53,26 @@ together.
 
 <CardGrid>
   <LinkCard title="Share features across a fleet" href="/tutorials/fleet-demo/" description="Set common features once and choose which hosts get them." />
-  <LinkCard title="Configure NixOS and macOS together" href="/guides/declare-hosts/" description="Declare Linux and Mac hosts in the same configuration." />
-  <LinkCard title="Manage a home separately" href="/guides/standalone-home-manager/" description="Build and activate Home Manager without rebuilding the operating system." />
-  <Card title="Configure more than machines">
-    Use [custom classes](/guides/custom-classes/) to generate [Terraform with Terranix](/tutorials/terranix-demo/) or [Kubernetes manifests](/tutorials/case-study-kubernetes/).
-  </Card>
-  <LinkCard title="Migrate a flake one feature at a time" href="/guides/from-flake-to-den/" description="Keep your existing flake and modules while adding your first aspect." />
-  <LinkCard title="Visualise your fleet" href="/tutorials/case-study-diagrams/" description="Use den-diagram to see which aspects and settings reach each host." />
+  <LinkCard title="Configure Linux and Mac together" href="/guides/declare-hosts/" description="Declare NixOS and macOS hosts in the same configuration." />
+  <LinkCard title="Share settings with users" href="/guides/home-manager/" description="Give users the same settings on the hosts they use." />
 </CardGrid>
 
-## Pick your starting point
+- [Build a standalone Home Manager configuration](/guides/standalone-home-manager/).
+- Use custom classes for [Terraform](/tutorials/terranix-demo/) or [Kubernetes](/tutorials/case-study-kubernetes/).
+- [Migrate a flake one feature at a time](/guides/from-flake-to-den/).
+- [See what reaches each host with den-diagram](/tutorials/case-study-diagrams/).
 
-<CardGrid>
-  <LinkCard title="I'm starting fresh" href="/tutorials/minimal/" description="Build your first NixOS host and user from the minimal flake template." />
-  <LinkCard title="Coming from a plain NixOS config" href="/guides/from-zero-to-den/" description="Bring your existing /etc/nixos configuration into Den one stage at a time." />
-  <LinkCard title="I have a flake already" href="/guides/from-flake-to-den/" description="Build your first host through Den while keeping your existing flake and modules." />
-</CardGrid>
-
-## What it looks like
-
-This GNOME aspect configures the desktop and its Home Manager users.
-The headless server leaves it out.
+## A worked example
 
 ```nix
-# Partial flake module. The desktop and server hosts and their Home Manager
-# users are declared elsewhere.
-{ den, ... }:
-{
-  den.aspects.gnome = {
-    nixos = { pkgs, ... }:
-    {
-      services = {
-        desktopManager.gnome.enable = true;
-        displayManager.gdm = {
-          enable = true;
-          autoSuspend = false;
-        };
-      };
-      environment.systemPackages = [ pkgs.gnome-tweaks ];
-    };
-
-    provides.to-users.homeManager = { ... }:
-    {
-      dconf.settings = {
-        "org/gnome/desktop/interface".show-battery-percentage = true;
-        "org/gnome/mutter".edge-tiling = true;
-      };
-    };
-  };
-
-  den.aspects.desktop.includes = [ den.aspects.gnome ];
-}
+den.aspects.laptop.includes = [ den.aspects.dev-shell ];
 ```
 
-See the [GNOME comparison](/overview/#set-up-gnome) for the same
-configuration in separate NixOS and Home Manager files.
+This gives the laptop the shell tools. A policy chooses which users get
+the Git settings.
+The [full developer-shell example](/overview/#the-den-way) shows how to
+do the same for a Mac. You can use this approach for a desktop
+environment, a service, or your editor settings.
 
 ## Testimonials
 
