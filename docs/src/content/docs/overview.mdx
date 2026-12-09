@@ -74,40 +74,6 @@ The [Glossary](/reference/glossary/) defines each term.
   <LinkCard title="Diagrams" href="/explanation/diagrams/" description="Capture and render resolution graphs to see what lands where." />
 </CardGrid>
 
-## How It Works
-
-The [resolution pipeline](/explanation/context-pipeline/) uses
-[algebraic effects](/explanation/effects/) to work through the hosts and users
-you declare. [Policies](/explanation/policies/) decide which entities to visit
-and which scope receives each contribution.
-
-<div style="display: grid; grid-template-columns: 1fr 1fr; grid-gap: 20px;">
-<div>
-```mermaid
-graph LR
-  H["host scope {host}"] --> U["user scope {host, user} (for each user)"]
-  U --> HM["homeManager / user class modules"]
-  H --> OS["nixos / darwin class modules"]
-```
-</div>
-<div>
-```mermaid
-flowchart BT
-  subgraph "**den.aspects.dev-tools**"
-    n["nixos"]
-    h["homeManager"]
-    d["darwin"]
-  end
-  n --> server["server (NixOS)"]
-  n --> laptop["laptop (NixOS)"]
-  d --> mac["mac (Darwin)"]
-  h -->|"to its users"| laptop
-  h -->|"to its users"| mac
-  h --> standalone["alice (standalone HM)"]
-```
-</div>
-</div>
-
 ## The Problem
 
 Traditional Nix configurations are host-first. Enabling Bluetooth on three machines means repeating configuration across hosts and splitting it again between NixOS and Home Manager:
@@ -155,6 +121,40 @@ den.aspects.laptop.nixos = { host, config, pkgs, ... }: {
   networking.hostName = host.name;
 };
 ```
+
+## How It Works
+
+The [resolution pipeline](/explanation/context-pipeline/) uses
+[algebraic effects](/explanation/effects/) to work through the hosts and users
+you declare. [Policies](/explanation/policies/) decide which entities to visit
+and which scope receives each contribution.
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; grid-gap: 20px;">
+<div>
+```mermaid
+graph LR
+  H["host scope {host}"] --> U["user scope {host, user} (for each user)"]
+  U --> HM["homeManager / user class modules"]
+  H --> OS["nixos / darwin class modules"]
+```
+</div>
+<div>
+```mermaid
+flowchart BT
+  subgraph "**den.aspects.dev-tools**"
+    n["nixos"]
+    h["homeManager"]
+    d["darwin"]
+  end
+  n --> server["server (NixOS)"]
+  n --> laptop["laptop (NixOS)"]
+  d --> mac["mac (Darwin)"]
+  h -->|"to its users"| laptop
+  h -->|"to its users"| mac
+  h --> standalone["alice (standalone HM)"]
+```
+</div>
+</div>
 
 ## Den as a library
 
