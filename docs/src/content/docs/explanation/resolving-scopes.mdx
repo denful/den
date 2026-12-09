@@ -195,6 +195,13 @@ behaved exactly as the plain forms, and
 [den #866](https://github.com/denful/den/pull/866) removed them. Using one is
 now an error; drop `.shared`.
 
+If you used `.shared` so that a scope's content would reach its parent,
+resolve into a kind that is not an entity kind (a routing kind) instead:
+its content lands in the parent's configuration, as the `audit-host`
+example in
+[Entering a different kind with the same entity](#entering-a-different-kind-with-the-same-entity)
+shows. An entity kind's own content stays in its own scope.
+
 ## `resolve.withIncludes`
 
 `resolve.withIncludes includes bindings` resolves an entity, as `resolve`
