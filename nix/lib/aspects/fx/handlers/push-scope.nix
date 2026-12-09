@@ -62,7 +62,8 @@ let
               For example, `resolve.to "user" { member = user; }` should be `resolve.to "user" { inherit user; }`.
 
               Without it, nothing in the new ${entityKind} scope knows which ${entityKind} it is, so every
-              `{ ${entityKind}, ... }` aspect there would be skipped. That scope has only: ${lib.concatStringsSep ", " (builtins.attrNames scopedCtx)} (resolved at scope `${parentScope}`).
+              `{ ${entityKind}, ... }` aspect there is skipped.
+              Where: the scope has only ${lib.concatStringsSep ", " (builtins.attrNames scopedCtx)} (scope `${parentScope}`).
             ''
           else
             newScopeId
