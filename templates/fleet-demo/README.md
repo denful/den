@@ -48,7 +48,7 @@ belongs to.
 `users.nix` promotes users to real entities (`den.schema.user.isEntity = true`)
 and extends the user schema with `email`, `groups`, and `ssh-keys` options.
 The registry type imports `den.schema.user` so each entry is a proper user
-entity with `userName`, `classes`, and `aspect` — not a plain attrset.
+entity with `userName`, `classes`, `aspect` — not a plain attrset.
 
 ## Policy-Driven Scope Tree
 
@@ -79,7 +79,7 @@ and policies that fire within that scope.
 Den's core provides built-in policies for common patterns. This demo
 disables two of them to take full control of the scope tree:
 
-- **`den.policies.to-os-outputs`** and **`den.policies.to-hm-outputs`** are
+- **`den.policies.system-to-os-outputs`** and **`den.policies.system-to-hm-outputs`** are
   excluded from `den.schema.flake-system` — the fleet policies handle host
   instantiation explicitly via `den.lib.policy.instantiate`, so the default
   per-system output walk is unnecessary.
@@ -133,8 +133,8 @@ The `host-users` policy provides the same mechanism scoped to individual
 hosts via `fleet.user-access.by-host`, allowing per-host overrides on top
 of environment-level grants.
 
-The `ssh-keys` battery fires in every user scope and sets
-`users.users.${user.userName}.openssh.authorizedKeys.keys` from
+The `ssh-keys` aspect fires in every user scope and sets the user
+account's `openssh.authorizedKeys.keys` (the `user` class) from
 `user.ssh-keys`. Because user scopes only exist on hosts where access
 was granted, keys are provisioned exactly where they should be — nowhere
 else.
@@ -220,7 +220,7 @@ modules/
       web-prod-{1,2}.nix      — includes nginx + hostfile
       web-staging.nix         — includes nginx + hostfile
     users/
-      ssh-keys.nix            — SSH key provisioning battery
+      ssh-keys.nix            — SSH key provisioning aspect
 ```
 
 ## Usage
@@ -341,15 +341,15 @@ graph TD
 
   fleet_fleet -->|fleet-to-envs| environment_prod_fleet_fleet
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_lb_prod
-  environment_prod_fleet_fleet_host_lb_prod -->|collect-backends, collect-host-addrs, env-users, os-to-host| environment_prod_fleet_fleet_host_lb_prod_user_alice
+  environment_prod_fleet_fleet_host_lb_prod -->|collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default| environment_prod_fleet_fleet_host_lb_prod_user_alice
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_web_prod_1
-  environment_prod_fleet_fleet_host_web_prod_1 -->|collect-backends, collect-host-addrs, env-users, os-to-host| environment_prod_fleet_fleet_host_web_prod_1_user_alice
+  environment_prod_fleet_fleet_host_web_prod_1 -->|collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default| environment_prod_fleet_fleet_host_web_prod_1_user_alice
   environment_prod_fleet_fleet -->|env-to-hosts| environment_prod_fleet_fleet_host_web_prod_2
-  environment_prod_fleet_fleet_host_web_prod_2 -->|collect-backends, collect-host-addrs, env-users, os-to-host| environment_prod_fleet_fleet_host_web_prod_2_user_alice
+  environment_prod_fleet_fleet_host_web_prod_2 -->|collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default| environment_prod_fleet_fleet_host_web_prod_2_user_alice
   fleet_fleet -->|fleet-to-envs| environment_staging_fleet_fleet
   environment_staging_fleet_fleet -->|env-to-hosts| environment_staging_fleet_fleet_host_web_staging
-  environment_staging_fleet_fleet_host_web_staging -->|collect-backends, collect-host-addrs, env-users, os-to-host| environment_staging_fleet_fleet_host_web_staging_user_alice
-  environment_staging_fleet_fleet_host_web_staging -->|collect-backends, collect-host-addrs, env-users, os-to-host| environment_staging_fleet_fleet_host_web_staging_user_bob
+  environment_staging_fleet_fleet_host_web_staging -->|collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default| environment_staging_fleet_fleet_host_web_staging_user_alice
+  environment_staging_fleet_fleet_host_web_staging -->|collect-backends, collect-host-addrs, env-users, mutual-provider/transition-default, os-to-host, user-aspects(all)/transition-default| environment_staging_fleet_fleet_host_web_staging_user_bob
 
   style environment_prod_fleet_fleet fill:#a475f9,stroke:#a475f9,color:#1f2328
   style environment_prod_fleet_fleet_host_lb_prod fill:#2da44e,stroke:#2da44e,color:#1f2328
@@ -467,15 +467,17 @@ be included by hosts or users. Edges show the `includes` relationship:
 ```mermaid
 graph TD
   aspects([aspects]):::root
-  haproxy["haproxy · shared"]:::haproxy_c
-  hostfile["hostfile · shared"]:::hostfile_c
-  lb_prod["lb-prod · host"]:::lb_prod_c
-  nginx["nginx · shared"]:::nginx_c
-  web_prod_1["web-prod-1 · host"]:::web_prod_1_c
-  web_prod_2["web-prod-2 · host"]:::web_prod_2_c
-  web_staging["web-staging · host"]:::web_staging_c
+  haproxy[/"haproxy · shared"\]:::haproxy_c
+  hostfile[/"hostfile · shared"\]:::hostfile_c
+  lb_prod[/"lb-prod · host"\]:::lb_prod_c
+  nginx[/"nginx · shared"\]:::nginx_c
+  ssh_keys[/"ssh-keys · host"\]:::ssh_keys_c
+  web_prod_1[/"web-prod-1 · host"\]:::web_prod_1_c
+  web_prod_2[/"web-prod-2 · host"\]:::web_prod_2_c
+  web_staging[/"web-staging · host"\]:::web_staging_c
 
   aspects --> lb_prod
+  aspects --> ssh_keys
   aspects --> web_prod_1
   aspects --> web_prod_2
   aspects --> web_staging
@@ -493,6 +495,7 @@ graph TD
   classDef hostfile_c fill:#e16f24,stroke:#e16f24,color:#1f2328,stroke-width:2px
   classDef lb_prod_c fill:#218bff,stroke:#218bff,color:#1f2328,stroke-width:2px
   classDef nginx_c fill:#e16f24,stroke:#e16f24,color:#1f2328,stroke-width:2px
+  classDef ssh_keys_c fill:#218bff,stroke:#218bff,color:#1f2328,stroke-width:2px
   classDef web_prod_1_c fill:#218bff,stroke:#218bff,color:#1f2328,stroke-width:2px
   classDef web_prod_2_c fill:#218bff,stroke:#218bff,color:#1f2328,stroke-width:2px
   classDef web_staging_c fill:#218bff,stroke:#218bff,color:#1f2328,stroke-width:2px
@@ -511,8 +514,8 @@ for quick reference or machine consumption.
 ## Topology
 
 - **2** environments, **4** hosts, **5** users
-- Scope chain: flake → flake-system → fleet → user → host → environment
-- Trace entries: 245
+- Scope chain: flake → fleet → user → host → environment → flake-system
+- Trace entries: 220
 
 ## Environments
 
@@ -525,10 +528,10 @@ for quick reference or machine consumption.
 
 | Host | Aspect Count | Aspects |
 | ------ | -------------- | --------- |
-| lb-prod | 5 | haproxy, hostfile, insecure-predicate/os, lb-prod, unfree-predicate/os |
-| web-prod-1 | 5 | hostfile, insecure-predicate/os, nginx, unfree-predicate/os, web-prod-1 |
-| web-prod-2 | 5 | hostfile, insecure-predicate/os, nginx, unfree-predicate/os, web-prod-2 |
-| web-staging | 5 | hostfile, insecure-predicate/os, nginx, unfree-predicate/os, web-staging |
+| lb-prod | 4 | haproxy, hostfile, hostname/os, lb-prod |
+| web-prod-1 | 4 | hostfile, hostname/os, nginx, web-prod-1 |
+| web-prod-2 | 4 | hostfile, hostname/os, nginx, web-prod-2 |
+| web-staging | 4 | hostfile, hostname/os, nginx, web-staging |
 
 ## Pipes
 
@@ -543,17 +546,21 @@ for quick reference or machine consumption.
 
 | Policy | Fires at |
 | -------- | ---------- |
+| flake-to-systems | flake |
 | to-fleet | flake |
-| to-systems | flake |
+| apps-to-flake | flake-system |
+| checks-to-flake | flake-system |
+| devShells-to-flake | flake-system |
+| legacyPackages-to-flake | flake-system |
+| packages-to-flake | flake-system |
 | fleet-to-envs | fleet |
 | env-to-hosts | environment |
 | collect-backends | host |
 | collect-host-addrs | host |
 | env-users | host |
+| mutual-provider/transition-default | host |
 | os-to-host | host |
+| user-aspects(all)/transition-default | host |
+| define-user-account | user |
+| hm-user-detect | user |
 | user-to-host | user |
-| to-apps | flake-system |
-| to-checks | flake-system |
-| to-devShells | flake-system |
-| to-legacyPackages | flake-system |
-| to-packages | flake-system |
