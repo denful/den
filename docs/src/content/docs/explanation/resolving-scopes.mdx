@@ -1,0 +1,272 @@
+---
+title: Resolving Scopes
+description: What policy.resolve does, the difference between enrichment and entity resolution, and when to use resolve, resolve.to, resolve.shared and resolve.withIncludes.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A **scope** is the context Den resolves aspects in: the set of bindings,
+such as `host` or `user`, that aspects and policies can ask for. Each host
+has a scope, and each user on it has a scope below the host's.
+
+A policy returns `den.lib.policy.resolve` to change those bindings. It does
+one of two things:
+
+- it adds a value to the scope the policy runs in, or
+- it opens a new scope below the current one, for an entity.
+
+Either way, everything resolved in that scope, and in scopes below it, sees
+the bindings.
+
+Every result on this page was observed in the
+[`docs-resolving-scopes` tests](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/resolving-scopes.nix).
+
+## The setup the examples share
+
+The examples use one host with two users. They turn off the built-in
+`host-to-users` policy so that each example resolves the users itself:
+
+```nix
+# Partial. The common module every example below adds to.
+{ den, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.migrations.user-host-content.acknowledged = true;
+  den.hosts.x86_64-linux.igloo.users = {
+    tux = { };
+    pingu = { };
+  };
+  den.schema.host.excludes = [ den.policies.host-to-users ];
+}
+```
+
+The examples write `resolve` for `den.lib.policy.resolve`.
+
+## The two jobs
+
+Den decides which job a `resolve` does from its bindings. A binding whose
+name is an entity kind (`host`, `user`, `home`, or a kind you defined) is
+an **entity binding**. Any other binding is a plain value.
+
+- **Enrichment.** No entity binding and no `.to`: Den adds the values to
+  the current scope. No new scope opens.
+- **Entity resolution.** An entity binding, or `.to kind`: Den opens a new
+  scope for that entity, with the bindings added. The entity's own aspects
+  and policies run there.
+
+[Enrichment vs entity resolution](/explanation/policies/#enrichment-vs-entity-resolution)
+on the Policies page has a first example of enrichment.
+
+A resolve with empty bindings is dropped, even with `.to`: in the tests,
+`resolve.to.withIncludes "user" [ admin ] { }` opened no scope and attached
+nothing.
+
+## `resolve`
+
+`resolve bindings` enriches the current scope, or resolves an entity when
+one binding is named after an entity kind.
+
+**Enrichment.** Here a host policy publishes `greeting`, and a user aspect
+reads it. Both users resolve with `"hello from igloo, pingu"` and
+`"hello from igloo, tux"` as their descriptions. The users' scopes are
+below the host's, so they see a value the host scope published:
+
+```nix
+# Partial. Add to the common module.
+den.policies.greet = { host, ... }: [
+  (resolve { greeting = "hello from ${host.name}"; })
+];
+den.policies.my-users = { host, ... }:
+  map (user: resolve.to "user" { inherit user; }) (lib.attrValues host.users);
+den.aspects.igloo.includes = [ den.policies.greet den.policies.my-users ];
+
+den.aspects.describe = { user, greeting, ... }: {
+  user.description = "${greeting}, ${user.name}";
+};
+den.schema.user.includes = [ den.aspects.describe ];
+```
+
+**Entity resolution.** `resolve { inherit user; }` binds `user`, which is an
+entity kind, so it opens a user scope. It gives the same result as
+`resolve.to "user" { inherit user; }`: with an aspect that sets
+`user.description = "user ${user.name}"`, both forms produce
+`"user pingu"` and `"user tux"`.
+
+Reach for plain `resolve` to publish a value for the scope you are in, or
+to resolve an entity whose record you bind under its kind's name and
+nothing else.
+
+## `resolve.to`
+
+`resolve.to kind bindings` always opens a new scope for `kind`. Every
+binding goes into that new scope, and none into the current one.
+
+The difference from plain `resolve` shows when you add a plain value beside
+the entity binding. Each user here gets its own `team` value:
+
+```nix
+# Partial. Add to the common module.
+den.policies.my-users = { host, ... }:
+  map (user: resolve.to "user" {
+    inherit user;
+    team = "team-${user.name}";
+  }) (lib.attrValues host.users);
+den.aspects.igloo.includes = [ den.policies.my-users den.aspects.host-team ];
+
+den.aspects.describe-team = { user, team, ... }: { user.description = team; };
+den.schema.user.includes = [ den.aspects.describe-team ];
+den.aspects.host-team = { host, team, ... }: {
+  nixos.environment.etc.team.text = team;
+};
+```
+
+The two forms give different results:
+
+| Form | `pingu` description | `tux` description | host's `/etc/team` |
+| --- | --- | --- | --- |
+| `resolve.to "user" { inherit user; team = …; }` | `team-pingu` | `team-tux` | not set |
+| `resolve { inherit user; team = …; }` | `team-tux` | `team-tux` | `team-tux` |
+
+Without `.to`, Den splits the bindings. `user` opens the user scope, but
+`team` is not an entity kind, so it enriches the *host's* scope. Both
+resolves write `team` into that one scope, and one value wins. The host
+and both users all see `team-tux`.
+
+With `.to`, `team` stays in each user's own scope. The host never sees it.
+
+Reach for `resolve.to` whenever a resolve carries values for the new entity
+alone, and whenever you want the target kind written out. Den's own
+policies use it (`resolve.to "host"`, `resolve.to "flake-system"`), as do
+the [fleet demo](/tutorials/fleet-demo/) and the
+[ACL environments guide](/guides/acl-environments/).
+
+## `resolve.shared` and `resolve.shared.to`
+
+`resolve.shared bindings` and `resolve.shared.to kind bindings` take the
+same arguments as `resolve` and `resolve.to`. They mark the effect as a
+shared fan-out rather than an isolated one: Den's built-in
+`host-to-users` policy returns `resolve.shared { inherit user; }`.
+
+In the current Den, the mark changes nothing you can observe. The tests ran
+the `team` example above with all four forms, and also a case where each
+user's own policy publishes a value into its user scope (to check whether
+one user can see the other's). The results:
+
+| Form | `pingu` | `tux` | host's `/etc/team` | each user sees only its own value |
+| --- | --- | --- | --- | --- |
+| `resolve.to` | `team-pingu` | `team-tux` | not set | yes |
+| `resolve.shared.to` | `team-pingu` | `team-tux` | not set | yes |
+| `resolve` | `team-tux` | `team-tux` | `team-tux` | yes |
+| `resolve.shared` | `team-tux` | `team-tux` | `team-tux` | yes |
+
+In both forms each resolve opens its own sibling scope, and sibling scopes
+do not see each other's values. What separates the rows is `.to`, not
+`.shared`.
+
+<Aside type="note">
+The shared mark is stored on the effect, but no part of Den's resolution
+reads it. Until that changes, `resolve.shared` behaves as `resolve`, and
+`resolve.shared.to` as `resolve.to`. If you read `.shared` in Den's code or
+in a config, read it as the plain form.
+</Aside>
+
+## `resolve.withIncludes`
+
+`resolve.withIncludes includes bindings` resolves an entity, as `resolve`
+does, and adds the aspects in `includes` to that one entity's scope.
+`resolve.to.withIncludes kind includes bindings` and
+`resolve.shared.withIncludes includes bindings` are the same with `.to` and
+`.shared`.
+
+Here only `tux` gets the `admin` aspect:
+
+```nix
+# Partial. Add to the common module.
+den.aspects.admin = {
+  user.extraGroups = [ "wheel" ];
+  nixos.environment.etc.admin.text = "admin";
+};
+den.policies.my-users = { host, ... }: [
+  (resolve.to.withIncludes "user" [ den.aspects.admin ] { user = host.users.tux; })
+  (resolve.to "user" { user = host.users.pingu; })
+];
+den.aspects.igloo.includes = [ den.policies.my-users ];
+```
+
+`tux` is in `wheel` and `pingu` is not. The host has no `/etc/admin`,
+because the aspect's `nixos` content stays in `tux`'s scope.
+`resolve.withIncludes` and `resolve.shared.withIncludes`, with the kind
+taken from the `user` binding, give the same result.
+
+Compare this with a `policy.include` returned beside the resolves:
+
+```nix
+# Partial. The same module, with this policy instead.
+den.policies.my-users = { host, ... }: [
+  (resolve.to "user" { user = host.users.tux; })
+  (resolve.to "user" { user = host.users.pingu; })
+  (den.lib.policy.include den.aspects.admin)
+];
+```
+
+Now both users are in `wheel`, and the host still has no `/etc/admin`. An
+include returned by a policy that also resolves entities goes to every
+entity that policy resolves, not to the scope the policy runs in. It does
+not reach an entity a different policy resolves: when `pingu` was resolved
+by a second policy, only `tux` got `admin`. A policy that returns the
+include and no resolve puts it in its own scope; then the host had
+`/etc/admin` and neither user was in `wheel`.
+
+Reach for `withIncludes` when one policy resolves several entities and only
+some of them should get an aspect. Den's home environment integrations,
+such as Home Manager, use it to attach a forwarding aspect to each user they
+resolve on a host.
+
+## Which one do I want?
+
+| Situation | Use |
+| --- | --- |
+| Publish a value for the scope the policy runs in, and the scopes below it | `resolve { name = value; }` |
+| Resolve an entity, binding only its record | `resolve { user = record; }` or `resolve.to "user" { user = record; }` |
+| Resolve an entity and pass it values of its own | `resolve.to "user" { user = record; other = value; }` |
+| Resolve several entities, each with an aspect of its own | `resolve.to.withIncludes "user" [ aspect ] { user = record; }` |
+| Resolve entities and give the same aspect to every one this policy resolves | `resolve.to` for each, plus one `policy.include aspect` |
+| Shared fan-out | `resolve.shared`, `resolve.shared.to`; today these behave as the plain forms |
+
+## Common mistakes
+
+Each of these was reproduced in the tests.
+
+**A binding named after something other than the kind.** `resolve { member
+= user; }` is enrichment, because `member` is not an entity kind. No user
+scope opens, and the user's aspects never run: both descriptions stay
+unset.
+
+**Expecting `.to` to rename a binding.** `resolve.to "user" { member =
+user; }` opens a scope of kind `user`, but nothing is bound to `user` in
+it, so aspects that ask for `{ user, ... }` never run. Den reports no
+error. Bind the record under the kind's name:
+`resolve.to "user" { user = record; }`.
+
+**Extra values without `.to`.** `resolve { inherit user; team = …; }` puts
+`team` in the current scope, not the user's, so every user and the host
+see one shared value. Use `resolve.to` to keep a value with its entity.
+
+**Expecting `.shared` to share values between siblings.** It does not;
+see the table above.
+
+**`withIncludes` on a resolve that opens no scope.** With enrichment-only
+bindings, as in `resolve.withIncludes [ admin ] { flag = true; }`, or with
+empty bindings, as in `resolve.to.withIncludes "user" [ admin ] { }`, the
+aspects are dropped. They reach neither the current scope nor any user,
+and Den reports no error.
+
+## See also
+
+- [`policy.resolve` in the policies reference](/reference/policies/#policyresolve-bindings)
+- [Policies](/explanation/policies/) and [Policy Activation](/explanation/policy-activation/)
+- [Crossing Scopes](/explanation/crossing-scopes/), for how context flows down and content goes up
+- [Fleet demo](/tutorials/fleet-demo/): `resolve.to` for a fleet, environments, hosts and users
+- [ACL environments](/guides/acl-environments/): users admitted by `resolve.to "user"` instead of `host-to-users`
+- [Case study: Kubernetes](/tutorials/case-study-kubernetes/): `resolve.to` for environments, hosts and clusters
+- [Define Your Own Entity Kind](/guides/custom-entity-kinds/): `resolve.to` for a kind you add
