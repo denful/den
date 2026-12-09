@@ -1,53 +1,41 @@
 ---
-title: Feature-based Nix configuration
+title: Nix configuration framework
+head:
+  - tag: title
+    content: Den | Nix configuration framework
 description: Write each feature once and choose which NixOS, nix-darwin, and Home Manager configurations receive it.
 template: splash
 hero:
-  title: Write each feature once. Den puts it in the right place.
-  tagline: Den is a configuration framework for NixOS, nix-darwin, and Home Manager. Define shared settings once and choose which machines and users get them.
+  title: Share Nix settings without copying them.
+  tagline: Den is a configuration framework for NixOS, nix-darwin, and Home Manager. Group settings by feature and choose which machines and users get them.
   actions:
     - text: Find your starting point
       link: "#pick-your-starting-point"
       icon: right-arrow
-    - text: See a worked example
-      link: /overview/#the-den-way
+    - text: What is Den?
+      link: /overview/
       variant: secondary
-    - text: Reference
-      link: /reference/
-      variant: minimal
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-```mermaid
-flowchart TD
-  A["Developer shell"] --> L["Linux laptop"]
-  A --> M["Mac"]
-  L --> U["Shell settings for their users"]
-  M --> U
-```
+Looking something up? See the [Reference](/reference/).
 
-The laptop and Mac get the shared tools. A policy chooses which users
-get the Home Manager settings. The headless server leaves this feature out.
+## Change a feature in one place
+
+Add `ripgrep` to your NixOS laptop and your Mac, and you may edit two system files. Set a Git default for their users, and now you're in Home Manager too. The next time the setup changes, you have to find every copy.
+
+With Den, the developer shell's system and user settings live together. Include the tools on the laptop and Mac, and use a policy to give workstation users the Git settings. Leave the server unchanged.
+
+[See the developer-shell example](/overview/#the-den-way).
 
 ## Pick your starting point
 
 <CardGrid>
-  <LinkCard title="I'm starting fresh" href="/tutorials/minimal/" description="Build your first NixOS host and user from the minimal flake template." />
-  <LinkCard title="Coming from a plain NixOS config" href="/guides/from-zero-to-den/" description="Bring your existing /etc/nixos configuration into Den one stage at a time." />
-  <LinkCard title="I have a flake already" href="/guides/from-flake-to-den/" description="Build your first host through Den while keeping your existing flake and modules." />
+  <LinkCard title="I'm starting fresh" href="/tutorials/minimal/" description="Build your first NixOS host and user from the minimal template." />
+  <LinkCard title="I have a plain NixOS config" href="/guides/from-zero-to-den/" description="Bring your existing <code>/etc/nixos</code> configuration into Den one step at a time." />
+  <LinkCard title="I already use flakes" href="/guides/from-flake-to-den/" description="Add Den to your existing flake without rewriting your modules." />
 </CardGrid>
-
-## Changing one feature shouldn’t mean editing every host
-
-When you organise your configuration by machine, one feature can span
-several host files and each user’s Home Manager configuration. Add a
-machine and you copy those settings again. Change the feature and you
-have to find every copy.
-
-Den groups a feature’s settings in an **aspect**. Include the aspect where
-you want the feature. Its NixOS, nix-darwin, and Home Manager parts can live
-together.
 
 ## What you can do with it
 
@@ -57,22 +45,7 @@ together.
   <LinkCard title="Share settings with users" href="/guides/home-manager/" description="Give users the same settings on the hosts they use." />
 </CardGrid>
 
-- [Build a standalone Home Manager configuration](/guides/standalone-home-manager/).
-- Use custom classes for [Terraform](/tutorials/terranix-demo/) or [Kubernetes](/tutorials/case-study-kubernetes/).
-- [Migrate a flake one feature at a time](/guides/from-flake-to-den/).
-- [See what reaches each host with den-diagram](/tutorials/case-study-diagrams/).
-
-## A worked example
-
-```nix
-den.aspects.laptop.includes = [ den.aspects.dev-shell ];
-```
-
-This gives the laptop the shell tools. A policy chooses which users get
-the Git settings.
-The [full developer-shell example](/overview/#the-den-way) shows how to
-do the same for a Mac. You can use this approach for a desktop
-environment, a service, or your editor settings.
+[Run the Fleet Demo](/tutorials/fleet-demo/).
 
 ## Testimonials
 

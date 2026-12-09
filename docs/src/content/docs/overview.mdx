@@ -5,10 +5,8 @@ description: Find the right Den documentation page for your starting point or ta
 
 import { Steps, LinkButton, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and
-custom Nix module systems by feature instead of by host. You write a
-feature once as an aspect, then include it on the hosts, users, or
-standalone homes that need it. Start with the developer-shell example, then find the guide for your task.
+Den groups configuration by feature so you can use the same settings
+across NixOS, nix-darwin, and Home Manager. [Skip to the guides](#im-new).
 
 ## The Problem
 
@@ -56,8 +54,13 @@ and user names are also written into the modules that use them.
 
 ## The Den Way
 
-Group the developer shell’s settings in one aspect. Include it on the
-laptop and Mac and leave it out on the headless server.
+The laptop and Mac get Zsh and ripgrep. A policy gives their Home Manager
+users Git settings. The headless server gets none of these settings.
+[See the separate modules](#the-problem).
+
+Define the feature in an aspect. Choose the machines by including it on
+the laptop and Mac. Choose the users with a policy that checks whether
+their host is a workstation and whether they use Home Manager.
 
 ```nix
 # Partial: declare the hosts and their Home Manager users separately.
@@ -98,11 +101,14 @@ in
 }
 ```
 
-The laptop uses the `nixos` part and the Mac uses `darwin`. Both enable
-Zsh, install ripgrep, and set `DEV_SHELL_HOST` to the host’s name. A policy chooses which users get the Git settings. It includes them for
-Home Manager users on any host marked as a workstation. Den passes
-`host` and `user` to the functions, so the names come from your declarations. You can also write the delivery with
+Den passes `host` and `user` to the functions, so the host variable and
+Git name come from your declarations. You can also write the delivery with
 [`provides.to-users`](/explanation/choosing-a-mechanism/#providesto-users-or-a-policy).
+
+- [Aspects](/explanation/aspects/) group settings for one feature.
+- [Includes](/guides/configure-aspects/) choose where a feature is used.
+- [Policies](/explanation/policies/) use facts about hosts and users to decide what else applies.
+- [Classes](/explanation/class-modules/) choose the output, such as NixOS or Home Manager.
 
 ## I'm new
 
@@ -138,28 +144,10 @@ Home Manager users on any host marked as a workstation. Den passes
 
 ## I want to understand how it works
 
-These are the ideas the rest of the documentation builds on:
-
-- **[Entities](/explanation/entities/)** are what you declare, such as
-  hosts, users, standalone homes, or instances of kinds you define. Each
-  kind's schema defines the data its entities carry.
-- **[Aspects](/explanation/aspects/)** hold the configuration for one
-  feature. An aspect can carry class modules and include other aspects.
-- **[Classes](/explanation/class-modules/)** name where a module goes, such
-  as `nixos`, `darwin`, or `homeManager`, so one aspect can configure
-  several module systems.
-- **[Context](/explanation/parametric/)** is the set of named values, such
-  as `host` and `user`, available while Den resolves a configuration. Den
-  passes it to aspects, class modules, and policies written as functions.
-- **[Policies](/explanation/policies/)** read context and return effects:
-  what Den resolves next, and where content goes.
-- **[Quirks and pipes](/explanation/quirks-and-pipes/)** share named data
-  between aspects. Pipes filter, transform, or move that data between
-  scopes.
-- **[Namespaces](/guides/namespaces/)** group aspects under
-  `den.ful.<name>`, so a flake can publish them and another can import them.
-
-The [Glossary](/reference/glossary/) defines each term.
+Look up terms in the [Glossary](/reference/glossary/) or read about
+[entities](/explanation/entities/), [context](/explanation/parametric/),
+[quirks and pipes](/explanation/quirks-and-pipes/), and
+[namespaces](/guides/namespaces/).
 
 <CardGrid>
   <LinkCard title="Understand Den" href="/explanation/" description="Every conceptual explanation, grouped by the question it answers." />
