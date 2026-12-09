@@ -42,6 +42,13 @@ export default defineConfig({
 	fonts: [
 		{
 			provider: fontProviders.google(),
+			name: "Inter",
+			cssVariable: "--font-inter",
+			weights: [400, 500, 600, 700, 800],
+			styles: ["normal"],
+		},
+		{
+			provider: fontProviders.google(),
 			name: "Victor Mono",
 			cssVariable: "--font-victor-mono",
 			weights: [400, 600, 700],

@@ -37,11 +37,14 @@ import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
 <div class="header mnav">
 	<div class="title-group sl-flex">
 		<div class="title-wrapper sl-flex">
+			<svg class="house-mark" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+				<path d="M3 21V10l9-8 9 8v11M8 21v-8l4-4 4 4v8" />
+			</svg>
 			<SiteTitle />
 		</div>
 		<TopNavigation />
 	</div>
-	<div class="sl-flex print:hidden">
+	<div class="header-search sl-flex print:hidden">
 		<Search />
 	</div>
 	<div class="sl-hidden md:sl-flex print:hidden right-group">
@@ -89,35 +92,5 @@ import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
 			border-inline-end: 1px solid var(--sl-color-gray-5);
 		}
 
-		@media (min-width: 50rem) {
-			:global(:root[data-has-sidebar]) {
-				--__sidebar-pad: calc(2 * var(--sl-nav-pad-x));
-			}
-			:global(:root:not([data-has-toc])) {
-				--__toc-width: 0rem;
-			}
-			.header {
-				--__sidebar-width: max(0rem, var(--sl-content-inline-start, 0rem) - var(--sl-nav-pad-x));
-				--__main-column-fr: calc(
-					(
-							100% + var(--__sidebar-pad, 0rem) - var(--__toc-width, var(--sl-sidebar-width)) -
-								(2 * var(--__toc-width, var(--sl-nav-pad-x))) - var(--sl-content-inline-start, 0rem) -
-								var(--sl-content-width)
-						) / 2
-				);
-				display: grid;
-				grid-template-columns:
-        /* 1 (site title): runs up until the main content column’s left edge or the width of the title, whichever is the largest  */
-					minmax(
-						calc(var(--__sidebar-width) + max(0rem, var(--__main-column-fr) - var(--sl-nav-gap))),
-						auto
-					)
-					/* 2 (search box): all free space that is available. */
-					1fr
-					/* 3 (right items): use the space that these need. */
-					auto;
-				align-content: center;
-			}
-		}
 	}
 </style>

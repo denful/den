@@ -6,7 +6,7 @@ head:
 description: Write each feature once and choose which NixOS, nix-darwin, and Home Manager configurations receive it.
 template: splash
 hero:
-  title: Organize your Nix setup by feature.
+  title: Organize your Nix setup <em>by feature</em>.
   tagline: Den combines settings for things like your shell or a web service into system, home, and infrastructure configs. You choose which machines and users get each feature.
   actions:
     - text: Build your first host
@@ -16,8 +16,6 @@ hero:
       link: /overview/
       variant: minimal
 ---
-
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 <section class="sec">
 
@@ -48,9 +46,21 @@ configure routing and feed the nixidy environment.
 ## Start from where you are
 
 <div class="home-start-links">
-  <a class="card path" href="/tutorials/minimal/"><strong>New to Nix configs:</strong> build your first host</a>
-  <a class="card path" href="/guides/from-zero-to-den/"><strong>Have <code>/etc/nixos</code>:</strong> bring your NixOS config</a>
-  <a class="card path" href="/guides/from-flake-to-den/"><strong>Have a flake:</strong> adopt Den in your flake</a>
+  <a class="card path" href="/tutorials/minimal/">
+    <span class="audience">New to Nix configs</span>
+    <strong>Build your first host</strong>
+    <span>Set up a NixOS machine and user from the minimal template.</span>
+  </a>
+  <a class="card path" href="/guides/from-zero-to-den/">
+    <span class="audience">Have /etc/nixos</span>
+    <strong>Bring your NixOS config</strong>
+    <span>Move your existing configuration into Den one step at a time.</span>
+  </a>
+  <a class="card path" href="/guides/from-flake-to-den/">
+    <span class="audience">Have a flake</span>
+    <strong>Adopt Den in your flake</strong>
+    <span>Add Den without rewriting your existing modules.</span>
+  </a>
 </div>
 
 </section>
@@ -142,11 +152,11 @@ checkout, run `nix develop -c just test docs-home-bluetooth`.
 
 ## Explore by example
 
-<CardGrid>
-  <LinkCard title="Fleet Demo" href="/tutorials/fleet-demo/" description="Build a NixOS fleet with generated HAProxy backends and host inventories." />
-  <LinkCard title="Kubernetes from a NixOS Fleet" href="/tutorials/case-study-kubernetes/" description="Assemble configuration for a Kubernetes environment alongside the machines it runs on." />
-  <LinkCard title="Access Control & Environments" href="/guides/acl-environments/" description="Derive who logs in where, and with which groups, from one group graph." />
-</CardGrid>
+<div class="home-example-links home-start-links">
+  <a class="card path" href="/tutorials/fleet-demo/"><strong>Fleet Demo</strong><span>Build a NixOS fleet with generated HAProxy backends and host inventories.</span></a>
+  <a class="card path" href="/tutorials/case-study-kubernetes/"><strong>Kubernetes from a NixOS Fleet</strong><span>Assemble configuration for a Kubernetes environment alongside the machines it runs on.</span></a>
+  <a class="card path" href="/guides/acl-environments/"><strong>Access Control & Environments</strong><span>Derive who logs in where, and with which groups, from one group graph.</span></a>
+</div>
 
 Find more in [Templates & Examples](/tutorials/overview/).
 
@@ -203,8 +213,8 @@ of the setup that uses them.
 
 ## Den is made possible by amazing people
 
-<a href="https://github.com/denful/den/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=denful/den" />
+<a class="home-contributors" href="https://github.com/denful/den/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=denful/den" alt="Profile pictures of Den contributors on GitHub" />
 </a>
 
 </section>
@@ -213,6 +223,9 @@ of the setup that uses them.
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=denful/den&type=date&legend=top-left)](https://github.com/denful/den)
+<a class="home-star-history" href="https://github.com/denful/den">
+  <img loading="lazy" class="light:sl-hidden" src="https://api.star-history.com/svg?repos=denful/den&type=date&legend=top-left&theme=dark" alt="Star History Chart" />
+  <img loading="lazy" class="dark:sl-hidden" src="https://api.star-history.com/svg?repos=denful/den&type=date&legend=top-left" alt="Star History Chart" />
+</a>
 
 </section>

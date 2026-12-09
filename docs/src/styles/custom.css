@@ -214,7 +214,7 @@ html:has(.heroA) .main-pane .content-panel > .sl-container {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 12px;
+  padding: 16px;
   border: 1px solid var(--sl-color-line);
   border-radius: 12px;
   background: var(--sl-color-surface);
@@ -249,7 +249,9 @@ html:has(.heroA) .main-pane .content-panel > .sl-container {
 
 .sl-markdown-content .vetband {
   background: var(--sl-color-surface-2);
-  padding: 32px clamp(16px, 4vw, 40px);
+  padding: 20px 0;
+  box-shadow: 0 0 0 100vmax var(--sl-color-surface-2);
+  clip-path: inset(0 -100vmax);
 }
 
 .vetwrap {
@@ -308,12 +310,190 @@ html:has(.heroA) .main-pane .content-panel > .sl-container {
   }
 
   .vetwrap {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: max-content minmax(0, 1fr);
   }
 }
 
 @media (min-width: 72rem) {
   .home-start-links {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+
+:root {
+  --home-reading-font: var(--font-inter, "Inter"), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html:has(.heroA) :is(.heroA, .sl-markdown-content) {
+  font-family: var(--home-reading-font);
+}
+
+html:has(.heroA) :is(.heroA, .sl-markdown-content) :is(h1, h2, h3, h4, h5, h6, .copy, a, strong, .testimonials blockquote) {
+  font-family: inherit;
+}
+
+.heroA .titleRow h1 {
+  font-weight: 800;
+}
+
+.heroA .titleRow h1 em {
+  color: var(--sl-color-accent);
+  font: inherit;
+  border: 0;
+}
+
+html:has(.heroA) .sl-markdown-content h2 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.heroA .actions {
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.heroA .actions a.primary {
+  padding: 10px 15px;
+  border: 1px solid var(--sl-color-white);
+  border-radius: 9px;
+  background: var(--sl-color-white);
+  color: var(--sl-color-surface);
+  font-weight: 600;
+}
+
+.heroA .actions a.minimal {
+  padding: 8px 0;
+  color: var(--sl-color-white);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.sl-markdown-content .home-start-links .path {
+  text-decoration: none;
+}
+
+.sl-markdown-content .home-start-links .path:hover,
+.sl-markdown-content .home-start-links .path:focus-visible {
+  border-color: var(--sl-color-accent);
+}
+
+.path .audience {
+  color: var(--sl-color-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.path strong {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.path > span:not(.audience) {
+  color: var(--sl-color-muted);
+  font-size: 0.9rem;
+}
+
+.path::after {
+  content: "→" / "";
+  color: var(--sl-color-accent);
+  margin-block-start: auto;
+}
+
+.wstep .expressive-code .frame.has-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 2.75rem auto;
+  background-color: var(--sl-color-code-bg);
+}
+
+.wstep .expressive-code .frame.has-title .header {
+  grid-area: 1 / 1 / 2 / -1;
+  padding-inline-end: 3rem;
+  border-block-end: 1px solid #596478 !important;
+}
+
+.wstep .expressive-code .frame.has-title pre {
+  grid-area: 2 / 1 / 3 / -1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-color: #818da2 var(--sl-color-code-bg);
+}
+
+.wstep .expressive-code .frame.has-title .copy {
+  grid-area: 1 / 2 / 2 / 3;
+  position: relative;
+  inset: auto;
+  z-index: 1;
+  align-self: center;
+  margin-inline-end: 0.5rem;
+}
+
+.wstep .expressive-code .copy button {
+  opacity: 1;
+}
+
+html:has(.heroA) .sl-heading-wrapper .sl-anchor-link {
+  opacity: 0;
+}
+
+html:has(.heroA) .sl-heading-wrapper:hover .sl-anchor-link,
+html:has(.heroA) .sl-heading-wrapper .sl-anchor-link:focus-visible {
+  opacity: 1;
+}
+
+html:has(.heroA) .testimonials code {
+  font: inherit;
+  background: none;
+  padding: 0;
+}
+
+.home-contributors {
+  display: inline-block;
+  margin-block-start: 1.75rem;
+}
+
+.mnav .title-wrapper {
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mnav .house-mark {
+  width: 1.4rem;
+  flex: none;
+  color: var(--sl-color-accent);
+}
+
+.mnav den-version-select:empty {
+  display: none;
+}
+
+.mnav den-version-select select {
+  font: inherit;
+  color: var(--sl-color-text);
+  background: var(--sl-color-surface-2);
+  border: 1px solid var(--sl-color-line);
+  border-radius: 7px;
+  padding: 0.25rem 0.45rem;
+}
+
+@media (min-width: 72rem) {
+  .mnav.header {
+    width: min(100%, 1040px);
+    margin-inline: auto;
+    padding-inline: clamp(16px, 4vw, 40px);
+    gap: 1rem;
+  }
+
+  .mnav .header-search {
+    margin-inline-start: auto;
+  }
+
+  .mnav site-search button[data-open-modal] {
+    width: auto;
+    min-width: 0;
+    padding-inline: 0.75rem;
   }
 }
