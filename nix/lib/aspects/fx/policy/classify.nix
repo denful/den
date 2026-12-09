@@ -48,9 +48,29 @@ let
   classifyPolicyResult =
     r:
     let
+      opensNoEntity =
+        e:
+        e.value == { }
+        || (
+          e.__targetKind or null == null
+          && !builtins.any (k: schemaEntityKindsSet ? ${k}) (builtins.attrNames e.value)
+        );
+      # Includes on a resolve that opens no entity scope would have nowhere to go.
+      checked = map (
+        e:
+        if
+          builtins.isAttrs e
+          && (e.__policyEffect or "") == "resolve"
+          && (e.includes or [ ]) != [ ]
+          && opensNoEntity e
+        then
+          throw "den: policy '${r.policyName}' returned `resolve.withIncludes` whose bindings (${lib.concatStringsSep ", " (builtins.attrNames e.value)}) open no entity scope, so its includes have nowhere to go. Use `policy.include` to include them where the policy fires, or bind an entity under its kind's name."
+        else
+          e
+      ) r.effects;
       resolveEffects = builtins.filter (
         e: builtins.isAttrs e && (e.__policyEffect or "") == "resolve" && e.value != { }
-      ) r.effects;
+      ) checked;
       resolveClassified = map classifyResolve resolveEffects;
     in
     {
