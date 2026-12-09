@@ -64,7 +64,17 @@ let
           && (e.includes or [ ]) != [ ]
           && opensNoEntity e
         then
-          throw "den: policy '${r.policyName}' returned `resolve.withIncludes` whose bindings (${lib.concatStringsSep ", " (builtins.attrNames e.value)}) open no entity scope, so its includes have nowhere to go. Use `policy.include` to include them where the policy fires, or bind an entity under its kind's name."
+          throw ''
+            den: policy `${r.policyName}` returns `resolve.withIncludes`, but its bindings name no entity, so those includes have nowhere to go. Do one of:
+
+              include them where the policy runs:     den.lib.policy.include <aspect>
+              attach them to an entity you resolve:   resolve.withIncludes [ ... ] { user = <the user>; }
+
+            Its bindings were: ${
+              if e.value == { } then "none" else lib.concatStringsSep ", " (builtins.attrNames e.value)
+            }. A binding that isn't an entity kind
+            (like `isNixos = true`) only adds a value to the current scope; it doesn't create a new one.
+          ''
         else
           e
       ) r.effects;

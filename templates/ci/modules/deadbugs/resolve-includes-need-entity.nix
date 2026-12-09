@@ -29,7 +29,7 @@ in
         expr = igloo.environment.etc ? "marked";
         expectedError = {
           type = "ThrownError";
-          msg = "policy 'carry'";
+          msg = "policy `carry` returns `resolve.withIncludes`";
         };
       }
     );
@@ -41,7 +41,7 @@ in
         expr = igloo.environment.etc ? "marked";
         expectedError = {
           type = "ThrownError";
-          msg = "policy 'carry'";
+          msg = "policy `carry` returns `resolve.withIncludes`";
         };
       }
     );
