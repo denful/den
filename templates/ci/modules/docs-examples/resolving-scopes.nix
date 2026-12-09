@@ -446,12 +446,14 @@ in
       };
     };
 
-    # An include beside one policy's resolve does not reach an entity another
-    # policy resolves at the same scope.
-    test-include-alongside-stays-with-its-policy = {
-      expr =
-        let
-          cfg = evaluate [
+    # An include beside one policy's resolve, when another policy resolves
+    # pingu at the same scope. With an explicit target (`.to`) the include
+    # stays with its own policy's entities; without one it reaches pingu too.
+    test-include-alongside-across-policies =
+      let
+        run =
+          mk:
+          groups (evaluate [
             (
               { den, ... }:
               {
@@ -459,7 +461,7 @@ in
                 den.policies.tux-admin =
                   { host, ... }:
                   [
-                    (den.lib.policy.resolve.to "user" { user = host.users.tux; })
+                    (mk den.lib.policy.resolve { user = host.users.tux; })
                     (den.lib.policy.include den.aspects.admin)
                   ];
                 den.policies.pingu =
@@ -473,13 +475,121 @@ in
                 ];
               }
             )
-          ];
-        in
-        groups cfg;
-      expected = {
-        pingu = false;
-        tux = true;
+          ]);
+      in
+      {
+        expr = {
+          to = run (resolve: resolve.to "user");
+          sharedTo = run (resolve: resolve.shared.to "user");
+          plain = run (resolve: resolve);
+          shared = run (resolve: resolve.shared);
+        };
+        expected = {
+          to = {
+            pingu = false;
+            tux = true;
+          };
+          sharedTo = {
+            pingu = false;
+            tux = true;
+          };
+          plain = {
+            pingu = true;
+            tux = true;
+          };
+          shared = {
+            pingu = true;
+            tux = true;
+          };
+        };
       };
+
+    # withIncludes attaches only when its resolve is the first one for that
+    # entity: resolved first without it, tux never gets admin.
+    test-withincludes-needs-first-resolve =
+      let
+        withAdmin =
+          den: host:
+          den.lib.policy.resolve.to.withIncludes "user" [ den.aspects.admin ] { user = host.users.tux; };
+        plainTux = den: host: den.lib.policy.resolve.to "user" { user = host.users.tux; };
+        onePolicy = order: admins (den: { host, ... }: map (f: f den host) order);
+        # Policies at one scope run in name order, not in `includes` order.
+        twoPolicies =
+          adminName: plainName:
+          let
+            cfg = evaluate [
+              (
+                { den, ... }:
+                {
+                  den.aspects.admin = {
+                    user.extraGroups = [ "wheel" ];
+                    nixos.environment.etc.admin.text = "admin";
+                  };
+                  den.policies.${adminName} = { host, ... }: [ (withAdmin den host) ];
+                  den.policies.${plainName} = { host, ... }: [ (plainTux den host) ];
+                  den.aspects.igloo.includes = [
+                    den.policies.${adminName}
+                    den.policies.${plainName}
+                  ];
+                }
+              )
+            ];
+          in
+          groups cfg // { host = etc cfg "admin"; };
+      in
+      {
+        expr = {
+          samePolicyPlainFirst = onePolicy [
+            plainTux
+            withAdmin
+          ];
+          samePolicyAdminFirst = onePolicy [
+            withAdmin
+            plainTux
+          ];
+          twoPoliciesPlainFirst = twoPolicies "b-with-admin" "a-plain-tux";
+          twoPoliciesAdminFirst = twoPolicies "a-with-admin" "b-plain-tux";
+        };
+        expected = {
+          samePolicyPlainFirst = {
+            pingu = false;
+            tux = false;
+            host = null;
+          };
+          samePolicyAdminFirst = {
+            pingu = false;
+            tux = true;
+            host = null;
+          };
+          twoPoliciesPlainFirst = {
+            pingu = false;
+            tux = false;
+            host = null;
+          };
+          twoPoliciesAdminFirst = {
+            pingu = false;
+            tux = true;
+            host = null;
+          };
+        };
+      };
+
+    # `.to` with a binding that names nothing (no record) throws, unlike the
+    # silent `member = user` case above.
+    test-to-with-unnameable-binding-throws = {
+      expr =
+        map
+          (
+            mk: !(builtins.tryEval (builtins.deepSeq (descriptions (evaluate [ (usersWith mk) ])) true)).success
+          )
+          [
+            (resolve: _: resolve.to "user" { flag = true; })
+            (resolve: user: resolve.to "user" { member = user; })
+          ];
+      expected = [
+        true
+        false
+      ];
     };
 
     # withIncludes on enrichment-only or empty bindings: the include goes nowhere.
