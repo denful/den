@@ -294,7 +294,8 @@ in
 
     # The MicroVM pattern: `.to` a different kind, carrying the existing host.
     # The kind's own includes run with `host` in context. Resolving `host`
-    # again does not run them, unless the resolve attaches them itself.
+    # again does not run them, unless the resolve attaches them itself;
+    # withIncludes on a routing kind with only `host` bound attaches too.
     test-to-another-kind-with-same-entity =
       let
         run =
@@ -309,6 +310,8 @@ in
                     nixos.environment.etc.audit.text = "audited ${host.name}";
                   };
                 den.schema.audit-host.includes = [ den.aspects.audit ];
+                # A routing kind with no includes of its own.
+                den.schema.audit-target.includes = [ ];
                 den.policies.to-audit = { host, ... }: [ (mk den host) ];
                 den.aspects.igloo.includes = [ den.policies.to-audit ];
               }
@@ -319,6 +322,10 @@ in
         expr = {
           otherKind = run (den: host: den.lib.policy.resolve.to "audit-host" { inherit host; });
           sameKind = run (den: host: den.lib.policy.resolve.to "host" { inherit host; });
+          routingWithIncludes = run (
+            den: host:
+            den.lib.policy.resolve.to.withIncludes "audit-target" [ den.aspects.audit ] { inherit host; }
+          );
           sameKindWithAudit = run (
             den: host: den.lib.policy.resolve.to.withIncludes "host" [ den.aspects.audit ] { inherit host; }
           );
@@ -327,6 +334,7 @@ in
           otherKind = "audited igloo";
           sameKind = null;
           sameKindWithAudit = "audited igloo";
+          routingWithIncludes = "audited igloo";
         };
       };
 

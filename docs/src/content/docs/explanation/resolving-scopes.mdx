@@ -7,19 +7,19 @@ A policy returns `den.lib.policy.resolve` for one of two reasons: to hand a
 value down to everything configured below it, or to configure something else,
 such as each user on a host or each guest on a server, with that thing's own
 settings. Den calls the context a policy or aspect runs in a **scope**: one for
-each host, one for each user below it, and so on. `resolve` either adds to the
-current scope or opens a new one below it.
+each host, one for each user below it, and so on. Most uses of `resolve`
+either add to the current scope or open a new one below it.
 
 ## Which one do I use?
 
 | You want to | Use |
 | --- | --- |
-| Pass a value down to everything below the current host | `resolve { name = value; }` |
+| Pass a value to the current host and everything below it | `resolve { name = value; }` |
 | Configure a user (or another entity) | `resolve.to "user" { user = record; }` |
 | Configure a user and give it values of its own | `resolve.to "user" { user = record; name = value; }` |
 | Give one of the users you configure an extra aspect | `resolve.to.withIncludes "user" [ aspect ] { user = record; }` |
 | Give every user this policy configures the same aspect | `resolve.to` for each, plus one `policy.include aspect` |
-| Run another kind's rules with the same host | `resolve.to "other-kind" { inherit host; }` |
+| Opt a host into an extra set of aspects and policies | `resolve.to "routing-kind" { inherit host; }` |
 
 The examples below write `resolve` for `den.lib.policy.resolve`. They use a host
 `igloo` with users `tux` and `pingu`, and turn off the built-in `host-to-users`
@@ -30,6 +30,7 @@ policy so each example configures the users itself:
 { den, lib, ... }:
 {
   den.default.nixos.system.stateVersion = "25.11";
+  # Keep each user's own content with the user, as Den will by default.
   den.migrations.user-host-content.acknowledged = true;
   den.hosts.x86_64-linux.igloo.users = {
     tux = { };
@@ -43,7 +44,8 @@ policy so each example configures the users itself:
 
 A host policy that returns `resolve { greeting = …; }` makes `greeting`
 available to everything configured for that host, its users included. Here
-`tux`'s description becomes `"hello from igloo, tux"`, and `pingu`'s likewise:
+`tux`'s description becomes `"hello from igloo, tux"`, and `pingu`'s becomes
+`"hello from igloo, pingu"`:
 
 ```nix
 # Partial. Add to the common module.
@@ -69,8 +71,8 @@ page has another example.
 Hosts, users and homes are **entity kinds**, and so is any kind you
 [define yourself](/guides/custom-entity-kinds/). `resolve.to "user" { user =
 record; }` opens a new scope for that user, where the user's own aspects and
-policies run. `resolve { user = record; }` does the same, because the binding is
-named after a kind; `.to` says it outright.
+policies run. `resolve { user = record; }` does the same when the binding is
+named after an entity kind; `.to` names the kind explicitly.
 
 `.to` matters once you pass the user values of its own. Here each user gets its
 own `team`, and `tux`'s description is `"team-tux"` while `pingu`'s is
@@ -89,17 +91,19 @@ den.aspects.describe-team = { user, team, ... }: { user.description = team; };
 den.schema.user.includes = [ den.aspects.describe-team ];
 ```
 
-Without `.to`, only `user` opens the new scope. `team` is passed down from the
-host instead, so the host and both users see one `team`, and both descriptions
-read `"team-tux"`.
+Without `.to`, only `user` opens the new scope. `team` is added to the host's
+scope instead, so one user's value overwrites the other's: the host and both
+users share a single `team`, and both descriptions read `"team-tux"`.
 
-Bind the record under the kind's name. `resolve.to "user" { member = record; }`
-is an error that tells you to write `{ user = record; }`.
+For an entity kind, bind the record under the kind's name.
+`resolve.to "user" { member = record; }` is an error that tells you to write
+`{ user = record; }`.
 
 ## Give a user an extra aspect
 
-`withIncludes` adds aspects to the one entity that resolve configures. Here
-only `tux` ends up in `wheel`:
+`resolve.to.withIncludes` attaches aspects to the single entity a resolve
+configures. `resolve.withIncludes` does the same when the binding is named
+after an entity kind. Here only `tux` ends up in `wheel`:
 
 ```nix
 # Partial. Add to the common module.
@@ -127,15 +131,16 @@ Now both users are in `wheel`. The include goes to the users this policy
 configures, not to the host, and not to users another policy configures. A
 policy that returns only the include, with no resolve, applies it to the host.
 
-`withIncludes` needs an entity to attach to: on a resolve that only passes
-values down, it is an error that points you to `policy.include`.
+Plain `resolve.withIncludes` needs a binding named after an entity kind. With
+empty bindings, or bindings that only pass values down, it is an error that
+points you to `policy.include`.
 
-## Run another kind's rules with the same host
+## Opt a host into another set of rules
 
-`resolve.to` can name a kind other than the record's own. Den then runs that
-kind's includes and policies, with the record you pass still bound. Here the
-`audit-host` kind's aspect runs with `igloo` as `host`, and igloo gets
-`/etc/audit` set to `"audited igloo"`:
+`resolve.to` can also name a kind that has no entity of its own. Den runs that
+kind's includes and policies with the bindings you pass, and what they produce
+lands in the current host. Here `audit-host`'s aspect runs with `igloo` as
+`host`, setting `/etc/audit` to `"audited igloo"`:
 
 ```nix
 # Partial. Add to the common module.
@@ -149,20 +154,23 @@ den.policies.to-audit = { host, ... }: [
 den.aspects.igloo.includes = [ den.policies.to-audit ];
 ```
 
-Resolving `host` again, with `resolve.to "host" { inherit host; }`, does not run
-`audit`: the host kind's includes don't list it.
+`audit-host` is not an entity kind; Den calls it a **routing kind**. It has no
+record of its own, so the resolve binds no `audit-host`. It gives a feature its
+own `den.schema.audit-host.includes` list: only hosts that opt in run those
+rules, and what they produce lands in that host's own configuration. An entity
+kind's content, by contrast, stays with the entity. `resolve.to.withIncludes`
+works on a routing kind too, attaching extra aspects to that run.
 
-`audit-host` is not an entity kind; Den calls it a **routing kind**. It opens no
-scope of its own, so its content lands in igloo's configuration. An entity
-kind's content stays in its own scope.
-
-The [MicroVM template](/tutorials/microvm/) works this way. In
-[`microvm-integration.nix`](https://github.com/denful/den/blob/main/templates/microvm/modules/microvm-integration.nix),
-a host that lists guests returns `resolve.to "microvm-host" { inherit host; }`.
-The `microvm-host` kind's includes then configure one `microvm-guest` per guest,
-with the server as `host` and the guest as `vm`. Each guest's own OS
-configuration comes from a separate `den.lib.resolveEntity "host" { host = vm; }`
-inside the `microvm-guest` policy.
+That is why the [MicroVM template](/tutorials/microvm/) uses
+`resolve.to "microvm-host" { inherit host; }` instead of resolving `host` again.
+Putting the MicroVM host rules in `den.schema.host.includes` would run them on
+every host, and resolving `host` again would only rerun the ordinary host rules.
+Routing only the servers that list guests to `microvm-host` runs the MicroVM
+host rules for those servers alone, and the VM definitions they produce stay
+in each server's own configuration. From there, `microvm-host` routes each
+guest to `microvm-guest`, with the server as `host` and the guest as `vm`,
+where the guest's own system is built. The code is in
+[`microvm-integration.nix`](https://github.com/denful/den/blob/main/templates/microvm/modules/microvm-integration.nix).
 
 ## See also
 
