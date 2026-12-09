@@ -1,5 +1,36 @@
 # policy.resolve.shared was removed: since #475 it behaved exactly as policy.resolve.
-{ denTest, ... }:
+{ denTest, lib, ... }:
+let
+  content = {
+    nixos.environment.etc."probe".text = "landed";
+  };
+  # A kind with its own fields, its instances typed on the host.
+  typedPets =
+    { den, ... }:
+    {
+      den.schema.pet = {
+        inherits = [ den.schema.conf ];
+        parent = "host";
+        includes = [ content ];
+      };
+      den.schema.host =
+        { host, ... }:
+        {
+          options.pets = lib.mkOption {
+            default = { };
+            type = lib.types.attrsOf (
+              den.lib.schema.mkInstanceType {
+                extraModules = [ { config._module.args.host = host; } ];
+              } den.schema.pet
+            );
+          };
+        };
+      den.hosts.x86_64-linux.igloo = {
+        users.tux = { };
+        pets.rex = { };
+      };
+    };
+in
 {
   flake.tests.internal.policy-resolve-shared = {
 
@@ -34,6 +65,33 @@
           type = "ThrownError";
           msg = "`policy.resolve.shared` was removed";
         };
+      }
+    );
+
+    # What `.shared` promised, sharing the parent's scope, comes from the
+    # target kind: a routing kind's content lands in its parent host.
+    test-routing-kind-shares-parent-scope = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.schema.relay.includes = [ content ];
+        den.policies.to-relay = { host, ... }: [ (den.lib.policy.resolve.to "relay" { inherit host; }) ];
+        den.schema.host.includes = [ den.policies.to-relay ];
+        expr = igloo.environment.etc."probe".text or "absent";
+        expected = "landed";
+      }
+    );
+
+    # An entity kind's content stays in its own scope.
+    test-entity-kind-keeps-own-scope = denTest (
+      { den, igloo, ... }@args:
+      {
+        imports = [ (typedPets args) ];
+        den.policies.to-pets =
+          { host, ... }: map (pet: den.lib.policy.resolve { inherit pet; }) (lib.attrValues host.pets);
+        den.schema.host.includes = [ den.policies.to-pets ];
+        expr = igloo.environment.etc."probe".text or "absent";
+        expected = "absent";
       }
     );
 

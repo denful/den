@@ -188,6 +188,9 @@ in
           policy.resolve.shared.to kind bindings          ->  policy.resolve.to kind bindings
           policy.resolve.shared.withIncludes incs binds   ->  policy.resolve.withIncludes incs binds
 
+        If you used `.shared` to share the parent's scope: that comes from the target kind, not the call.
+        Resolve into a kind that isn't an entity (a routing kind) and its content lands in the parent's scope.
+
         The trace may not show where it's called; search your configuration for `resolve.shared`.
       '';
       # resolve.to "kind" { bindings } — explicit target kind for routing.

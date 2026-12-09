@@ -46,7 +46,7 @@ flowchart TD
 
    A policy receives the current context and returns a list of downstream
    resolves. `host-to-users` fans out one `{ host, user }` pair per user
-   declared on the host (via `resolve.shared`). If the host aspect has a
+   declared on the host (via `resolve`). If the host aspect has a
    freeform key matching a user's name, that sub-aspect is also included in
    the user scope.
 

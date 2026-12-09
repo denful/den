@@ -117,7 +117,7 @@ and schema includes activate aspects at each entity kind:
 
 # host -> users: fan-out policy (modules/policies/core.nix, simplified)
 den.policies.host-to-users = { host, ... }:
-  map (user: policy.resolve.shared { inherit user; })
+  map (user: policy.resolve { inherit user; })
     (lib.attrValues host.users);
 den.schema.host.includes = [ den.policies.host-to-users ];
 
