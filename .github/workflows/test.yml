@@ -53,8 +53,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # labels are queried live, not from github.event: re-runs reuse the
         # payload frozen at trigger time, so a label added after a failure
-        # would never be seen. auto-allow-ci's GITHUB_TOKEN labeling also does
-        # not re-trigger workflows, hence the permission-check fallback.
+        # would never be seen. Authors with write access pass on permission
+        # alone, without the label.
         run: |
           if gh api repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels --jq '.[].name' | grep -qx 'allow-ci'; then
             exit 0
