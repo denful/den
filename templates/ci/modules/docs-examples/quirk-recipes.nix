@@ -249,92 +249,135 @@ let
         lib.sort builtins.lessThan
           cfg.home-manager.users.tux.home.persistence."/persist".directories;
     };
-  # "Per-user paths in a host option": Preservation's option is stubbed here
-  # with only the shape the host writes.
-  preservationStub =
-    { lib, ... }:
-    {
-      options.preservation.preserveAt = lib.mkOption {
-        type = lib.types.attrsOf (
-          lib.types.submodule {
-            options.users = lib.mkOption {
-              type = lib.types.attrsOf (
-                lib.types.submodule {
-                  options.directories = lib.mkOption {
-                    type = lib.types.listOf lib.types.str;
-                    default = [ ];
-                  };
-                }
-              );
-              default = { };
-            };
-          }
-        );
-        default = { };
-      };
-    };
+  # "Per-user paths in a host option", on the real Preservation module, pinned
+  # by rev and evaluated only (nothing boots). Den user tux logs in as alice
+  # (userName), so a key taken from Den's `name` would land on a missing
+  # account. pingu contributes nothing.
+  preservationSrc = builtins.fetchTree {
+    type = "github";
+    owner = "nix-community";
+    repo = "preservation";
+    rev = "00be7f7dd1a11ae0605386f2272288de7cf33abe";
+    narHash = "sha256-s/A2rSO2Ndf8Y5yiouesnI/3Zkn9pmVGF2NxFxOUvx8=";
+  };
   perUserPaths =
     {
-      share ? true,
+      form ? "provenance",
     }:
     { den, lib, ... }:
     let
       inherit (den.lib.policy) pipe;
+      # "provenance": the documented form. "tag": the user writes its login into
+      # each entry, which works before provenance survives expose.
+      userStages = {
+        provenance = [
+          pipe.withProvenance
+          pipe.expose
+        ];
+        tag = [ ];
+        none = [ ];
+      };
     in
     {
+      den.default.includes = [ den.batteries.define-user ];
       den.default.nixos = {
         system.stateVersion = "25.11";
-        imports = [ preservationStub ];
+        imports = [ "${preservationSrc}/module.nix" ];
       };
       den.hosts.x86_64-linux.igloo.users = {
-        alice = { };
-        bob = { };
+        tux.userName = "alice";
+        pingu = { };
       };
       den.quirks.preserveHome.description = "Home paths each user keeps";
-      den.aspects.alice.preserveHome = [ ".ssh" ];
+      den.aspects.tux.preserveHome = {
+        directories = [ ".ssh" ];
+        files = [ ".bash_history" ];
+      };
       den.policies.share-preserve-home =
         { user, ... }:
         [
-          (pipe.from "preserveHome" [
-            pipe.withProvenance
-            pipe.expose
-          ])
+          (pipe.from "preserveHome" (
+            if form == "tag" then
+              [
+                (pipe.transform (entry: entry // { login = user.userName; }))
+                pipe.expose
+              ]
+            else
+              userStages.${form}
+          ))
         ];
-      den.schema.user.includes = lib.optional share den.policies.share-preserve-home;
+      den.schema.user.includes = lib.optional (form != "none") den.policies.share-preserve-home;
       den.policies.read-preserve-home =
         { host, ... }:
         [
           (pipe.from "preserveHome" [ pipe.withProvenance ])
         ];
-      den.aspects.igloo.includes = [ den.policies.read-preserve-home ];
+      den.aspects.igloo.includes = lib.optional (form != "tag") den.policies.read-preserve-home;
       den.aspects.igloo.nixos =
         { preserveHome, ... }:
+        let
+          byLogin =
+            if form == "tag" then
+              lib.mapAttrs (_: map (lib.flip removeAttrs [ "login" ])) (lib.groupBy (e: e.login) preserveHome)
+            else
+              lib.mapAttrs (_: map (e: e.value)) (lib.groupBy (e: e.source.user.userName) preserveHome);
+        in
         {
           preservation.preserveAt."/persist".users = lib.mapAttrs (_: entries: {
-            directories = map (entry: entry.value) entries;
-          }) (lib.groupBy (entry: entry.source.user.name) preserveHome);
+            directories = lib.concatMap (e: e.directories or [ ]) entries;
+            files = lib.concatMap (e: e.files or [ ]) entries;
+          }) byLogin;
         };
     };
+  # What Preservation derives for each user: paths made absolute against
+  # config.users.users.<login>.home.
   preservedUsers =
     modules:
-    lib.mapAttrs (_: u: u.directories)
-      (evaluate runtimeInputs modules)
-      .flake.nixosConfigurations.igloo.config.preservation.preserveAt."/persist".users;
+    let
+      config = (evaluate runtimeInputs modules).flake.nixosConfigurations.igloo.config;
+    in
+    {
+      users = lib.mapAttrs (_: u: {
+        directories = map (d: d.directory) u.directories;
+        files = map (f: f.file) u.files;
+      }) config.preservation.preserveAt."/persist".users;
+      aliceHome = config.users.users.alice.home or null;
+    };
 in
 {
   flake.tests.docs-quirk-recipes = {
-    # Pending den-42's pipe fix (withProvenance through expose): alice's path
-    # lands under her name only.
+    # Runs on main: the user tags each entry with its login (user.userName),
+    # and the host groups by it. Only alice gets an entry, and Preservation
+    # resolves her paths against alice's home.
+    test-per-user-paths-real-module-tagged = {
+      expr = preservedUsers [ (perUserPaths { form = "tag"; }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users.alice = {
+          directories = [ "/home/alice/.ssh" ];
+          files = [ "/home/alice/.bash_history" ];
+        };
+      };
+    };
+    # Pending den-42's pipe fix: the documented form, grouping by
+    # entry.source.user.userName, gives the same.
     test-per-user-paths-by-provenance = {
       expr = preservedUsers [ (perUserPaths { }) ];
       expected = {
-        alice = [ ".ssh" ];
+        aliceHome = "/home/alice";
+        users.alice = {
+          directories = [ "/home/alice/.ssh" ];
+          files = [ "/home/alice/.bash_history" ];
+        };
       };
     };
     # Without the sharing policy, the host's pool is empty.
     test-per-user-paths-stay-with-user = {
-      expr = preservedUsers [ (perUserPaths { share = false; }) ];
-      expected = { };
+      expr = preservedUsers [ (perUserPaths { form = "none"; }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users = { };
+      };
     };
     test-editor-consumes-language-contributions = {
       expr = editorResults [ ];
