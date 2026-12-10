@@ -43,7 +43,7 @@ Add a definition at the same aspect name to supply configuration. Den merges it 
 | Host user | `den.aspects."<name>@<host>"`, `den.aspects.<name>`, and a nested aspect at `den.aspects.<host>.<name>` when that key is not an alias exposed from `provides` |
 | Standalone home | `den.aspects.<name>` and `den.aspects.<userName>`. For `tux@igloo`, those are `den.aspects."tux@igloo"` and `den.aspects.tux` |
 
-Existing candidates combine. For example, a host user can receive the bare, qualified, and nested definitions. A standalone home can receive the bare and qualified definitions and does not pull in the nested host-user aspect through lookup. See [Host-qualified aspects](/core-concepts/hosts-users-and-homes/#host-qualified-aspects) for examples.
+Existing candidates combine. For example, a host user can receive the bare, qualified, and nested definitions. A standalone home can receive the bare and qualified definitions and does not pull in the nested host-user aspect through lookup. See [Host-qualified aspects](/explanation/entities/#host-qualified-aspects) for examples.
 
 ## `den.default`
 
@@ -71,7 +71,7 @@ The namespace now exposes `myns.some-aspect`. Selecting it on NixOS creates `/et
 
 Type: `attrsOf raw`. Default: `{ }`.
 
-The flake output for published namespaces. `inputs.den.namespace "demo" true` exports `flake.denful.demo`. A local namespace created with `false` stays available under `den.ful` without a corresponding export. See [Share with Namespaces](/extending-den/namespaces/).
+The flake output for published namespaces. `inputs.den.namespace "demo" true` exports `flake.denful.demo`. A local namespace created with `false` stays available under `den.ful` without a corresponding export. See [Share with Namespaces](/guides/namespaces/).
 
 ## Aspect structure
 
@@ -85,7 +85,7 @@ An aspect can hold class keys, quirk keys, nested aspects, and the structural ke
 | `excludes` | `listOf provider` | Aspects or policies excluded from this subtree. An exclude on the host’s own aspect also reaches the host’s users. Den rejects excludes in a host’s `provides.<user>` or `provides.to-users` because the delivery arrives after the user’s includes have resolved. Default `[ ]` |
 | `provides` / `_` | submodule | Legacy sub-aspect namespace (`_` is an alias); `<aspect>.provides.<name>` is also reachable as `<aspect>.<name>`. Still required for the cross-entity keys `to-users`, `to-hosts`, and `<host>` on a user aspect. Including `<aspect>._` or `<aspect>.provides` as a value selects direct children defined at `den.aspects.<aspect>.<child>`. Deeper descendants and children defined only under `provides` or `_` are outside that collection |
 | `policies` | policy registry | Named policies. Include a policy to activate it. Default `{ }` |
-| `admits` | `{ default, allow, deny }` | Receiver rules for this entity’s own aspect. The `default` field accepts `null`, `"allow"`, or `"deny"` and defaults to `null`. The `allow` and `deny` lists default to `[ ]`. See [Receiving Content](/policies/receiving-content/) |
+| `admits` | `{ default, allow, deny }` | Receiver rules for this entity’s own aspect. The `default` field accepts `null`, `"allow"`, or `"deny"` and defaults to `null`. The `allow` and `deny` lists default to `[ ]`. See [Receiving Content](/explanation/receiving-content/) |
 | `policyEnforcement` | `null` or `"strict"`, `"per-policy"`, `"lenient"` | Controls who can exclude policies registered by this aspect’s entity. Default `null`. See [Schema](/reference/schema/#admits-and-policyenforcement) |
 | `meta` | submodule | Attached metadata, including `handleWith`, `aspect-chain`, `collisionPolicy`, and conditional `guard`/`aspects`. Default `{ }` |
 | `classes` | `lazyAttrsOf raw` | Class schemas declared by this aspect, merged into `den.classes`. Default `{ }` |
@@ -98,9 +98,9 @@ Common built-in class and output keys are:
 | `nixos`, `darwin` | NixOS and nix-darwin host configuration |
 | `os` | Shared content forwarded to the host’s `nixos` or `darwin` class |
 | `user` | User account settings forwarded to the host’s `users.users.<userName>` |
-| `homeManager`, `hjem`, `maid` | Home Manager, hjem, and nix-maid user environments. Add the corresponding class to the host’s `users.<name>.classes` and supply the integration module as described in [Batteries](/batteries/) |
+| `homeManager`, `hjem`, `maid` | Home Manager, hjem, and nix-maid user environments. Add the corresponding class to the host’s `users.<name>.classes` and supply the integration module as described in [Batteries](/reference/batteries/) |
 | `wsl` | WSL settings forwarded to `wsl` on a NixOS host with WSL enabled and the NixOS-WSL module available |
-| `packages`, `apps`, `checks`, `devShells`, `legacyPackages` | Per-system flake output classes, collected through the flake-output policies described in [Per-system outputs](/reference/flake-outputs/#per-system-outputs-packages-checks-) |
+| `packages`, `apps`, `checks`, `devShells`, `legacyPackages` | Per-system flake output classes, collected through the flake-output policies described in [Per-system outputs](/reference/output/#per-system-outputs-packages-checks-) |
 
 This is not a closed list: `den.classes` can register additional evaluation domains, including project-specific classes. Den’s default policies collect per-system output content when the aspect is
 included in a scope they walk, such as through
@@ -136,7 +136,7 @@ direct-child collection.
 
 ### Static vs parametric includes
 
-An aspect value or a function taking only module-system arguments can enter the static path. A parametric aspect requests context arguments such as `host`, `user` or `home`. It contributes when Den can bind its required arguments. See [Parametric Aspects](/core-concepts/parametric-aspects/).
+An aspect value or a function taking only module-system arguments can enter the static path. A parametric aspect requests context arguments such as `host`, `user` or `home`. It contributes when Den can bind its required arguments. See [Parametric Aspects](/explanation/parametric/).
 
 ### `meta.handleWith`
 
@@ -145,7 +145,7 @@ Type: `nullOr (handler record or list of handler records)`. Default: `null`.
 Resolution handlers for the aspect's subtree. The primary handler records are
 the **constraints** from `den.lib.aspects.fx.constraints` (`exclude`,
 `substitute`, `filterBy`) -- see
-[Structural Introspection & Constraints](/internals/structural-introspection/)
+[Structural Introspection & Constraints](/explanation/structural-introspection/)
 for the full API and examples.
 
 <Aside type="note">
@@ -220,7 +220,7 @@ The NixOS config has `environment.variables.GIT_ENABLED = "true"` when the host 
 ## Class module collision policy
 
 A flat-form class module can request the same argument from Den and from the
-module system. See [Class Modules](/core-concepts/classes/) for how Den
+module system. See [Class Modules](/explanation/class-modules/) for how Den
 passes those arguments.
 
 Den adds a validator when the class module also requests an argument from
@@ -279,7 +279,7 @@ These settings let class arguments win for `igloo`, while the aspect override le
 This is the place for Den built-in batteries, reusable aspects that serve
 as basic utilities and examples.
 
-See [Batteries Reference](/batteries/).
+See [Batteries Reference](/reference/batteries/).
 
 ## Cross-context forwarding
 

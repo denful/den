@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/extending-den/custom-class-examples.mdx. The files
+# Backs docs/src/content/docs/guides/custom-class-examples.mdx. The files
 # under _cce/ are the page's printed modules, verbatim. Cells evaluate them on
 # den's real defaults (plain evalModules, no denTest) with the page's shared
 # setup, and force the values they check.

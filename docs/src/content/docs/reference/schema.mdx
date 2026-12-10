@@ -80,23 +80,23 @@ Each schema entry also accepts pipeline collection attributes, stripped before m
 | `admits` | `{ default; allow; deny }` | `{ default = null; allow = [ ]; deny = [ ]; }` | Receiver admission gate for entities of this kind (see below) |
 | `policyEnforcement` | `null \| "strict" \| "per-policy" \| "lenient"` | `null` | Controls who may exclude policies registered by entities of this kind (see below) |
 | `isEntity` | `bool` | computed | Whether the kind is a real entity (fan-out/policy target). Computed as `true` when the entry carries any definition beyond collection keys; set explicitly for content-free entity kinds (for example `den.schema.flake-parts.isEntity = true`) |
-| `isolated` | `bool` | `false` | Deprecated (warns). Entity content does not merge into ancestors ([Crossing Scopes](/policies/crossing-scopes/)), so every entity is bounded already; `isolated` still withholds a user that its host accepts through `user-aspects` |
-| `isStrict` | `bool` | `false` | Builds this kind's instances closed so undeclared attributes are refused. `den.lib.strict` is `{ isStrict = true; }`. See [Strict mode](/core-concepts/hosts-users-and-homes/#strict-mode) |
+| `isolated` | `bool` | `false` | Deprecated (warns). Entity content does not merge into ancestors ([Crossing Scopes](/explanation/crossing-scopes/)), so every entity is bounded already; `isolated` still withholds a user that its host accepts through `user-aspects` |
+| `isStrict` | `bool` | `false` | Builds this kind's instances closed so undeclared attributes are refused. `den.lib.strict` is `{ isStrict = true; }`. See [Strict mode](/explanation/entities/#strict-mode) |
 | `inherits` | `listOf kind` | `[ ]` | Kinds whose declarations this kind inherits (for example `den.schema.host.inherits = [ den.schema.conf ]`). Using `imports = [ den.schema.conf ]` is deprecated and warns |
-| `parent` | `null \| str` | `null` (`"host"` on `user` and `home`) | Enclosing entity kind defining the schema DAG used for descendant fan-out and [class-module argument promotion](/core-concepts/parametric-aspects/#where-parametric-args-work) |
+| `parent` | `null \| str` | `null` (`"host"` on `user` and `home`) | Enclosing entity kind defining the schema DAG used for descendant fan-out and [class-module argument promotion](/explanation/parametric/#where-parametric-args-work) |
 
-`collisionPolicy` (`null | "error" | "den-wins" | "class-wins"`, default `null`) is an **instance option**, not a stripped schema collection: writing `den.schema.host.collisionPolicy = "class-wins";` sets the `collisionPolicy` option on every host instance (and is ignored by `isEntity` computation), while `den.schema.host.collisionPolicy` itself is not an attribute on the schema value. See [Class Modules](/core-concepts/classes/).
+`collisionPolicy` (`null | "error" | "den-wins" | "class-wins"`, default `null`) is an **instance option**, not a stripped schema collection: writing `den.schema.host.collisionPolicy = "class-wins";` sets the `collisionPolicy` option on every host instance (and is ignored by `isEntity` computation), while `den.schema.host.collisionPolicy` itself is not an attribute on the schema value. See [Class Modules](/explanation/class-modules/).
 
 ```nix
 # Partial module body: activates a policy for every host.
 den.schema.host.includes = [ den.policies.host-to-peers ];
 ```
 
-See [Policy Activation](/policies/activating-policies/) for how `includes` drives activation.
+See [Policy Activation](/explanation/policy-activation/) for how `includes` drives activation.
 
 ### `admits` and `policyEnforcement`
 
-Receiver controls set on `den.schema.<kind>` (for every entity of that kind) or on an entity's own aspect (for that entity). See [Receiving Content](/policies/receiving-content/).
+Receiver controls set on `den.schema.<kind>` (for every entity of that kind) or on an entity's own aspect (for that entity). See [Receiving Content](/explanation/receiving-content/).
 
 ```nix
 # Partial module body (omits `{ den, ... }:` wrapper and policy definition).
@@ -153,21 +153,21 @@ A flat entry that omits `system` throws `den: flat host '<name>' must specify 's
 | `name` | `str` | attr key | Configuration name |
 | `hostName` | `str` | `name` | Network hostname metadata (copied to `networking.hostName` only when an aspect such as `den.batteries.hostname` reads it) |
 | `system` | `str` | parent key | Platform system (for example `x86_64-linux`) |
-| `class` | `str` | `"darwin"` for `*-darwin`, else `"nixos"` | Host OS class. `"external"` describes a machine Den never builds (no output and no `os` content; homes on it still read its facts — see [Describing the machine](/hosts-and-users/standalone-home-manager/#describing-the-machine-a-home-runs-on)) |
+| `class` | `str` | `"darwin"` for `*-darwin`, else `"nixos"` | Host OS class. `"external"` describes a machine Den never builds (no output and no `os` content; homes on it still read its facts — see [Describing the machine](/guides/standalone-home-manager/#describing-the-machine-a-home-runs-on)) |
 | `aspect` | `raw` | `den.aspects.<name>` | Resolved aspect attrset for this host (falls back to `{ }` with a warning if absent) |
 | `description` | `str` | `"${class}.${hostName}@${system}"` | Human-readable host description |
 | `includes` | `listOf raw` | `[ ]` | Aspects and policies included for this host instance only (inherited from `den.schema.conf`) |
 | `excludes` | `listOf raw` | `[ ]` | Aspects and policies excluded from this host's subtree (inherited from `den.schema.conf`) |
 | `resolved` | `raw` (read-only) | auto | Resolved aspect from the pipeline (see [Entity `resolved`](#entity-resolved)) |
 | `users` | `attrsOf userType` | `{ }` | User accounts on this host |
-| `collisionPolicy` | `null \| "error" \| "den-wins" \| "class-wins"` | `null` | Class-module collision policy for this host (see [Class Modules](/core-concepts/classes/)) |
+| `collisionPolicy` | `null \| "error" \| "den-wins" \| "class-wins"` | `null` | Class-module collision policy for this host (see [Class Modules](/explanation/class-modules/)) |
 | `instantiate` | `raw` | class-dependent | OS builder function (see below) |
 | `intoAttr` | `listOf str` | class-dependent | Flake output path; `[ ]` publishes no output (see below) |
 | `home-manager.enable` | `bool` | some user lists `"homeManager"` in `classes` | Gates the host-side `host-to-hm-users` and `host-to-hm-schema-includes` policies. Does not activate without a user listing `"homeManager"`, and setting `false` does not stop `hm-user-detect` at user scope for users that list `"homeManager"` |
 | `home-manager.module` | `deferredModule` | `inputs.home-manager.<class>Modules.home-manager` | Home Manager OS module to import (throws if forced on an `external` host) |
-| `hjem.enable` / `hjem.module` | `bool` / `deferredModule` | same pattern for `"hjem"` (`inputs.hjem.<class>Modules.default`) | [`hjem` class](/batteries/#hjem-class); throws if `inputs.hjem` is absent and `module` is unset |
-| `nix-maid.enable` / `nix-maid.module` | `bool` / `deferredModule` | same pattern for `"maid"` (`inputs.nix-maid.nixosModules.default`, NixOS only) | [`maid` class](/batteries/#maid-class); throws if `inputs.nix-maid` is absent and `module` is unset |
-| `wsl.enable` | `bool` | `false` | Enable NixOS-WSL on a `nixos` host ([`wsl` class](/batteries/#wsl-class)) |
+| `hjem.enable` / `hjem.module` | `bool` / `deferredModule` | same pattern for `"hjem"` (`inputs.hjem.<class>Modules.default`) | [`hjem` class](/reference/batteries/#hjem-class); throws if `inputs.hjem` is absent and `module` is unset |
+| `nix-maid.enable` / `nix-maid.module` | `bool` / `deferredModule` | same pattern for `"maid"` (`inputs.nix-maid.nixosModules.default`, NixOS only) | [`maid` class](/reference/batteries/#maid-class); throws if `inputs.nix-maid` is absent and `module` is unset |
+| `wsl.enable` | `bool` | `false` | Enable NixOS-WSL on a `nixos` host ([`wsl` class](/reference/batteries/#wsl-class)) |
 | `wsl.module` | `deferredModule` | `inputs.nixos-wsl.nixosModules.default` (or `{ }` if input absent) | NixOS-WSL module to import |
 | `*` | `den.schema.host` / `den.schema.conf` options | | Options declared in base modules |
 | `*` | freeform | | Freeform attributes (unless `den.schema.host.isStrict = true`) |
@@ -205,11 +205,11 @@ Type: `attrsOf userType`
 | `name` | `str` | attr key | User configuration name |
 | `userName` | `str` | `name` | System account name |
 | `classes` | `listOf str` | `[ "user" ]` | Nix classes this user participates in |
-| `aspect` | `raw` | `den.aspects."<name>@<host>"`, `den.aspects.<name>`, and `den.aspects.<host>.<name>` | Combined aspect attrset for this user. Host-qualified, bare, and non-forwarded nested host keys all apply where present — see [Host-qualified aspects](/core-concepts/hosts-users-and-homes/#host-qualified-aspects) |
+| `aspect` | `raw` | `den.aspects."<name>@<host>"`, `den.aspects.<name>`, and `den.aspects.<host>.<name>` | Combined aspect attrset for this user. Host-qualified, bare, and non-forwarded nested host keys all apply where present — see [Host-qualified aspects](/explanation/entities/#host-qualified-aspects) |
 | `host` | `raw` | enclosing host | Host declaring this user |
 | `includes` | `listOf raw` | `[ ]` | Aspects and policies included for this user instance only (inherited from `den.schema.conf`) |
 | `excludes` | `listOf raw` | `[ ]` | Aspects and policies excluded from this user's subtree (inherited from `den.schema.conf`) |
-| `collisionPolicy` | `null \| "error" \| "den-wins" \| "class-wins"` | `null` | Class-module collision policy for this user (see [Class Modules](/core-concepts/classes/)) |
+| `collisionPolicy` | `null \| "error" \| "den-wins" \| "class-wins"` | `null` | Class-module collision policy for this user (see [Class Modules](/explanation/class-modules/)) |
 | `resolved` | `raw` (read-only) | auto | Resolved aspect from the pipeline (see [Entity `resolved`](#entity-resolved)) |
 | `*` | `den.schema.user` / `den.schema.conf` options | | Options declared in base modules |
 | `*` | freeform | | Freeform attributes (unless `den.schema.user.isStrict = true`) |
@@ -218,7 +218,7 @@ Type: `attrsOf userType`
 
 Type: `submodule` whose freeform part is `lazyAttrsOf <user entry>`.
 
-The user registry declares each shared user once and delivers those definitions into every host that lists the user as ordinary definitions of `users.<name>`. An entry takes the same fields as a host user (see [User options](#user-options)) or a function of the host user's module arguments. Nix priorities resolve conflicts between `den.users` and host definitions. See [Shared Users](/hosts-and-users/shared-users/).
+The user registry declares each shared user once and delivers those definitions into every host that lists the user as ordinary definitions of `users.<name>`. An entry takes the same fields as a host user (see [User options](#user-options)) or a function of the host user's module arguments. Nix priorities resolve conflicts between `den.users` and host definitions. See [Shared Users](/guides/user-registry/).
 
 ```nix
 # Partial module body (omits `{ lib, ... }:` wrapper).
@@ -230,7 +230,7 @@ den.hosts.x86_64-linux.igloo.users.tux = { };
 | Read | Value |
 | --- | --- |
 | `den.users` | Declared registry users plus any options declared under `den.users`. Users listed only on a host are not keys here, and entries whose definitions are all `mkIf false` are absent. Reading `den.users` evaluates no host |
-| `den.users.<name>.<field>` | The field as resolved from the registry's own definitions alone: no host values and no schema defaults (see [Reading `den.users`](/hosts-and-users/shared-users/#reading-denusers)) |
+| `den.users.<name>.<field>` | The field as resolved from the registry's own definitions alone: no host values and no schema defaults (see [Reading `den.users`](/guides/user-registry/#reading-denusers)) |
 
 Any option explicitly declared under `den.users` keeps its own type and value and is never treated as a user; a host listing a user with the same name as a declared option throws an error.
 
@@ -247,7 +247,7 @@ Assigns the user to every host matching any entry, as if the host listed `users.
 | `den.lib.cond.predicate "<name>"` | When `den.predicates.<name> { host, user }` returns `true` |
 | `{ host, user, ... }: bool` | When it returns `true`; warns once per user unless [`den.migrations.anonymous-predicates.suppressWarnings`](#denmigrationsanonymous-predicatessuppresswarnings) is `true` |
 
-Reading `host.users`, `host.aspect`, or `host.mainModule` inside a `hosts` entry throws an error to prevent cyclic assignment. See [Assigning a user from its own side](/hosts-and-users/shared-users/#assigning-a-user-from-its-own-side-hosts).
+Reading `host.users`, `host.aspect`, or `host.mainModule` inside a `hosts` entry throws an error to prevent cyclic assignment. See [Assigning a user from its own side](/guides/user-registry/#assigning-a-user-from-its-own-side-hosts).
 
 ## `den.predicates`
 
@@ -283,7 +283,7 @@ den.migrations.user-host-content.acknowledged = true;
 # and explicit policy routes still deliver content.
 ```
 
-See [Crossing Scopes](/policies/crossing-scopes/#the-transition-defaults) for migration details.
+See [Crossing Scopes](/explanation/crossing-scopes/#the-transition-defaults) for migration details.
 
 ## `den.homes`
 
@@ -317,16 +317,16 @@ den.homes."tux@igloo" = {
 | `userName` | `str` | parsed before `@`, else `name` | User account name |
 | `hostName` | `null \| str` | parsed after `@`, else `null` | Bound host name (whether or not declared in `den.hosts`), or `null` for plain homes |
 | `host` | `raw` (read-only) | derived from `name` | Plain home: `null`. `"<user>@<host>"` with undeclared `<host>`: `{ name = hostName; inherit system; }`. `"<user>@<host>"` with `<host>` declared on this system: that host entity. Setting `host` explicitly throws an error |
-| `user` | `raw` | resolved user | `"<user>@<host>"` where `<host>` is declared on this system and lists `<user>`: that host's user unchanged. Every other case: a typed user built from `den.users.<userName>` through `den.schema.user` with `classes = [ class ]`, the home's `aspect`, and `host` above. See [Standalone homes](/hosts-and-users/shared-users/#standalone-homes) |
+| `user` | `raw` | resolved user | `"<user>@<host>"` where `<host>` is declared on this system and lists `<user>`: that host's user unchanged. Every other case: a typed user built from `den.users.<userName>` through `den.schema.user` with `classes = [ class ]`, the home's `aspect`, and `host` above. See [Standalone homes](/guides/user-registry/#standalone-homes) |
 | `system` | `str` | parent key | Platform system |
 | `class` | `str` | `"homeManager"` | Home management class |
-| `aspect` | `raw` | `den.aspects.<name>` and `den.aspects.<userName>` | Combined aspect attrset. Both the host-qualified and bare aspect apply where present — see [Host-qualified aspects](/core-concepts/hosts-users-and-homes/#host-qualified-aspects) |
+| `aspect` | `raw` | `den.aspects.<name>` and `den.aspects.<userName>` | Combined aspect attrset. Both the host-qualified and bare aspect apply where present — see [Host-qualified aspects](/explanation/entities/#host-qualified-aspects) |
 | `description` | `str` | `"home.${userName}@${system}"` | Human-readable home description |
 | `includes` | `listOf raw` | `[ ]` | Aspects and policies included for this home instance only (inherited from `den.schema.conf`) |
 | `excludes` | `listOf raw` | `[ ]` | Aspects and policies excluded from this home's subtree (inherited from `den.schema.conf`) |
 | `pkgs` | `raw` | `inputs.nixpkgs.legacyPackages.${system}` | nixpkgs package set used to build the home |
 | `instantiate` | `raw` | class-dependent (`homeManager`) | For `"<user>@<host>"` with `<host>` declared in `den.hosts` on this system: a wrapper around `inputs.home-manager.lib.homeManagerConfiguration` that passes `extraSpecialArgs.osConfig` from `flake.<intoAttr>.config` (or `null` if the host has no output). For plain and synthetic-host homes: `inputs.home-manager.lib.homeManagerConfiguration` directly |
-| `collisionPolicy` | `null \| "error" \| "den-wins" \| "class-wins"` | `null` | Class-module collision policy for this home (see [Class Modules](/core-concepts/classes/)) |
+| `collisionPolicy` | `null \| "error" \| "den-wins" \| "class-wins"` | `null` | Class-module collision policy for this home (see [Class Modules](/explanation/class-modules/)) |
 | `resolved` | `raw` (read-only) | auto | Resolved aspect from the pipeline (see [Entity `resolved`](#entity-resolved)) |
 | `intoAttr` | `listOf str` | `[ "homeConfigurations" name ]` | Flake output path. The raw `intoAttr` value stays `[ "homeConfigurations" name ]`; when multiple systems share the same output path (for example `x86_64-linux.alice` and `aarch64-darwin.alice`), Den adds `@<system>` only to the published output key (`"alice@x86_64-linux"`, `"alice@aarch64-darwin"`) |
 | `*` | `den.schema.home` / `den.schema.conf` options | | Options declared in base modules |
@@ -336,4 +336,4 @@ den.homes."tux@igloo" = {
 
 Every entity (`host`, `user`, `home`, and any custom entity kind created with `den.lib.schema.mkInstanceType` or `mkInstanceRegistry`) carries a read-only `resolved` attribute: the aspect produced by running that entity through the resolution pipeline. An entity's internal `mainModule` builds its final configuration from `resolved` — and for a host nested under an ancestor entity kind (`den.schema.host.parent != null`), `mainModule` reads the fleet walk's delivery for that host so ancestor-level deliveries are included.
 
-Entities that inherit `den.schema.conf` also expose read-only `hasAspect` and `aspects` introspection helpers computed from `resolved`; call them from class-module bodies or post-resolution code, not while deciding an aspect's own `includes`. See [Structural Introspection](/internals/structural-introspection/).
+Entities that inherit `den.schema.conf` also expose read-only `hasAspect` and `aspects` introspection helpers computed from `resolved`; call them from class-module bodies or post-resolution code, not while deciding an aspect's own `includes`. See [Structural Introspection](/explanation/structural-introspection/).

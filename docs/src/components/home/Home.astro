@@ -7,27 +7,27 @@ const features = [
 	{
 		title: 'Share features across machines',
 		body: 'Write a feature once and choose which hosts get it.',
-		href: '/core-concepts/aspects/',
+		href: '/explanation/aspects/',
 	},
 	{
 		title: 'Linux and Mac together',
 		body: 'NixOS and nix-darwin machines in one repository.',
-		href: '/hosts-and-users/declaring-hosts-and-users/',
+		href: '/guides/declare-hosts/',
 	},
 	{
 		title: 'User homes',
 		body: "Set up each user's home with Home Manager, hjem or nix-maid.",
-		href: '/hosts-and-users/home-manager/',
+		href: '/guides/home-manager/',
 	},
 	{
 		title: 'See what goes where',
 		body: 'Draw a diagram of which settings reach each machine.',
-		href: '/fleets-and-diagrams/diagrams/',
+		href: '/explanation/diagrams/',
 	},
 	{
 		title: 'Infrastructure too',
 		body: 'Feed Terranix and Kubernetes configs from the same hosts.',
-		href: '/examples/kubernetes/',
+		href: '/tutorials/case-study-kubernetes/',
 	},
 ];
 
@@ -37,29 +37,29 @@ const paths = [
 		title: 'Build your first host',
 		body: 'Start from the minimal template: one NixOS machine, one user.',
 		link: 'Read the guide',
-		href: '/getting-started/installation/',
+		href: '/tutorials/minimal/',
 	},
 	{
 		who: 'Have a configuration.nix',
 		title: 'Bring your NixOS config',
 		body: 'No flake yet? Move your existing configuration into Den one step at a time, without rewriting it.',
 		link: 'Migrate',
-		href: '/getting-started/migrating-from-nixos/',
+		href: '/guides/from-zero-to-den/',
 	},
 	{
 		who: 'Have a flake',
 		title: 'Adopt Den in your flake',
 		body: 'Keep your flake and modules. Move one host or one feature across first.',
 		link: 'Migrate a flake',
-		href: '/getting-started/migrating-a-flake/',
+		href: '/guides/from-flake-to-den/',
 	},
 ];
 
 const vet = [
 	{ title: 'Reference', body: 'Every option and function', href: '/reference/' },
-	{ title: "What's changed", body: 'Release notes and upgrades', href: '/getting-started/whats-changed/' },
-	{ title: 'Advanced concepts', body: 'Policies, quirks, custom classes', href: '/policies/' },
-	{ title: 'Examples and case studies', body: 'Fleets, Kubernetes, MicroVM', href: '/getting-started/starter-templates/#demos' },
+	{ title: "What's changed", body: 'Release notes and upgrades', href: '/whats-changed/' },
+	{ title: 'Advanced concepts', body: 'Policies, quirks, custom classes', href: '/explanation/policies/' },
+	{ title: 'Examples and case studies', body: 'Fleets, Kubernetes, MicroVM', href: '/tutorials/overview/#demos' },
 ];
 
 const testimonials = [
@@ -180,7 +180,7 @@ const step4 = `nix build \\
 				<Code code={step4} lang="sh" title="Terminal" wrap />
 			</li>
 		</ol>
-		<a class="more" href="/getting-started/installation/">Read the full guide <Arrow /></a>
+		<a class="more" href="/tutorials/minimal/">Read the full guide <Arrow /></a>
 	</section>
 
 	<section class="sec" id="pick-your-starting-point">
@@ -257,7 +257,7 @@ const step4 = `nix build \\
 				<img src="https://contrib.rocks/image?repo=denful/den&columns=7" alt="Profile pictures of Den contributors on GitHub" loading="lazy" />
 			</picture>
 		</a>
-		<a class="more" href="/project/contributing/">Contribute to Den <Arrow /></a>
+		<a class="more" href="/contributing/">Contribute to Den <Arrow /></a>
 	</section>
 </div>
 

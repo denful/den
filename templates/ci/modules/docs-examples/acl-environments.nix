@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/examples/access-control-and-environments.mdx. The files under
+# Backs docs/src/content/docs/guides/acl-environments.mdx. The files under
 # _acl/ are the page's printed modules, verbatim. Cells evaluate them on den's
 # real defaults (plain evalModules, no denTest) with the base the page tells
 # the reader to keep: stateVersions and hardware.

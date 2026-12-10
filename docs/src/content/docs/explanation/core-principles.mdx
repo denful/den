@@ -1,0 +1,133 @@
+---
+title: "How Den works"
+description: Configure a feature once and choose which hosts, users, and homes receive it.
+---
+
+With Den, you can describe a feature once and decide where it applies.
+Put your editor setup in one aspect, include it on the machines that need
+it, and send the relevant settings to their users. You can reuse that
+aspect on another machine without copying its configuration.
+
+## Configure a feature once
+
+Here is an editor aspect with a NixOS setting and a Home Manager setting.
+The host include selects the aspect for `igloo`. The `provides.to-users`
+part sends the Home Manager module to its hosted users.
+
+Try this module in a flake that imports `inputs.den.flakeModule` and
+supplies `nixpkgs` and `home-manager`. The state versions shown are for
+the example. Keep your existing state versions when adapting it.
+
+```nix
+{ den, ... }:
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+
+  den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" "homeManager" ];
+  den.hosts.x86_64-linux.iceberg.users.tux.classes = [ "user" "homeManager" ];
+
+  den.aspects.editing = {
+    nixos.programs.vim.enable = true;
+    provides.to-users.homeManager.programs.vim.enable = true;
+  };
+  den.aspects.igloo.includes = [ den.aspects.editing ];
+}
+```
+
+Vim is enabled in `nixosConfigurations.igloo.config` and in that
+configuration’s `home-manager.users.tux`. Both settings stay at their
+defaults on `iceberg`, even though it also has a user named `tux`.
+
+The aspect owns the Vim settings. The host declaration identifies each
+machine and its user. The include picks the recipient, and
+`provides.to-users` crosses from the host to its users. See
+[Where Does My Config Land?](/explanation/where-config-lands/) for these
+scope rules.
+
+## Separation of concerns
+
+| Concept | What it answers | Where to find it |
+| --- | --- | --- |
+| [Entity](/explanation/entities/) | What exists, and what data does it carry? | Declare hosts and homes in `den.hosts` and `den.homes`, and hosted users on their hosts. `den.schema` defines shared options and includes for each kind. |
+| [Aspect](/explanation/aspects/) | What configuration should this feature contribute? | `den.aspects` |
+| [Policy](/explanation/policies/) | What should Den resolve, where should content go, and what context should be available? | `den.policies`, activated through includes |
+| [Quirk](/explanation/quirks-and-pipes/) | What values do several modules need to share? | `den.quirks`, with pipes to combine or move values |
+
+Class keys say which module system gets a contribution. An aspect can
+carry modules for several classes, such as `nixos`, `darwin`, and
+`homeManager`. That lets platforms share a feature name while keeping
+their different option definitions. See [Class Modules](/explanation/class-modules/).
+
+[Batteries](/reference/batteries/) are reusable aspects. In the example,
+`define-user` supplies the account and Home Manager identity settings.
+The editing aspect can focus on Vim.
+
+## Resolution pipeline
+
+Den resolves scopes before assembling their class modules into
+configurations. The built-in flake policies create one scope per system,
+then resolve its hosts and standalone homes that have output paths. Each
+host scope resolves the users declared for that host.
+
+```mermaid
+flowchart TD
+  flake["flake"] --> system["flake-system"]
+  system --> host["host scope"]
+  system --> home["standalone home scope"]
+  host --> user["hosted user scope"]
+```
+
+A host scope supplies modules for the host’s OS. When a hosted user
+lists `homeManager` in its classes, that user scope’s Home Manager modules
+land under `home-manager.users.<name>` in the host’s configuration. A
+standalone home gets its own `homeConfigurations` entry by default.
+
+Policies can add other scopes or routes. For example, the
+[WSL integration](/reference/batteries/wsl-class/) resolves a WSL scope
+on enabled hosts. See [Policies](/explanation/policies/) for the built-in
+graph and [Resolution Pipeline](/explanation/context-pipeline/) for how a
+scope is walked.
+
+## Context-driven dispatch
+
+Context is the data available while Den resolves a scope. An aspect
+function asks for context by naming its arguments. A function that
+takes `host` can read that host’s data. On a host with two users, an
+included function that needs both `host` and `user` can run once per
+user while contributing to the host scope. With no users to bind, that
+include contributes nothing.
+
+Den passes context as ordinary function arguments before module
+evaluation. Reading those bindings avoids the module-argument recursion
+that can arise through `_module.args`. See [Why Den uses real functions,
+not module args](/explanation/coming-from/#why-den-passes-context-as-function-arguments)
+for the difference between Den context, `_module.args`, and `specialArgs`.
+
+A class module can also request context alongside module arguments such
+as `config` and `pkgs`. Use an aspect function to choose the content
+or includes for a scope, and a class module to compute that module’s
+settings. See [Parametric Aspects](/explanation/parametric/) for the
+binding rules.
+
+## Composition via includes
+
+Add an aspect to `includes` to apply it in the including scope. Include a
+[nested aspect](/guides/configure-aspects/#nested-aspects) by its own path,
+such as `den.aspects.<aspect>.<name>`, to select that part. Use
+`den.schema.<kind>.includes` for aspects that every entity of a kind
+should receive, or a policy when recipients need to match a rule.
+When the destination is a different scope, use an appropriate delivery
+such as the host-to-user provides in the Vim example.
+
+Use a quirk when several aspects need the same data. A feature can emit
+port `443`, for example, and a firewall module can consume that value
+when it builds its allowed-port list. A pipe can filter, combine, or
+deliver the data across scopes. The consumer decides what configuration
+to generate from it.
+
+## See also
+
+- [Library vs Framework](/explanation/library-vs-framework/) — using `den.lib` for non-OS Nix module domains.
+- [Choosing a Mechanism](/explanation/choosing-a-mechanism/) — deciding between includes, policies, provides, quirks, and custom classes.

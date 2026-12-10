@@ -1,0 +1,307 @@
+---
+title: "Quirk recipes"
+description: Let aspects contribute editor support, persistence paths, and package overlays through quirks.
+---
+
+Each producer declares what its feature needs. A consumer combines
+the quirk values and writes the appropriate options. See [Quirks](/guides/quirks/)
+for how producers and consumers share values. Import each recipe
+on its own alongside `inputs.den.flakeModule`, with `nixpkgs` and
+`home-manager` as flake inputs. Keep your existing state versions when
+adapting a recipe.
+
+## Language aspects that configure every editor
+
+Use this when selecting a language should install its tools and add its
+editor support. The language aspects here contribute toolchain packages,
+extension packages, and settings. The VSCodium consumer uses its
+[Home Manager module](https://github.com/nix-community/home-manager/blob/master/modules/programs/vscodium.nix)
+to configure the editor.
+
+```nix
+{ den, lib, ... }:
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.homes.x86_64-linux.tux = { };
+
+  den.quirks.editor-extensions.description = "Language extension packages";
+  den.quirks.editor-settings.description = "Editor settings by feature";
+
+  den.aspects.lang-go = {
+    homeManager = { pkgs, ... }: {
+      programs.go.enable = true;
+      home.packages = [ pkgs.gopls ];
+    };
+    editor-extensions = { pkgs, ... }: [ pkgs.vscode-extensions.golang.go ];
+    editor-settings = { "go.useLanguageServer" = true; };
+  };
+
+  den.aspects.lang-nix = {
+    homeManager = { pkgs, ... }: {
+      home.packages = [ pkgs.nixd pkgs.nixfmt ];
+    };
+    editor-extensions = { pkgs, ... }: [ pkgs.vscode-extensions.jnoortheen.nix-ide ];
+    editor-settings = { "nix.enableLanguageServer" = true; };
+  };
+
+  den.aspects.editor-core.editor-settings = { "editor.rulers" = [ 80 120 ]; };
+  den.aspects.codium.homeManager = { editor-settings, editor-extensions, ... }: {
+    programs.vscodium = {
+      enable = true;
+      profiles.default = {
+        userSettings = lib.mkMerge editor-settings;
+        extensions = lib.unique editor-extensions;
+      };
+    };
+  };
+
+  den.aspects.tux.includes = [
+    den.aspects.lang-go
+    den.aspects.lang-nix
+    den.aspects.editor-core
+    den.aspects.codium
+  ];
+}
+```
+
+Inspect `homeConfigurations.tux.config`. Its VSCodium profile gets the Go
+and Nix extensions, both language-server settings, and the shared rulers.
+The home includes `gopls`, `nixd`, and `nixfmt`. Remove the Go aspect
+from Tux’s includes and the Go tool and editor contributions disappear.
+
+The package-producing functions are [config-dependent thunks](/guides/quirks/#config-dependent-thunks)
+that resolve with the Home Manager package set.
+The editor merges settings with `lib.mkMerge` and keeps one copy of any
+extension that several producers request. Keep scalar settings that
+disagree in separate profiles or set a priority. Two equal-priority
+definitions of a scalar with different values cause a merge error.
+Add a consumer for another editor to reuse the same quirk values.
+
+## Every aspect declares what it persists
+
+Use this when a service or application should own its list of paths to
+keep. Add [impermanence](https://github.com/nix-community/impermanence)
+as an input. This recipe imports the NixOS module, which also supplies
+the persistence option for the integrated Home Manager user. Supply
+the persistent filesystem separately before deploying. See the
+[disks and impermanence case study](/tutorials/case-study-disks-impermanence/)
+for that setup.
+
+```nix
+{ den, inputs, lib, ... }:
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
+
+  den.quirks.persist.description = "System paths to keep";
+  den.quirks.persistHome.description = "User paths to keep";
+
+  den.aspects.docker = {
+    nixos.virtualisation.docker.enable = true;
+    persist.directories = [ "/var/lib/docker" ];
+  };
+  den.aspects.ssh = {
+    nixos.services.openssh.enable = true;
+    persist = { directories = [ "/etc/ssh" ]; files = [ "/etc/machine-id" ]; };
+  };
+  den.aspects.editor.persistHome.directories = [ ".config/VSCodium" ".vscode-oss" ];
+
+  den.aspects.system-persistence.persist.directories = [ "/var/lib/nixos" ];
+  den.aspects.system-persistence.nixos = { persist, ... }: {
+    imports = [ inputs.impermanence.nixosModules.impermanence ];
+    environment.persistence."/persist" = {
+      directories = lib.unique (lib.concatMap (entry: entry.directories or [ ]) persist);
+      files = lib.unique (lib.concatMap (entry: entry.files or [ ]) persist);
+    };
+  };
+  den.aspects.home-persistence.homeManager = { persistHome, ... }: {
+    home.persistence."/persist".directories =
+      lib.unique (lib.concatMap (entry: entry.directories or [ ]) persistHome);
+  };
+
+  den.aspects.igloo.includes = [
+    den.aspects.docker
+    den.aspects.ssh
+    den.aspects.system-persistence
+  ];
+  den.aspects.tux.includes = [ den.aspects.editor den.aspects.home-persistence ];
+}
+```
+
+In `nixosConfigurations.igloo.config`, the system persistence entry at
+`"/persist"` contains `/var/lib/docker`, `/etc/ssh`, and `/var/lib/nixos` as directories
+and `/etc/machine-id` as a file. Keeping `/var/lib/nixos` preserves the
+assignments of automatically allocated user and group IDs. Tux’s
+`home.persistence."/persist".directories` contains
+`.config/VSCodium` and `.vscode-oss`. Remove the Docker aspect and
+its directory leaves the system list. Each collector reads its own
+scope’s values. On a machine that keeps its root filesystem, omit the
+collectors and keep the same service aspects. Those aspects still emit
+path data, and their service configuration still applies.
+
+### Per-user paths in a host option
+
+Some modules keep per-user settings in a host option. For example,
+[Preservation](https://github.com/nix-community/preservation) reads each user's
+directories and files from `preservation.preserveAt."/persist".users.<login>`
+in the NixOS configuration, with no Home Manager involved; add it as an input
+for this recipe. A path a user's aspect emits stays with that user, so the host
+takes its users' values with
+[`den.batteries.user-quirks`](/reference/batteries/user-quirks/). Give the quirk
+a [type](/guides/quirks/#give-a-quirk-a-type) with a `login` field, and let each
+user's value fill it in from its own context: the host can then group by
+`login`, and a value without one fails at the user that emitted it. Use
+`userName`, the OS account name, for `login`: Den's `name` for the user can
+differ from it.
+
+```nix
+{ den, inputs, lib, ... }:
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos = {
+    system.stateVersion = "25.11";
+    imports = [ inputs.preservation.nixosModules.preservation ];
+  };
+  den.hosts.x86_64-linux.igloo.users = {
+    tux.userName = "alice";
+    pingu = { };
+  };
+
+  den.quirks.preserveHome = {
+    description = "Home paths a user keeps";
+    type = lib.types.submodule {
+      options.login = lib.mkOption { type = lib.types.str; };
+      options.directories = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+      options.files = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+    };
+  };
+
+  # The value names its owner, filled in where tux emits it.
+  den.aspects.tux.preserveHome = { user, ... }: {
+    login = user.userName;
+    directories = [ ".ssh" ];
+    files = [ ".bash_history" ];
+  };
+
+  den.aspects.igloo.includes = [
+    (den.batteries.user-quirks { quirks = [ "preserveHome" ]; })
+  ];
+  den.aspects.igloo.nixos = { preserveHome, ... }: {
+    preservation.preserveAt."/persist".users = lib.mapAttrs
+      (_: entries: {
+        directories = lib.concatMap (entry: entry.directories) entries;
+        files = lib.concatMap (entry: entry.files) entries;
+      })
+      (lib.groupBy (entry: entry.login) preserveHome);
+  };
+}
+```
+
+`preservation.preserveAt."/persist".users` has a single entry, `alice`, and
+Preservation resolves its paths against alice's home: `/home/alice/.ssh` and
+`/home/alice/.bash_history`. `pingu` set no paths and gets no entry. Because the
+type fills in `directories` and `files`, the host needs no `or [ ]`. If `tux`
+emits a value without `login`, evaluating `igloo` fails with an error naming
+`den.quirks.preserveHome."tux at host=igloo,…,user=tux".login`.
+
+#### How it works, and for other kinds of scopes
+
+The battery adds, in every user's scope, a policy that exposes the user's
+values up to its host. Written by hand, in place of the `user-quirks` include,
+it is:
+
+```nix
+# Partial. Replaces the user-quirks include above.
+den.policies.share-preserve-home = { user, ... }: [
+  (den.lib.policy.pipe.from "preserveHome" [ den.lib.policy.pipe.expose ])
+];
+den.schema.user.includes = [ den.policies.share-preserve-home ];
+```
+
+The result is the same. `pipe.expose` sends a value from a scope to its parent,
+so the hand-written form is the one to adapt for other kinds of scopes, such as
+an entity kind you define above or below hosts. See
+[Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose).
+To tell users apart without a `login` field, read the pool with
+`pipe.withProvenance` and group by `entry.source.user.userName` instead (see
+[Collect with provenance](/guides/quirks-cross-scope/#collect-with-provenance)).
+
+## Overlays contributed by the aspects that need them
+
+Use this when a feature needs a [Nixpkgs overlay](https://nixos.org/manual/nixpkgs/unstable/#chap-overlays).
+Apply it to the package set the feature actually uses.
+[Home Manager’s `useGlobalPkgs` option](https://github.com/nix-community/home-manager/blob/master/nixos/common.nix)
+selects the host’s package set. Here Igloo shares that set and Iceberg
+gives Tux a separate one.
+
+```nix
+{ den, lib, ... }:
+let
+  overlay = _final: prev: {
+    recipe-demo = prev.writeText "recipe-demo" "from the contributor";
+  };
+in
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.schema.user.classes = [ "homeManager" ];
+  den.schema.host.options.shareHomePkgs = lib.mkEnableOption "share the host package set";
+  den.hosts.x86_64-linux.igloo = { shareHomePkgs = true; users.tux = { }; };
+  den.hosts.x86_64-linux.iceberg.users.tux = { };
+
+  den.quirks.nixpkgs-overlays.description = "Overlays requested by included features";
+  den.aspects.tux.nixpkgs-overlays = _: [ overlay ];
+  den.policies.expose-overlays = { host, user, ... }:
+    lib.optionals host.shareHomePkgs [
+      (den.lib.policy.pipe.from "nixpkgs-overlays" [ den.lib.policy.pipe.expose ])
+    ];
+
+  den.aspects.host-overlays.nixos = { host, pkgs, nixpkgs-overlays, ... }: {
+    home-manager.useGlobalPkgs = host.shareHomePkgs;
+    nixpkgs.overlays = nixpkgs-overlays;
+    environment.etc.overlay-check.text = if pkgs ? recipe-demo then "present" else "absent";
+  };
+  den.aspects.home-overlays.homeManager = { host, pkgs, nixpkgs-overlays, ... }: {
+    nixpkgs.overlays = lib.mkIf (!host.shareHomePkgs) nixpkgs-overlays;
+    home.sessionVariables.OVERLAY_PACKAGE = pkgs.recipe-demo.name;
+  };
+
+  den.schema.host.includes = [ den.aspects.host-overlays ];
+  den.schema.user.includes = [ den.aspects.home-overlays den.policies.expose-overlays ];
+}
+```
+
+On Igloo, `/etc/overlay-check` has `present`: the user’s policy exposes
+the overlay to the host. On Iceberg it has `absent`: the overlay stays
+in the user scope and applies to that home’s packages. Both homes
+get `OVERLAY_PACKAGE = "recipe-demo"`.
+
+Wrap the overlay as `_: [ overlay ]`. Den calls the wrapper and the
+returned list carries the overlay as a function value. A bare
+`[ overlay ]` lets Den call the overlay as a producer. With this overlay,
+evaluation then reports `attempt to call something which is not a function
+but a set` when Nixpkgs tries to use the result as an overlay.
+
+On the host that shares packages, the home consumer leaves
+`nixpkgs.overlays` unset. Home Manager warns if that option is set
+with `useGlobalPkgs` enabled. The host consumer applies the exposed
+overlay there. See [Nixpkgs](/guides/nixpkgs/) for both package-set
+modes and [Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose)
+for the user-to-host route.
+
+## Designing your own
+
+Name the quirk for the data it carries. Let the consumer choose how to
+merge the entries. Use the same-scope pool when the producer and consumer
+share a scope. Add a pipe when the values need to cross a scope boundary.
+See [Quirks](/guides/quirks/) and the [`den.quirks` reference](/reference/quirks/).

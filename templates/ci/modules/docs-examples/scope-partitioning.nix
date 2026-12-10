@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/internals/scope-partitioning.mdx. Cells evaluate on
+# Backs docs/src/content/docs/explanation/scope-partitioning.mdx. Cells evaluate on
 # den's real defaults (plain evalModules) with the page's printed fleet.
 { inputs, lib, ... }:
 let

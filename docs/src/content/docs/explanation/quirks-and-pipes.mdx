@@ -1,0 +1,149 @@
+---
+title: "Quirks and pipes"
+description: Share data between aspects in one scope and route it between scopes with policies.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Use a quirk when several aspects contribute data that another aspect
+turns into configuration. A web feature can declare which ports it
+needs while a firewall module decides what to do with the requests.
+A shared NixOS option requires each producer to know that option path.
+With a quirk, producers agree on a data name and the consumer chooses
+which options to write. A pipe lets a policy
+filter, transform, or move those values. See
+[Choosing a Mechanism](/explanation/choosing-a-mechanism/) for when to
+use quirks, class modules, provides, or policies.
+
+## Share data in one scope
+
+Add this module to a flake that imports `inputs.den.flakeModule` and
+supplies `nixpkgs`. Keep your existing NixOS state version if you adapt
+the example to an existing machine.
+
+```nix
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.quirks.requestedPorts.description = "TCP ports requested by features";
+
+  den.aspects.web.requestedPorts = [ 80 443 ];
+  den.aspects.database.requestedPorts = 5432;
+  den.aspects.firewall.nixos = { requestedPorts, ... }: {
+    networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan requestedPorts;
+  };
+
+  den.aspects.igloo.includes = [
+    den.aspects.firewall
+    den.aspects.web
+    den.aspects.database
+  ];
+}
+```
+
+In `nixosConfigurations.igloo.config`,
+`networking.firewall.allowedTCPPorts` is `[ 80 443 5432 ]`.
+Registering `requestedPorts` in `den.quirks` tells Den to collect it
+as data. The two producers emit a list and a single port respectively.
+Den expands a list-valued contribution by one level. The collected
+values form the quirk’s pool. The firewall module receives that list
+as a function argument.
+
+All three aspects run in the host scope, so they can share this quirk
+without a pipe policy. The firewall module reads the collected values
+even though its aspect appears first in `includes`. Without the
+producers, it receives an empty list.
+
+<Aside type="caution">
+Give a quirk a name distinct from every class in `den.classes`. A name
+shared by both registries causes an evaluation error.
+</Aside>
+
+## Move data across scopes
+
+Each aspect reads and contributes to the pool in its own scope by
+default. A user can request a port without adding it to the host’s pool. To deliver that
+request, activate a pipe policy in the user scope.
+
+Try this module by itself in the same flake setup. The user requests
+two ports. The policy selects one and exposes it to the parent scope.
+
+```nix
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.quirks.requestedPorts.description = "TCP ports requested by features";
+
+  den.aspects.tux.requestedPorts = [ 8080 9090 ];
+  den.policies.expose-app-port = { user, ... }: [
+    (pipe.from "requestedPorts" [ (pipe.filter (port: port == 8080)) pipe.expose ])
+  ];
+  den.aspects.tux.includes = [ den.policies.expose-app-port ];
+
+  den.aspects.igloo = {
+    requestedPorts = 443;
+    nixos = { requestedPorts, ... }: {
+      networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan requestedPorts;
+    };
+  };
+}
+```
+
+The host’s firewall receives `[ 443 8080 ]`. Den filters the user’s
+list before `pipe.expose` sends it up. The exposed values join the
+host’s own contribution. Remove the policy include and the firewall
+receives only `[ 443 ]`.
+
+```mermaid
+flowchart LR
+  tux["tux user scope"] -->|"pipe.expose sends 8080"| host["igloo host scope"]
+  local["igloo contributes 443"] --> host
+  host -->|"requestedPorts: 443, 8080"| firewall["NixOS firewall module"]
+```
+
+The [scoping guide](/guides/quirks/#scoping-who-sees-what) shows which
+values are visible to each scope, including when a host policy makes
+its pool available to a user. The [routing reference](/reference/quirks/#routing-stages)
+covers pulling values with `pipe.collect` or `pipe.collectAll`, pushing
+them with `pipe.broadcast`, selecting consumers with `pipe.to`, and
+deriving a separate quirk with `pipe.as`.
+
+## Use data during resolution
+
+A class module can use a quirk to set its options. When an aspect
+function itself requires a quirk argument, Den defers the aspect
+until it first assembles the quirk data. The aspect can use that pool
+to choose its content or includes. Contributions made by other
+aspects waiting on a quirk arrive in a later pass. Class modules
+can read those later values. See
+[Parametric Aspects](/explanation/parametric/) for how Den binds
+function arguments and the [assembly reference](/reference/quirks/#assembly)
+for when pipe stages run.
+
+## Config-dependent thunks
+
+During assembly, Den calls producers whose arguments come from scope
+context, such as `{ host, ... }:`. The result becomes the quirk value.
+To contribute a function `f` as data, wrap it in `_: [ f ]`. See
+[Producing quirk data](/reference/quirks/#producing-quirk-data).
+
+A quirk-producing function can ask for `config` to read an evaluated
+setting. For example, a service can contribute the port its own
+configuration assigns. The function reads the producer’s configuration
+even when a different scope consumes the value.
+
+For a local value, Den defers the function to module evaluation.
+Read it in a class module. An aspect function that requests the quirk
+at this point receives a placeholder. When a value moves to another
+host through collection or broadcast, Den resolves the function against
+the source’s instantiated config.
+See the [thunk reference](/reference/quirks/#config-dependent-thunks)
+for nested class context and how pipe stages handle deferred values.
+
+Use [Quirks](/guides/quirks/) for recipes and [Policies](/explanation/policies/)
+for how pipes fit with the other effects.

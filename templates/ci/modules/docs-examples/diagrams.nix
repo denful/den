@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/fleets-and-diagrams/diagrams.mdx. Evaluates the printed
+# Backs docs/src/content/docs/explanation/diagrams.mdx. Evaluates the printed
 # capture module and all five den.lib.capture.* functions on den's real defaults
 # (plain evalModules, no denTest, no den-diagram input required).
 { inputs, lib, ... }:

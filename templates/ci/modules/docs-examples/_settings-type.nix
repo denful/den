@@ -1,4 +1,4 @@
-# Copy of the generator in docs/src/content/docs/aspects/aspect-settings.mdx (step 2).
+# Copy of the generator in docs/src/content/docs/guides/aspect-settings.mdx (step 2).
 { den, lib }:
 let
   inherit (lib) mkOption types;

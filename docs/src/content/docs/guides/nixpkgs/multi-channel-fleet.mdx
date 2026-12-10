@@ -1,0 +1,196 @@
+---
+title: "Multiple nixpkgs channels"
+description: Pick each host's nixpkgs channel by name, own the package set in one aspect, let aspects bring their overlays, and share package sets with users.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+This example puts the recipes from [nixpkgs: Overlays, Channels and
+Patches](/guides/nixpkgs/) together. It is adapted from a production den flake
+with a few dozen hosts; names are generic and the structure is kept.
+
+Every step is partial: it goes inside a flake module that brings `den`,
+`inputs` and `lib` into scope. The `homeManager` halves also need
+`den.schema.user.classes = lib.mkDefault [ "homeManager" ];` and
+`den.default.homeManager.home.stateVersion = "25.11";`. Step 1 needs `nixpkgs`, `nixpkgs-unstable` and
+`nixpkgs-master` inputs, each with a matching `home-manager` input. Steps 2 and
+3 also need the flake's own packages, its `./overlays/modifications.nix` file
+and a `fenix` input. Steps 2 to 4 are checked by
+[`docs-examples/nixpkgs.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/nixpkgs.nix)
+with stand-in overlays for those inputs and files.
+
+<Steps>
+
+1. **Pick each host's channel by name**
+
+    The host schema gains a `channel` option. The builder and the matching Home
+    Manager module are derived from it, with `mkDefault` so a single host can
+    still override them:
+
+    ```nix
+    { inputs, ... }:
+    let
+      channels = {
+        nixos-stable = {
+          nixosSystem = inputs.nixpkgs.lib.nixosSystem;
+          hmModule = inputs.home-manager.nixosModules.home-manager;
+        };
+        nixos-unstable = {
+          nixosSystem = inputs.nixpkgs-unstable.lib.nixosSystem;
+          hmModule = inputs.home-manager-unstable.nixosModules.home-manager;
+        };
+        nixpkgs-master = {
+          nixosSystem = inputs.nixpkgs-master.lib.nixosSystem;
+          hmModule = inputs.home-manager-master.nixosModules.home-manager;
+        };
+      };
+    in
+    {
+      den.schema.host = { config, lib, ... }: {
+        options.channel = lib.mkOption {
+          type = lib.types.enum (builtins.attrNames channels);
+          default = "nixos-unstable";
+        };
+        config = {
+          instantiate = lib.mkDefault channels.${config.channel}.nixosSystem;
+          home-manager.module = lib.mkDefault channels.${config.channel}.hmModule;
+        };
+      };
+
+      den.hosts.x86_64-linux.media-server.channel = "nixpkgs-master";
+    }
+    ```
+
+    Result: `media-server` is built by `nixpkgs-master` with the matching Home
+    Manager module; every other host uses `nixos-unstable`. The source flake
+    also has darwin entries (`darwinSystem`, the darwin Home Manager module)
+    keyed on `config.class`.
+
+2. **One aspect owns the package set**
+
+    A single `nixpkgs` aspect holds the shared config, the base overlays and
+    both consumers. `den.default` includes it, so it reaches every host and
+    every host user's home. Included from `den.schema.host` alone, its
+    `homeManager` half would never reach a home. A standalone home has no `host`
+    argument, so this `homeManager` half skips it:
+
+    ```nix
+    { inputs, withSystem, ... }:
+    let
+      config.allowUnfree = true;
+    in
+    {
+      den.quirks.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
+
+      den.aspects.nixpkgs = {
+        nixpkgs-overlays = _: [
+          # this flake's own packages, as pkgs.local
+          (final: _prev: {
+            local = withSystem final.stdenv.hostPlatform.system ({ config, ... }: config.packages);
+          })
+          # pkgs.unstable, as in the guide
+          (final: _prev: {
+            unstable = import inputs.nixpkgs-unstable {
+              inherit (final.stdenv.hostPlatform) system;
+              config.allowUnfree = true;
+            };
+          })
+          # version bumps and patched builds of individual packages
+          (import ./overlays/modifications.nix { inherit inputs; })
+        ];
+
+        os = { nixpkgs-overlays, lib, ... }: {
+          nixpkgs = {
+            inherit config;
+            overlays = lib.unique nixpkgs-overlays;
+          };
+        };
+
+        homeManager = { host, nixpkgs-overlays, lib, ... }:
+          lib.mkIf (!host.sharedHomePkgs) {
+            nixpkgs = {
+              inherit config;
+              overlays = lib.unique nixpkgs-overlays;
+            };
+          };
+      };
+      den.default.includes = [ den.aspects.nixpkgs ];
+    }
+    ```
+
+    Result: every host's `pkgs` has `local`, `unstable` and the modifications,
+    and so does every host user's home that builds its own package set. The
+    `homeManager` half stands down on hosts that share their package set,
+    because Home Manager ignores `nixpkgs.*` there.
+
+    The source flake also publishes the `local` overlay as
+    `self.overlays.default`. Its comments record that referencing that flake
+    output from inside a quirk entry recursed infinitely, because it re-enters
+    the flake's `outputs`, so the overlay is rebuilt from the per-system
+    packages instead.
+
+3. **Aspects bring their own overlays**
+
+    Everything else is contributed by the aspect that uses it, wrapped in `_:`.
+    A language aspect brings its toolchain overlay, and a CPU aspect patches
+    one package's build:
+
+    ```nix
+    den.aspects.rust = {
+      nixpkgs-overlays = _: [ inputs.fenix.overlays.default ];
+      homeManager = { pkgs, ... }: {
+        home.packages = [ (pkgs.fenix.complete.withComponents [ "cargo" "clippy" "rustc" ]) ];
+      };
+    };
+
+    den.aspects.cpu-amd.nixpkgs-overlays = _: [
+      (_final: prev: {
+        ucodenix = prev.ucodenix.overrideAttrs (old: {
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ prev.jql ];
+        });
+      })
+    ];
+    ```
+
+    Result: a home whose user includes `rust` gets the `fenix` overlay; a host
+    without the `rust` aspect never applies it.
+
+4. **Shared package sets: project user overlays to the host**
+
+    A host flag turns `useGlobalPkgs` on. When it is set, a policy exposes each
+    user's overlays to the host's consumer, so `rust` included on a *user* still
+    reaches the one package set that user's home now uses:
+
+    ```nix
+    { den, lib, ... }:
+    {
+      den.schema.host = {
+        includes = [ den.aspects.home-manager-shared ];
+
+        options.sharedHomePkgs = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+        };
+      };
+
+      den.aspects.home-manager-shared.os = { host, ... }: {
+        home-manager.useGlobalPkgs = host.sharedHomePkgs;
+        home-manager.useUserPackages = true;
+      };
+
+      den.policies.project-user-overlays = { user, host, ... }:
+        lib.optionals host.sharedHomePkgs [
+          (den.lib.policy.pipe.from "nixpkgs-overlays" [ den.lib.policy.pipe.expose ])
+        ];
+      den.schema.user.includes = [ den.policies.project-user-overlays ];
+    }
+    ```
+
+    Result: on a host with `sharedHomePkgs = true`, a user's `rust` overlay is
+    in the host's `pkgs`, which the user's home reuses. On hosts without the
+    flag the policy returns nothing, and each home keeps collecting its own
+    overlays. The source flake declares the flag as a typed per-aspect setting
+    ([Aspect Settings](/guides/aspect-settings/)); a plain host option works
+    the same way.
+
+</Steps>

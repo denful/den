@@ -1,0 +1,97 @@
+---
+title: "Effects"
+description: How Den uses requests and handlers to resolve aspects, bind context, and collect configuration.
+---
+
+Den uses algebraic effects to give an aspect the context it asks for and to
+collect the modules it contributes. An effect is a request made during
+resolution. A handler supplies the answer and can update the state
+passed to later requests. This happens inside Nix evaluation.
+
+If you know [`callPackage`](https://nix.dev/tutorials/callpackage),
+you have seen a function declare what it needs by naming its arguments.
+`callPackage` looks up values in an attribute set. An effects computation
+can make several requests in sequence, using each answer to decide what
+to do next. Handlers decide how to answer those requests.
+
+## Requests and handlers
+
+This example runs one greeting computation using two sets of handler
+answers. Evaluate the function below with the `den` and `nixpkgs` inputs
+from your flake. It uses Den’s default [`den.lib.fx`](/reference/lib/#denlibfx)
+implementation directly, so it needs no host configuration.
+
+Save it as `effects-example.nix` at your flake root and run:
+
+```sh
+nix eval --impure --json --expr 'import ./effects-example.nix { inherit ((builtins.getFlake (toString ./.)).inputs) den nixpkgs; }'
+```
+
+```nix
+{ den, nixpkgs }:
+let
+  inherit (nixpkgs) lib;
+  inherit (den.lib { inherit lib; config.den = { }; inputs = { }; }) fx;
+
+  greeting = { hostName, prefix }: "${prefix} ${hostName}";
+  explicit = fx.bind (fx.send "hostName" null) (hostName:
+    fx.bind (fx.send "prefix" null) (prefix:
+      fx.pure (greeting { inherit hostName prefix; })));
+
+  fromArguments = fx.bind.fn { } greeting;
+  run = machine: computation: fx.handle {
+    state = 0;
+    handlers.hostName = { state, ... }: { resume = machine; state = state + 1; };
+    handlers.prefix = { state, ... }: { resume = "Welcome to"; state = state + 1; };
+  } computation;
+in
+{
+  constant = fx.handle { handlers = { }; } (fx.pure 22);
+  manual = run "igloo" explicit;
+  automatic = run "igloo" fromArguments;
+  testRunner = run "test-runner" fromArguments;
+}
+```
+
+`constant` returns `{ value = 22; state = null; }`. A computation made
+with `fx.pure` already has its result. It makes no requests.
+
+The explicit computation uses `fx.send` to name a request and pass a
+payload. A handler receives `{ param, state }`, with the payload in
+`param`, and returns `{ resume, state }`. `fx.bind` passes the answer
+in `resume` into the next step. Here each handler also increments the
+state. If
+`fx.handle` encounters `hostName` with no matching handler, it raises
+`nix-effects: unhandled effect 'hostName'`.
+
+`fx.bind.fn { } greeting` derives requests from the function’s named
+arguments. Both `manual` and `automatic` yield
+`{ value = "Welcome to igloo"; state = 2; }`. The same computation in
+`testRunner` yields `{ value = "Welcome to test-runner"; state = 2; }`.
+Changing the handler’s answer lets you test the computation with a
+different input.
+
+## Effects in Den’s resolution pipeline
+
+A [parametric aspect](/explanation/parametric/) can ask for a `host`
+or `user` record. For named function arguments the pipeline uses
+`fx.bind.fn` and supplies handlers for the available scope bindings.
+When the aspect returns class content, an emission handler records the
+modules for that class and scope. See
+[Resolution Pipeline](/explanation/context-pipeline/) for how Den walks
+aspects and assembles the collected modules.
+
+Policies use effect descriptions such as `resolve`, `include`, and
+`provide`. The pipeline interprets those descriptions as it resolves
+more scopes or delivers content. Pipes use that same process to
+register how quirk data should be assembled. See
+[Policies](/explanation/policies/) for the effect model,
+[Policy effects](/reference/policies/#policy-effects) for constructors,
+and [Quirks & Pipes](/explanation/quirks-and-pipes/) for data flow.
+
+Den runs this machinery with the
+[nix-effects library](https://docs.kleisli.io/nix-effects/). The library
+combines handlers, carries state through each request, and uses an
+[iterative evaluator](https://docs.kleisli.io/nix-effects/internals/trampoline)
+to run effect chains. Den’s aspect and policy syntax lets you work with
+the pipeline through the higher-level operations above.

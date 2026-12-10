@@ -1,0 +1,297 @@
+---
+title: "Home Manager, hjem and nix-maid"
+description: Configure Home Manager, hjem, and nix-maid user environments in Den.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside title="Source" icon="github">
+[`home-manager.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/home-manager.nix) ·
+[`hjem.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/hjem.nix) ·
+[`maid.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/maid.nix) ·
+[`home-env.nix`](https://github.com/denful/den/blob/main/nix/lib/home-env.nix) ·
+[`os-user.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/os-user.nix) ·
+[`home-manager.nix` (tests)](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/home-manager.nix)
+</Aside>
+
+Manage user accounts and dotfiles with the tools you already use in Nix. Den integrates out of the box with [Home Manager](https://github.com/nix-community/home-manager), [hjem](https://github.com/feel-co/hjem), and [nix-maid](https://github.com/viperML/nix-maid), in addition to plain OS user accounts. If you prefer another home or dotfiles tool, wire it in as a [custom class](/guides/custom-classes/).
+
+## Enabling Homes
+
+Each built-in user environment maps to a Den class:
+
+| Class | Project | Host classes | Host option path | Target path on host |
+| --- | --- | --- | --- | --- |
+| `user` | Built-in (`nixpkgs`) | Any OS host | None (always routed) | `users.users.<userName>` |
+| `homeManager` | [Home Manager](https://github.com/nix-community/home-manager) | `nixos`, `darwin` | `home-manager` | `home-manager.users.<userName>` |
+| `hjem` | [hjem](https://github.com/feel-co/hjem) | `nixos`, `darwin` | `hjem` | `hjem.users.<userName>` |
+| `maid` | [nix-maid](https://github.com/viperML/nix-maid) | `nixos` | `nix-maid` | `users.users.<userName>.maid` |
+
+`users.<name>.classes` defaults to `[ "user" ]`, so plain OS user settings work automatically while `homeManager`, `hjem`, and `maid` stay opt-in. Writing a `homeManager`, `hjem`, or `maid` key on an aspect does nothing until a user lists that class in `users.<name>.classes`, or you set a default for all users in `den.schema.user.classes`.
+
+```nix
+# Partial module body (omits `{ den, lib, ... }:` wrapper and host declarations).
+
+# Per user
+den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" "hjem" ];
+
+# Default for all users that do not set `classes` themselves
+den.schema.user.classes = lib.mkDefault [ "homeManager" ];
+```
+
+A home integration (`homeManager`, `hjem`, or `maid`) activates on a host when two conditions hold:
+
+1. At least one user on the host lists that class in `users.<name>.classes`.
+2. The host's `class` is in the integration's supported OS list.
+
+`host.<optionPath>.enable` defaults to whether any user in `host.users` lists that class (the `enable` option's `host-has-user-with-class` default in `nix/lib/home-env.nix`). You do not need to set `host.<optionPath>.enable = true` manually, and setting `enable = true` without a user carrying the class does not import the integration. Because `enable` gates only the host-scope policies (`host-to-<ctx>-users` and `host-to-<ctx>-schema-includes`), while `<ctx>-user-detect` at user scope activates from `user.classes` and the host's OS class alone (`userDetectFn` in `nix/lib/home-env.nix`), setting `host.<optionPath>.enable = false` does **not** disable the integration for users whose `classes` include it. To keep an integration off a host, omit the class from its users' `classes`.
+
+## Home Manager
+
+### Requirements
+
+- Provide `inputs.home-manager` in your flake inputs, or set `host.home-manager.module` explicitly.
+- Use a `nixos` or `darwin` host.
+- Include `"homeManager"` in at least one user's `classes`.
+- Set `home.stateVersion`, for example `den.default.homeManager.home.stateVersion = "25.11";`.
+
+If `inputs.home-manager` is missing and `host.home-manager.module` is unset, Nix raises a missing-attribute error when a host activates Home Manager.
+
+### Configuring Home Manager
+
+Add `"homeManager"` to the user's `classes` and put Home Manager options under the `homeManager` key of the user's aspect:
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper and flake inputs).
+den.hosts.x86_64-linux.igloo.users.alice.classes = [ "homeManager" ];
+
+den.aspects.alice.homeManager =
+  { pkgs, ... }:
+  {
+    home.packages = [ pkgs.htop ];
+    programs.git.enable = true;
+  };
+```
+
+Den imports `inputs.home-manager.nixosModules.home-manager` on `igloo` (or `darwinModules.home-manager` on a `darwin` host) and forwards `den.aspects.alice.homeManager` into `home-manager.users.alice`. In the evaluated `nixosConfigurations.igloo.config`, `home-manager.users.alice.programs.git.enable` is `true` and `htop` is in `home-manager.users.alice.home.packages`. Inside a `homeManager` module, `osConfig` refers to the host's OS configuration.
+
+Without `"homeManager"` in any user's `classes`, Den does not import Home Manager at all (`nixosConfigurations.igloo.config ? home-manager` is `false`).
+
+### Custom Home Manager module
+
+Override `host.home-manager.module` on a host (or on `den.schema.host.home-manager.module` for all hosts) to use a different Home Manager input or custom module:
+
+```nix
+# Partial module body (omits `{ den, inputs, ... }:` wrapper and user aspect).
+den.hosts.x86_64-linux.laptop = {
+  users.vic.classes = [ "homeManager" ];
+  home-manager.module = inputs.home-manager-unstable.nixosModules.home-manager;
+};
+```
+
+Den imports that module instead of `inputs.home-manager."${host.class}Modules".home-manager`, and still forwards `vic`'s `homeManager` class to `home-manager.users.vic`.
+
+### How it works
+
+```mermaid
+flowchart TD
+  host["host resolve"] -->|"host-to-hm-users policy"| detect{"HM user and supported OS?"}
+  detect -->|"yes: import module"| mod["host.home-manager.module"]
+  detect -->|"yes: forward per HM user"| target["home-manager.users.alice"]
+```
+
+`makeHomeEnv` in [`nix/lib/home-env.nix`](https://github.com/denful/den/blob/main/nix/lib/home-env.nix) builds the `home-manager`, `hjem`, and `maid` integrations. Each battery registers four policies (the `battery` and `userDetect` sets that `makeHomeEnv` returns): two at host scope (`host-to-<ctx>-users` and `host-to-<ctx>-schema-includes`, included on `den.schema.host.includes`) and two at user scope (`<ctx>-user-detect` and `<ctx>-os-user-class-fwd-host`, included on `den.schema.user.includes`). The two main delivery policies are:
+
+1. `host-to-<ctx>-users`: fires during host resolution when `host.<optionPath>.enable` is `true`, imports `host.<optionPath>.module`, and forwards each matching user's class into the target option path.
+2. `<ctx>-user-detect`: fires for every user scope (host-declared users as well as users resolved through `den.users` or custom policies), importing the module and forwarding whenever the host OS is supported and `user.classes` contains the class.
+
+## Standalone Homes (`homeManager`)
+
+<Aside type="tip">
+The [Standalone Home Manager](/guides/standalone-home-manager/) guide covers standalone homes end to end: `user@host` homes, sharing aspects with host users, defaults, and current limitations.
+</Aside>
+
+Use `den.homes` for machines without root access or when you want to build a Home Manager configuration separately from the OS. To build a standalone home's `activationPackage`, Home Manager also requires `home.stateVersion` plus `home.username` and `home.homeDirectory` (include `den.batteries.define-user` or set those options explicitly; forcing `activationPackage` without `home.stateVersion` fails evaluation):
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper and flake inputs).
+den.default.includes = [ den.batteries.define-user ];
+den.default.homeManager.home.stateVersion = "25.11";
+
+den.homes.x86_64-linux.tux = { };
+```
+
+This produces `flake.homeConfigurations.tux`, which you build with `home-manager build --flake .#tux`.
+
+### Standalone homes bound to a host name
+
+Name the home `"<user>@<host>"` to associate it with a host name:
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper, `den.batteries.define-user`, and `home.stateVersion`).
+den.homes.x86_64-linux."tux@igloo" = { };
+den.aspects.tux.homeManager.programs.git.enable = true;
+```
+
+This produces `flake.homeConfigurations."tux@igloo"` with `programs.git.enable = true`. On a machine where:
+
+```console
+$ whoami
+tux
+$ hostname
+igloo
+$ home-manager build --flake .
+```
+
+the `home-manager` CLI selects `homeConfigurations."tux@igloo"` automatically when no `#<name>` fragment is specified.
+
+Den sets `home.userName` to `"tux"`, so batteries such as `den.batteries.define-user` set `home.username` and `home.homeDirectory` for `tux`. The host name (`igloo`) does not need to be declared in `den.hosts`; it can be the hostname of an externally managed machine.
+
+### Host-specific standalone home configuration
+
+You can attach host-specific configuration to a `"<user>@<host>"` home in two ways:
+
+- **Host-qualified aspect (`den.aspects."<user>@<host>"`)**: adds to `den.aspects.<user>` without routing. Both aspects apply, and the same two names apply when `tux` is a host-managed user on `igloo`.
+- **Mutual provider (`den.aspects.<user>.provides.<host>`)**: delivers content aimed at that host through cross-entity routing. See [Mutual providers](/guides/mutual/).
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper and flake inputs).
+den.homes.x86_64-linux."tux@igloo" = { };
+
+# Applied to every `tux` home or host user
+den.aspects.tux = {
+  homeManager.programs.git.enable = true;
+  provides.igloo.homeManager.home.sessionVariables.FROM_PROVIDE = "igloo";
+};
+
+# Applied only on `igloo`
+den.aspects."tux@igloo".homeManager.home.sessionVariables.FROM_QUALIFIED = "igloo";
+```
+
+In `homeConfigurations."tux@igloo".config`, `programs.git.enable` is `true`, `home.sessionVariables.FROM_PROVIDE` is `"igloo"`, and `home.sessionVariables.FROM_QUALIFIED` is `"igloo"`. On a plain `den.homes.x86_64-linux.tux` home, `programs.git.enable` is `true` and `FROM_QUALIFIED` is absent.
+
+Use the host-qualified aspect name when configuration belongs to that `<user>@<host>` entity, and `provides.<host>` when configuration crosses to another entity.
+
+### Separate host and user configuration
+
+You can declare the OS host and the standalone home side by side so you can rebuild and activate them independently:
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper and `den.aspects`).
+den.hosts.x86_64-linux.igloo.users.tux = { };
+den.homes.x86_64-linux."tux@igloo" = { };
+```
+
+Because `users.tux.classes` defaults to `[ "user" ]`, `igloo`'s NixOS build does not import Home Manager (`nixosConfigurations.igloo.config ? home-manager` is `false`), while `homeConfigurations."tux@igloo"` builds the standalone home.
+
+When `"tux@igloo"` matches a host declared under `den.hosts.x86_64-linux.igloo`, Den passes `extraSpecialArgs.osConfig` to the standalone home with `igloo`'s evaluated OS configuration (`osConfig.networking.hostName` reads the host's NixOS config, which defaults to `"nixos"` unless `den.batteries.hostname` or `networking.hostName` sets it):
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper, `define-user`, `home.stateVersion`, and host/home declarations).
+den.aspects.igloo.includes = [ den.batteries.hostname ];
+
+den.aspects.tux.homeManager =
+  { osConfig ? null, ... }:
+  {
+    home.sessionVariables.OS_HOST =
+      if osConfig == null then "none" else osConfig.networking.hostName;
+  };
+```
+
+In `homeConfigurations."tux@igloo".config`, `home.sessionVariables.OS_HOST` evaluates to `"igloo"`; in a plain `homeConfigurations.tux.config`, it evaluates to `"none"`.
+
+<Aside type="note">
+Den passes `osConfig` only when the home is named `"<user>@<host>"` and `<host>` is declared in `den.hosts` for that system. If the host has `class = "external"` or `intoAttr = [ ]`, `osConfig` is `null`. Plain `<user>` homes and homes naming an undeclared host do not receive `osConfig`, so give it a default (`osConfig ? null`) in shared aspects.
+</Aside>
+
+## hjem
+
+[hjem](https://github.com/feel-co/hjem) is a lightweight home environment manager.
+
+### Requirements
+
+- Provide `inputs.hjem` in your flake inputs, or set `host.hjem.module` explicitly. Without `inputs.hjem` or a custom module, Den throws `den: hjem battery requires inputs.hjem ...`.
+- Use a `nixos` or `darwin` host. Den imports `inputs.hjem."${host.class}Modules".default` unless `host.hjem.module` is set.
+- Include `"hjem"` in at least one user's `classes`.
+
+### Enabling and configuring
+
+```nix
+# Partial module body (omits `{ den, lib, ... }:` wrapper and `inputs.hjem`).
+
+# Enable for one user on a host
+den.hosts.x86_64-linux.laptop.users.alice.classes = [ "hjem" ];
+
+# Or make hjem the default class for all users
+# den.schema.user.classes = lib.mkDefault [ "hjem" ];
+
+den.aspects.alice.hjem.files.".config/demo".text = "hi";
+```
+
+Den imports the `hjem` OS module on `laptop` and forwards `den.aspects.alice.hjem` to `hjem.users.alice`. In `nixosConfigurations.laptop.config`, `hjem.users.alice.files.".config/demo".text` evaluates to `"hi"`.
+
+Setting `den.schema.host.hjem.enable = true` (or `host.hjem.enable = true`) without adding `"hjem"` to any user's `classes` does not import `hjem`.
+
+## nix-maid
+
+[nix-maid](https://github.com/viperML/nix-maid) is a user-environment manager for NixOS.
+
+### Requirements
+
+- Provide `inputs.nix-maid` in your flake inputs, or set `host.nix-maid.module` explicitly. Without `inputs.nix-maid` or a custom module, Den throws `den: maid battery requires inputs.nix-maid ...`.
+- Use a `nixos` host (`darwin` is not supported). Den imports `inputs.nix-maid.nixosModules.default` unless `host.nix-maid.module` is set.
+- Include `"maid"` in at least one user's `classes`.
+
+### Enabling and configuring
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper and `inputs.nix-maid`).
+den.hosts.x86_64-linux.laptop.users.alice.classes = [ "maid" ];
+
+den.aspects.alice.maid.file.home.".demo".text = "hi";
+```
+
+Den imports the `nix-maid` NixOS module on `laptop` and forwards `den.aspects.alice.maid` to `users.users.alice.maid`. In `nixosConfigurations.laptop.config`, `users.users.alice.maid.file.home.".demo".text` evaluates to `"hi"`.
+
+## Multiple user environments
+
+A user can participate in more than one home environment at the same time. List every class you want in `users.<name>.classes`:
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper and `inputs.hjem`).
+den.hosts.x86_64-linux.laptop.users.alice.classes = [ "homeManager" "hjem" ];
+
+den.aspects.alice = {
+  homeManager.programs.git.enable = true;
+  hjem.files.".config/demo".text = "hi";
+};
+```
+
+Den activates both integrations automatically (no `home-manager.enable = true` or `hjem.enable = true` flags are needed). On `laptop`, `home-manager.users.alice.programs.git.enable` evaluates to `true` and `hjem.users.alice.files.".config/demo".text` evaluates to `"hi"`.
+
+## Home content in host-scope aspects
+
+A host-scope aspect emits class-locally on the host, where `homeManager`, `hjem`, and `maid` content is ignored without warning. This also applies to a parametric `{ user, ... }` aspect included on a host: the bound `user` supplies arguments, not the output target.
+
+To deliver home configuration from a host to its users, use `provides.to-users` or `provides.<user>`:
+
+```nix
+# Partial module body (omits `{ den, ... }:` wrapper and flake inputs).
+den.hosts.x86_64-linux.igloo.users.alice.classes = [ "homeManager" ];
+
+den.aspects.igloo = {
+  # Ignored: emits at host scope, where `homeManager` has no target
+  includes = [
+    ({ user, ... }: {
+      homeManager.home.sessionVariables.FROM_HOST_SCOPE = user.userName;
+    })
+  ];
+
+  # Delivered to every user on `igloo`
+  provides.to-users.homeManager.home.sessionVariables.FROM_TO_USERS = "delivered";
+};
+```
+
+In `nixosConfigurations.igloo.config.home-manager.users.alice.home.sessionVariables`, `FROM_TO_USERS` evaluates to `"delivered"` while `FROM_HOST_SCOPE` is not set.
+
+You can also apply shared user configuration through `den.schema.user.includes` or let users opt in to host-defined home content with [`den.batteries.host-aspects`](/reference/batteries/#denbatterieshost-aspects). See [Where Does My Config Land?](/explanation/where-config-lands/) and [Mutual providers](/guides/mutual/) for the full scope and routing rules.

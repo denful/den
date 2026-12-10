@@ -1,0 +1,237 @@
+---
+title: "Activating policies"
+description: How includes activate policies, how context determines when they run, and when excludes take effect.
+---
+
+Register a policy to give it a reusable name. Include the policy where it
+should run. Its arguments decide which scopes can call it, and its effects
+decide where the resulting content goes.
+
+The examples use a Den flake with nixpkgs and NixOS hosts. Start with this
+module. Each later example changes the include or defines a separate
+policy, so try the alternatives one at a time.
+
+```nix
+{ den, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.hosts.x86_64-linux.iceberg = { };
+
+  den.policies.mark = { host, ... }: [
+    (den.lib.policy.include {
+      nixos.environment.etc.policy-marker.text = host.name;
+    })
+  ];
+}
+```
+
+## Registry vs activation
+
+The definition puts `mark` in `den.policies`. At this point neither host
+gets the file. Add this line to the module to activate the policy:
+
+```nix
+# Partial module body. Add to the module above.
+den.schema.host.includes = [ den.policies.mark ];
+```
+
+Now `environment.etc.policy-marker.text` contains `"igloo"` on `igloo` and
+`"iceberg"` on `iceberg`. To activate it on one host, use
+`den.aspects.igloo.includes = [ den.policies.mark ];` instead of the
+schema include.
+
+Den wraps registered functions in records with a name, a function and a
+policy tag. That tag lets an `includes` list carry both aspects and
+policies. An ordinary aspect contributes its configuration. A policy
+produces effects, which can include more aspects, add context, or route
+content to another entity. See the [Policies reference](/reference/policies/)
+for the available effects and constructors.
+
+## Activation paths
+
+| Include location | Where Den makes the policy available |
+| --- | --- |
+| `den.schema.host.includes` | Each host and eligible scopes below it. |
+| `den.aspects.igloo.includes` | The subtree that includes that aspect. |
+| `den.default.includes` | The built-in host, user, and home scopes. |
+| An inline aspect’s `includes` | The subtree of that inline aspect. |
+
+An aspect’s `policies` attribute is a local registry. Include a policy
+from it as you would one from `den.policies`. For example, register a
+marker on `igloo` and include it from that aspect:
+
+```nix
+# Partial module body. Use the same hosts and stateVersion.
+den.aspects.igloo = {
+  policies.mark = { host, ... }: [
+    (den.lib.policy.include {
+      nixos.environment.etc.policy-marker.text = host.name;
+    })
+  ];
+  includes = [ den.aspects.igloo.policies.mark ];
+};
+den.aspects.iceberg.policies.mark = { host, ... }: [
+  (den.lib.policy.include {
+    nixos.environment.etc.policy-marker.text = host.name;
+  })
+];
+```
+
+With this include, only `igloo` gets the marker. Registering the same
+local name on `iceberg` leaves `iceberg` unchanged until it includes its
+policy.
+
+## Dispatch cycle
+
+Den checks the function’s required arguments before calling an active
+policy. An include can make a policy available at a host, even when that
+policy needs a user. It runs when the user binding is available.
+
+This example puts a policy on the host schema and declares two users on
+`igloo`. The policy sends one setting to the host per user.
+
+```nix
+# Partial module body. Keep the hosts and stateVersion; replace the marker include.
+den.hosts.x86_64-linux.igloo.users = { tux = { }; pingu = { }; };
+den.migrations.user-host-content.acknowledged = true;
+
+den.policies.per-user = { host, user, ... }: [
+  (den.lib.policy.provide {
+    class = "nixos";
+    receiver = host;
+    module.boot.kernelModules = [ "u-${user.name}" ];
+  })
+];
+den.schema.host.includes = [ den.policies.per-user ];
+```
+
+In `igloo`’s `boot.kernelModules`, `u-pingu` and `u-tux` each appear
+once. The userless host `iceberg` gets neither. These names are markers
+for inspecting the evaluated option.
+
+### Where a policy reaches, and how often it fires
+
+An ancestor’s policy can reach beyond its immediate children. What matters
+is which entity records the scope binds, and which of those bindings the
+policy declares. Den can suppress a later call when an ancestor already
+handled the same argument values. A policy that needs a user can still
+have distinct instances for two users of the same host.
+
+A guest that binds a different host record has its own host scope. A
+policy registered on the enclosing host stays with that host. Declare
+the arguments the policy reads. A positional function such as `ctx:`
+does not declare additional bindings as it descends, even if its body
+looks for more fields on `ctx`.
+
+### Context enrichment
+
+A `resolve` effect can add a context binding without creating an entity
+scope. This lets one policy supply an argument needed by another:
+
+```nix
+# Partial module body. Keep the hosts and stateVersion; replace the marker include.
+den.policies.prepare = { host, ... }: [
+  (den.lib.policy.resolve { siteReady = true; })
+];
+den.policies.use-site = { host, siteReady, ... }: [
+  (den.lib.policy.include {
+    nixos.environment.etc.site-ready.text = if siteReady then host.name else "waiting";
+  })
+];
+den.aspects.igloo.includes = [ den.policies.use-site den.policies.prepare ];
+```
+
+`use-site` can run after `prepare` supplies `siteReady`. The host’s
+`environment.etc.site-ready.text` becomes `"igloo"`. Remove `prepare` to
+leave the file unset.
+
+Den checks eligible policies again when enrichment adds keys. Updating a
+value alone does not start another round or replay a policy that has
+already fired. Den emits the accumulated effects when no more keys
+arrive. Den allows ten enrichment rounds that add keys. If an eleventh round
+adds another key, it reports `den: enrichment cycle`.
+
+### Self-exclusion
+
+A policy that has fired stays recorded for the current dispatch. Adding
+a context value through its own effect leaves that policy's firing
+record in place. Other policies can still use the new value.
+
+The same distinction matters when a policy resolves a child scope.
+The inherited policy does not fire again solely because its effect
+created the child. You can explicitly activate it there by passing it
+in the child’s include list, for example through `resolve.to.withIncludes`.
+That is a separate activation in the new scope.
+
+## Deactivation with `excludes`
+
+An exclude constrains the subtree that carries it. In this example,
+`child` includes the marker policy. The parent aspect excludes the same
+record on `igloo`:
+
+```nix
+# Partial module body. Use the registered mark policy and hosts above.
+den.aspects.child.includes = [ den.policies.mark ];
+den.aspects.igloo = {
+  includes = [ den.aspects.child ];
+  excludes = [ den.policies.mark ];
+};
+den.aspects.iceberg.includes = [ den.aspects.child ];
+```
+
+`igloo` gets no marker. The same child still adds it for `iceberg`. A
+registrant’s [policy enforcement](/explanation/receiving-content/#policyenforcement-who-may-exclude-a-policy)
+controls which entities can exclude its policies.
+
+### Identity through wrappers
+
+Exclude the original policy value, even when the include uses an unmodified
+`policy.for`, `policy.when`, or `policy.strict` wrapper. A name alone
+does not identify the record. If you construct a policy with
+`mkPolicy`, keep the value so both the include and the exclude can use it.
+
+### Timing of excludes
+
+An aspect’s `excludes` registers during the include walk. A
+`policy.exclude` effect can also remove a matching include when an
+early policy returns it. If another policy first introduces that
+excluder through a `policy.include` effect, the exclude can arrive
+after the target was already walked. Use the aspect’s `excludes` list
+when you know the constraint before resolution.
+
+## Conditional firing
+
+Use `policy.for` to match an entity by its identity. Use `policy.when`
+to check a condition in the context. The wrappers can be combined:
+
+```nix
+# Partial module body. Keep the hosts and mark policy; replace the original include.
+den.hosts.x86_64-linux.igloo.enableMarker = true;
+den.schema.host.includes = [
+  (den.lib.policy.when ({ host, ... }: host.enableMarker or false)
+    (den.lib.policy.for den.hosts.x86_64-linux.igloo den.policies.mark))
+];
+```
+
+Only `igloo` gets the marker. If the condition is false, the wrapped
+policy returns no effects. A different host remains out even if it
+sets the same flag, because it fails the entity match.
+
+## Policy include identity
+
+An include effect can carry an unnamed aspect. Den gives that aspect a
+name based on its source policy. When there are multiple includes in
+the result, it also gives them distinct positions. That lets two
+includes from one firing contribute separately while the pipeline
+can recognize repeated walks of the same contribution.
+
+A nested aspect such as `den.aspects.foo.bar` keeps its path identity,
+`foo/bar`. Den applies it once per scope, whether one firing includes it
+twice or two firings include it in the same scope.
+
+## See also
+
+- [Policies](/explanation/policies/) for how effects connect entities.
+- [Policies reference](/reference/policies/) for constructor signatures and defaults.
+- [Receiving Content](/explanation/receiving-content/) for admission, enforcement, and excludes.

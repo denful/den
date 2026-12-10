@@ -1,4 +1,4 @@
-# The examples in docs/src/content/docs/hosts-and-users/standalone-home-manager.mdx
+# The examples in docs/src/content/docs/guides/standalone-home-manager.mdx
 # ("Your own fields on a home"). `gui` appends to a list, so a double include
 # would count 2.
 { denTest, ... }:

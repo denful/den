@@ -144,7 +144,7 @@ Write for a person reading on GitHub, not for another agent.
   opening or editing a PR, issue or comment. If they haven't reviewed it, don't
   post it with this note; ask them, or leave it as a local draft.
 - **Behaviour changes:** call each one out in the PR under its own heading and
-  add it to `docs/src/content/docs/getting-started/whats-changed.mdx`.
+  add it to `docs/src/content/docs/whats-changed.mdx`.
 - **Issues:** repro, expected, actual, cause. Keep it short and leave out
   internal tracker IDs and private paths.
 - **Design links:** when work rests on a Matrix thread or a gist, link it from

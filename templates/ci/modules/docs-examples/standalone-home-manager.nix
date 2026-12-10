@@ -1,4 +1,4 @@
-# Examples from docs/src/content/docs/hosts-and-users/standalone-home-manager.mdx.
+# Examples from docs/src/content/docs/guides/standalone-home-manager.mdx.
 { inputs, lib, ... }:
 let
   evaluate =

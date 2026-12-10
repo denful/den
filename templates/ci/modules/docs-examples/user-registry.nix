@@ -1,4 +1,4 @@
-# The examples in docs/src/content/docs/hosts-and-users/shared-users.mdx and the
+# The examples in docs/src/content/docs/guides/user-registry.mdx and the
 # `den.users` entries of reference/schema.mdx.
 { denTest, lib, ... }:
 let

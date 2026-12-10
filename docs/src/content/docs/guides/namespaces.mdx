@@ -1,0 +1,107 @@
+---
+title: "Namespaces"
+description: Keep aspect collections under a name, publish them, and use them in another Den flake.
+---
+
+Use a namespace to keep related aspects under one name. A team can
+publish that collection as a flake output, and another flake can add
+local settings before choosing which aspects to include.
+
+Each module below belongs in a flake with `inputs.den.flakeModule` and
+a `nixpkgs` input. Use the local example on its own. The publisher
+and consumer examples go in separate flakes.
+
+## Use a local namespace
+
+Register `tools` with `inputs.den.namespace "tools" false`. The module
+declares a top-level `tools` option and a `tools` module argument, both
+pointing to `den.ful.tools`. Define an aspect through the option, then
+select it through the argument. Once registered, any module in the
+flake can add definitions to the namespace.
+
+```nix
+{ inputs, tools, ... }:
+{
+  imports = [ (inputs.den.namespace "tools" false) ];
+
+  tools.editor.nixos.environment.etc."editor.txt".text = "local editor";
+
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.aspects.igloo.includes = [ tools.editor ];
+}
+```
+
+Igloo’s configuration has `environment.etc."editor.txt".text` set to
+`"local editor"`. With the include removed, the setting is absent.
+The local namespace remains under `den.ful.tools`. It has no
+`denful.tools` flake output.
+
+You can also select it as `den.ful.tools.editor` from a module that
+takes `den`. See [`den.ful`](/reference/aspects/#denful) for the
+namespace’s fields and [Configure Aspects](/guides/configure-aspects/)
+for selecting aspects.
+
+## Publish a namespace
+
+Use `true` to expose it as a flake output. In the publisher flake, add
+this module. The `workstation` aspect bundles the `editor` aspect.
+
+```nix
+{ inputs, tools, ... }:
+{
+  imports = [ (inputs.den.namespace "tools" true) ];
+
+  tools.editor.nixos.environment.etc."editor.txt".text = "team editor";
+  tools.workstation.includes = [ tools.editor ];
+}
+```
+
+The flake exposes `denful.tools.editor` and `denful.tools.workstation`.
+In the Den module system these outputs are under `flake.denful`.
+
+## Import and extend a namespace
+
+Add the publisher flake as an input named `team-config` in the
+consumer’s `flake.nix`. When the publisher is in a separate local Git
+repository, use its absolute path, for example
+`path:/absolute/path/to/team-config`. Add this module
+to the consumer flake.
+
+```nix
+{ inputs, tools, ... }:
+{
+  imports = [ (inputs.den.namespace "tools" [ inputs.team-config ]) ];
+
+  tools.workstation.nixos.environment.etc."site.txt".text = "local setup";
+
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.aspects.igloo.includes = [ tools.workstation ];
+}
+```
+
+Igloo now gets both `/etc/editor.txt` from the team aspect and
+`/etc/site.txt` from the local `tools.workstation` definition. The
+module adds its setting to the imported aspect, then selects it with
+the ordinary host include.
+
+Each source in the list must export the namespace name you request.
+A flake with no `denful.tools` output fails with
+`cannot find attribute 'denful.tools'`. To publish the merged
+namespace from the consumer, use `[ inputs.team-config true ]`.
+
+```mermaid
+flowchart LR
+  upstream["team-config.denful.tools"] --> merge["den.ful.tools"]
+  local["consumer’s tools.workstation setting"] --> merge
+  merge --> include["Igloo includes tools.workstation"]
+```
+
+## Use angle brackets
+
+After enabling `__findFile` and binding it as a module argument,
+you can replace `tools.editor` in the local example’s include with
+`<tools/editor>`. See [Angle Brackets Syntax](/guides/angle-brackets/)
+for setup and lookup rules. The [namespace implementation](https://github.com/denful/den/blob/main/nix/lib/namespace.nix)
+defines the option alias, argument, and export.

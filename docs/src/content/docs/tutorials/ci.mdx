@@ -1,0 +1,279 @@
+---
+title: "CI tests"
+description: How Den's nix-unit test suite in templates/ci is organized, how to run suites and single cells, and how denTest differs from real flake defaults.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside title="Source" icon="github">
+[`templates/ci`](https://github.com/denful/den/tree/main/templates/ci) ·
+[`nix/denTest.nix`](https://github.com/denful/den/blob/main/nix/denTest.nix) ·
+[`ci.bash`](https://github.com/denful/den/blob/main/ci.bash) ·
+[`Justfile`](https://github.com/denful/den/blob/main/Justfile)
+</Aside>
+
+`templates/ci` is Den's test suite, built on [nix-unit](https://github.com/nix-community/nix-unit).
+Its `flake.nix` hands `./modules` to [import-tree](https://github.com/vic/import-tree),
+which loads every git-tracked `.nix` file under `templates/ci/modules/` except
+paths containing `/_` (used for helper modules such as
+`docs-examples/_settings-type.nix`). To add a test, drop in a new `.nix` file
+and `git add` it — `import-tree` only sees tracked files, and there is no
+central list to edit.
+
+## Running tests
+
+Run all commands from the root of a Den checkout inside `nix develop` (so
+`just`, `nix-unit`, `nix-eval-jobs`, and `jq` are on `PATH`). Every test recipe
+(`ci`, `test`, `ci-deep`, `nix-unit`, `check`, `repl`, `bench`) overrides `den`
+to `.`, testing your local working tree.
+
+### Top-level suites and single cells (`just ci`)
+
+`just ci` drives `ci.bash`, which runs suites in parallel via `nix-eval-jobs`
+with a bounded worker and memory budget (`DEN_CI_WORKERS`,
+`DEN_CI_MEM_PER_WORKER` defaulting to `2048` MiB, and `DEN_CI_MEM_BUDGET`
+defaulting to `8192` MiB).
+
+```console
+# Run the full suite
+$ nix develop -c just ci
+
+# Run one top-level suite (for example `new` from modules/new-test.nix)
+$ nix develop -c just ci new
+✅ new.test-something
+🎉 1/1 successful
+
+# Run a single test cell inside a top-level suite (delegates to nix-unit)
+$ nix develop -c just ci new.test-something
+✅ new.test-something
+🎉 1/1 successful
+```
+
+Stream behaviour differs between parallel and single-cell runs (both exit `1`
+on failure):
+
+- **Parallel suite runs** (`just ci` or `just ci <suite>`) write `✅` lines to
+  **stdout**, and write failing `❌` lines, `⏭` lines, the failure list, and
+  the `🎉`/`😢` summary to **stderr**.
+- **Single-cell runs** (`just ci <suite>.<test-name>`) delegate to `nix-unit`,
+  write the cell's `✅` or `❌` result to **stdout**, and write `nix-unit`'s
+  diff/trace output and the `🎉`/`😢` summary to **stderr**.
+
+Capture both streams (`2>&1`) when piping output so failures and diffs are not
+hidden.
+
+### Nested suites, error diffs, and `-nix-unit` suites (`just test` / `just ci-deep`)
+
+`just ci` splits its argument on the **first dot** into `<suite>.<test-name>`.
+Because suites under `public/` export nested paths such as
+`flake.tests.c3.wsl-class`, run nested suites with `just test` (or its alias
+`just ci-deep`), which invoke `nix-unit` directly:
+
+```console
+$ nix develop -c just test c3.wsl-class
+✅ test-wsl-forwards
+✅ test-wsl-from-parametric-include
+
+🎉 2/2 successful
+```
+
+`just ci-deep c3.wsl-class` runs the same `nix-unit` invocation.
+
+<Aside type="caution" title="Pass a suite to `just test` / `just ci-deep`, not a single cell">
+Passing a leaf test cell to `nix-unit` (for example
+`just test new.test-something`) prints `🎉 0/0 successful` and exits `0` — a
+false green. Pass a suite path (`just test new`, `just test c3.wsl-class`), or
+use `just ci <top-level-suite>.<test-name>` to filter one cell.
+</Aside>
+
+Use `just test`, `just ci-deep`, or a single-cell `just ci <suite>.<cell>` run
+instead of the parallel `just ci` / `just ci <suite>` runner whenever you need:
+
+- **Error diffs** — the parallel runner reports pass/fail only.
+- **`expectedError.type` and `expectedError.msg` checks** — in the parallel
+  suite runner (`just ci` / `just ci <suite>`), `expectedError` cells only
+  verify via `builtins.tryEval` that `expr` throws *something* (any throw
+  passes, because exception details do not cross the `nix-eval-jobs` worker
+  boundary). Single-cell `just ci <suite>.<cell>`, `just test`, and
+  `just ci-deep` run `nix-unit`, which always checks `expectedError.type`, and
+  checks `expectedError.msg` only on `denTest`-wrapped cells (as a pattern
+  matched against the full error text, including module traces); on a plain
+  cell (`expr = throw ...`), `nix-unit` still enforces `type` but passes any
+  `msg`.
+- **`*-nix-unit` suites** — suites whose name ends in `-nix-unit` hold tests
+  whose errors escape `builtins.tryEval` (such as missing-argument `EvalError`s).
+  The parallel runner lists them as skipped (`⏭ ... (nix-unit only: just ci-deep)`,
+  in worker completion order, so the line order may vary) and does not count
+  them; run them with `just test`:
+
+```console
+$ nix develop -c just ci external-host-class-nix-unit
+⏭ external-host-class-nix-unit.test-control-unknown-class-default-fails (nix-unit only: just ci-deep)
+⏭ external-host-class-nix-unit.test-control-unknown-class-hm-module-fails (nix-unit only: just ci-deep)
+🎉 0/0 successful
+
+$ nix develop -c just test external-host-class-nix-unit
+✅ test-control-unknown-class-default-fails
+✅ test-control-unknown-class-hm-module-fails
+
+🎉 2/2 successful
+```
+
+## Suite layout
+
+Suite names come from each file's `flake.tests.<path>` export. Tests that use
+only Den's public surface live under `public/`, grouped by Gen coverage level
+(see [`templates/ci/modules/README.md`](https://github.com/denful/den/blob/main/templates/ci/modules/README.md)
+— a module goes in the highest level any of its cells needs):
+
+- **`public/c1-aspects-schema/`** (`flake.tests.c1.*`) — aspects and schema (Gen provides it directly).
+- **`public/c2-policies-outputs/`** (`flake.tests.c2.*` and select top-level
+  suites) — policies and outputs (Gen provides the engine; Den fires it).
+- **`public/c3-routing-views/`** (`flake.tests.c3.*`) — routing and views (Gen has the concept; Den composes it).
+- **`public/c4-den-surface/`** (`flake.tests.c4.*`) — Den surface (no Gen counterpart, no kernel needed).
+- **`public/c5-kernel-gaps/`** (`flake.tests.c5.*`) — kernel machinery or features Gen does not cover yet.
+- **`deadbugs/`** (`flake.tests.deadbugs.*` and top-level regression suites) —
+  pinned regression tests for fixed bugs.
+- **`docs-examples/`** (`flake.tests.docs-*`) — tests backing documentation
+  pages (many use `denTest`; cells that depend on Den's real defaults evaluate
+  directly with `lib.evalModules` and `inputs.den.flakeModule`).
+- **`internal/`** — tests that reach into pipeline internals (not patterns to
+  copy).
+- **`deprecated/`** — tests pinning deprecated behaviour.
+- **`test-support/`** — `denTest` wiring (`eval-den.nix`) and the suite-wide
+  transition-default override (`end-state.nix`).
+
+Representative suites you can inspect or run with `just test <suite>`:
+
+| Category | Suite | What it covers |
+| --- | --- | --- |
+| Aspects & schema | `c1.default-includes`, `c1.top-level-parametric`, `c1.schema-base-modules` | `den.default`, parametric aspects, `den.schema.*` |
+| Batteries | `c1.primary-user`, `c1.user-shell`, `c1.unfree`, `c1.os-class`, `c2.define-user`, `c2.tty-autologin`, `c2.vm-autologin`, `c3.wsl-class`, `c4.import-tree`, `c4.flake-parts` | Built-in batteries and class integrations |
+| Policies & outputs | `c2.conditional-config`, `c2.host-options`, `c2.policies`, `c2.policy-excludes`, `c2.policy-include-routing`, `c2.standalone-homes` | Policy dispatch, excludes, standalone homes |
+| Routing & namespaces | `c3.auto-parametric`, `c3.user-host-mutual-config`, `c3.mutual-provider`, `c3.route`, `c3.namespaces`, `c3.custom-entity-kind`, `c3.nested-aspects` | Scope crossing, routes, namespaces, nesting |
+| Forwards & pipes | `c4.angle-brackets`, `c5.forward-custom-class`, `c5.guarded-forward`, `c5.pipe-scope`, `c5.has-aspect`, `c5.namespace-provider` | Angle brackets, custom forwards, pipes, `hasAspect` |
+| Regressions | `deadbugs.static-include-dups`, `deadbugs.namespace-deep-aspect` | Pinned bug regressions |
+
+## External provider flake
+
+`templates/ci/provider/` is a separate flake that exports a `provider`
+namespace so namespace tests can verify cross-flake aspect consumption. It
+imports `inputs.den.flakeModule` and calls `inputs.den.namespace "provider" true`
+(the second argument, `true`, marks the namespace as a flake output so other
+flakes can import it):
+
+```nix
+# Partial. Excerpt from templates/ci/provider/modules/den.nix
+# (also exports host-stamp, user-stamp, simple, schema.entity, and den.classes.funny).
+{ inputs, den, lib, ... }:
+{
+  imports = [
+    inputs.den.flakeModule
+    (inputs.den.namespace "provider" true)
+  ];
+
+  provider.tools.provides.dev.provides.editors = {
+    description = "Editor configurations from provider flake";
+    nixos.programs.vim.enable = true;
+    homeManager =
+      { pkgs, ... }:
+      {
+        home.packages = [ pkgs.vim ];
+      };
+  };
+}
+```
+
+You can inspect its exported namespace directly:
+
+```console
+$ nix eval --override-input den . --json ./templates/ci/provider#denful.provider --apply builtins.attrNames
+["classes","schema","simple","tools"]
+```
+
+## Writing tests and how `denTest` differs from real defaults
+
+Copy `templates/ci/modules/new-test.nix`, rename the suite and test cell,
+assert with `expr` and `expected` (or `expectedError = { type = "..."; msg = "..."; };`),
+and `git add` the new file before running Nix:
+
+```nix
+# Condensed from templates/ci/modules/new-test.nix (leading comments omitted).
+{ denTest, ... }:
+{
+  flake.tests.new = {
+    test-something = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+
+        den.aspects.base =
+          { host, ... }:
+          {
+            nixos.networking.hostName = host.hostName;
+          };
+
+        den.aspects.igloo.includes = [ den.aspects.base ];
+
+        expr = igloo.networking.hostName;
+        expected = "igloo";
+      }
+    );
+  };
+}
+```
+
+For new top-level suites (such as regressions in `deadbugs/`), use a single
+subject name (`flake.tests.my-feature`, not `flake.tests.deadbugs.my-feature`)
+so `just ci my-feature.test-case` can filter individual cells cleanly.
+
+### Fixtures provided by `denTest`
+
+`denTest` evaluates each test module in isolation and injects helper arguments:
+
+- `den` — the evaluated `den` configuration
+- `igloo`, `iceberg` — `flake.nixosConfigurations.<name>.config`
+- `apple` — `flake.darwinConfigurations.apple.config`
+- `tuxHm`, `pinguHm` — `igloo.home-manager.users.<name>`
+- `trace` — `class -> aspect -> { imports, trace }` pipeline trace helper
+- `funnyNames`, `show` — test-class and debug-trace helpers
+- `withSystem` — minimal `flake-parts` shim supplying only `self'` and `inputs'.nixpkgs`
+
+When both `expr` and `expected` are attrsets, `denTest` intersects `expr` to
+the keys in `expected` (partial matching).
+
+### How `denTest` differs from a real Den flake
+
+<Aside type="caution" title="Do not assume a `denTest` snippet runs unchanged in a real flake">
+`nix/denTest.nix` and `templates/ci/modules/test-support/end-state.nix` override
+four defaults that differ in real flakes:
+
+1. **Transition defaults are off** — `test-support/end-state.nix` sets
+   `denTest.den.internal.transitionDefaults = false;`, turning off the
+   pre-0.20 user-to-host transition defaults (`user-aspects` and
+   `mutual-provider`) for every `denTest` cell in `templates/ci`. Real flakes
+   keep them on until you set `den.migrations.user-host-content.acknowledged = true;`
+   (see [The transition defaults](/explanation/crossing-scopes/#the-transition-defaults)).
+2. **User class defaults to `["homeManager"]`** — `denTest` sets
+   `den.schema.user.classes = lib.mkDefault [ "homeManager" ];`. Den's real
+   default is `[ "user" ]` (see [Home Environments](/guides/home-manager/)).
+3. **`system.stateVersion` is pre-set** — `denTest` sets
+   `den.default.nixos.system.stateVersion = lib.mkDefault "25.11";`. Real
+   flakes leave it unset and warn until you set it.
+4. **`home.stateVersion` is pre-set** — `denTest` sets
+   `den.default.homeManager.home.stateVersion = lib.mkDefault "25.11";`. Real
+   Home Manager configurations require you to set it explicitly.
+</Aside>
+
+If you are writing a test that must verify Den's real defaults (such as
+transition-default warnings or documentation examples), evaluate directly with
+`lib.evalModules` and `inputs.den.flakeModule` instead of `denTest`, or opt
+back into transition defaults inside a `denTest` cell with
+`den.internal.transitionDefaults = lib.mkForce true;`.
+
+## See also
+
+- [Debug Configurations](/guides/debug/) — inspecting resolution traces and running `just repl`
+- [Crossing Scopes](/explanation/crossing-scopes/#the-transition-defaults) — user-to-host transition defaults and `acknowledged`
+- [Namespaces](/guides/namespaces/) — exporting and importing cross-flake namespaces
+- [Bogus Template](/tutorials/bogus/) — minimal reproducer template for bug reports

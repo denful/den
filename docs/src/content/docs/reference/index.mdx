@@ -4,7 +4,10 @@ description: Every Den option, policy effect, battery, den.lib function and flak
 ---
 
 Look up exact option types, defaults and function signatures here. To learn
-how the pieces fit together, start with [How Den works](/core-concepts/how-den-works/).
+how the pieces fit together, start with [How Den works](/explanation/core-principles/).
+
+{/* Section ids from the old version of this page, so existing links still land here. */}
+<span id="core-reference"></span>
 
 ## Options and functions
 
@@ -18,22 +21,26 @@ how the pieces fit together, start with [How Den works](/core-concepts/how-den-w
 - [den.quirks](/reference/quirks/): quirk declarations and the pipe builder.
 - [den.lib](/reference/lib/): every exported function, from aspect resolvers to
   `cond`, `nh` and the effects library.
-- [den.lib.capture](/reference/lib-capture/): trace capture, and the renderers in
+- [den.lib.capture](/reference/diag/): trace capture, and the renderers in
   `den-diagram`.
-- [Flake outputs and entry points](/reference/flake-outputs/): flake output keys,
+- [Flake outputs and entry points](/reference/output/): flake output keys,
   `den.systems`, `instantiate` and `intoAttr`.
-- [Batteries](/batteries/): every built-in aspect and class integration, each on
+- [Batteries](/reference/batteries/): every built-in aspect and class integration, each on
   its own page.
 - [Glossary](/reference/glossary/): Den's terms, A to Z.
 
+<span id="compatibility"></span>
+
 ## Older APIs
 
-- [den.ctx](/legacy/den-ctx/): what the compatibility shim forwards, what it
+- [den.ctx](/explanation/context-system/): what the compatibility shim forwards, what it
   drops and when it warns.
-- [den.lib (deprecated)](/legacy/den-lib-deprecated/): replacements for
+- [den.lib (deprecated)](/reference/lib-deprecated/): replacements for
   deprecated helpers.
+
+<span id="release-changes"></span>
 
 ## Upgrading
 
-[What's changed](/getting-started/whats-changed/) lists what changed in each
+[What's changed](/whats-changed/) lists what changed in each
 release, and how to update your config.

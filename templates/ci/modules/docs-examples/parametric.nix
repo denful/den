@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/core-concepts/parametric-aspects.mdx: each binding rule as printed.
+# Backs docs/src/content/docs/explanation/parametric.mdx: each binding rule as printed.
 { denTest, lib, ... }:
 let
   twoUsers = {

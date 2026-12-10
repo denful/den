@@ -1,4 +1,4 @@
-# The `den.users.<name>.hosts` examples in docs/src/content/docs/hosts-and-users/shared-users.mdx
+# The `den.users.<name>.hosts` examples in docs/src/content/docs/guides/user-registry.mdx
 # and the `den.lib.cond` and `den.predicates` entries of the reference.
 { denTest, lib, ... }:
 let

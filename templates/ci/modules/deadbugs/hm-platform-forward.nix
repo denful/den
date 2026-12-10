@@ -1,5 +1,5 @@
 # Regression for discussion #620:
-# `docs/src/content/docs/extending-den/custom-classes.mdx`,
+# `docs/src/content/docs/guides/custom-classes.mdx`,
 # "Example: Platform specific `hm` classes".
 #
 # The documented `hmPlatforms` forward failed for a host user with

@@ -1,4 +1,4 @@
-# Backed real-default tests for docs/src/content/docs/legacy/den-ctx.mdx.
+# Backed real-default tests for docs/src/content/docs/explanation/context-system.mdx.
 { inputs, lib, ... }:
 let
   evaluate =
@@ -10,7 +10,7 @@ let
 
   iglooOf = cfg: cfg.flake.nixosConfigurations.igloo.config;
 
-  # Printed Example 1 verbatim (docs/src/content/docs/legacy/den-ctx.mdx).
+  # Printed Example 1 verbatim (docs/src/content/docs/explanation/context-system.mdx).
   exampleForwarding =
     { den, ... }:
     {
@@ -31,7 +31,7 @@ let
       };
     };
 
-  # Printed Example 2 verbatim (docs/src/content/docs/legacy/den-ctx.mdx).
+  # Printed Example 2 verbatim (docs/src/content/docs/explanation/context-system.mdx).
   exampleSilentDrops =
     { den, lib, ... }:
     {

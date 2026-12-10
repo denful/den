@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/reference/flake-outputs.mdx. Cells evaluate on den's real
+# Backs docs/src/content/docs/reference/output.mdx. Cells evaluate on den's real
 # defaults (plain evalModules, no denTest, no flake-parts).
 { inputs, lib, ... }:
 let

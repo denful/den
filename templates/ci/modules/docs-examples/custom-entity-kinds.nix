@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/extending-den/custom-entity-kinds.mdx. Cells evaluate the
+# Backs docs/src/content/docs/guides/custom-entity-kinds.mdx. Cells evaluate the
 # printed modules on den's real defaults (plain evalModules, no denTest).
 { inputs, lib, ... }:
 let

@@ -1,0 +1,59 @@
+---
+title: "NVF standalone"
+description: Run two Neovim variants from one Den aspect using NVF Standalone.
+---
+
+The [NVF Standalone template](https://github.com/denful/den/tree/main/templates/nvf-standalone)
+builds two Neovim packages from one Den aspect. Use it to try
+[NVF Standalone](https://nvf.notashelf.dev/#ch-standalone-installation) on a
+machine with Nix and flakes enabled.
+
+## Initialize
+
+Create a project and refresh its Den input.
+
+```sh
+mkdir my-neovim
+cd my-neovim
+nix flake init -t github:denful/den#nvf-standalone
+git init
+git add README.md flake.nix flake.lock modules/den.nix modules/nvf-integration.nix modules/header.txt
+nix flake update den
+```
+
+This walkthrough uses Den after the update and keeps the other inputs from
+the template's lock file. Both packages also evaluate with the shipped Den
+pin. In both cases, the template's use of `den.lib.parametric.fixedTo` produces
+a deprecation warning during evaluation.
+
+## Run Neovim
+
+Launch the Frappé variant.
+
+```sh
+nix run .#my-neovim
+```
+
+The template gives this variant the custom dashboard header from
+`modules/header.txt`. Quit with `:q`. Run `nix run .#your-neovim` to try
+Latte with the default dashboard header. Both variants indent with two
+spaces and leave line wrapping off.
+
+## Where the variants come from
+
+`modules/den.nix` calls a helper defined in `modules/nvf-integration.nix`
+twice, with `mine = true` and `mine = false`. Both calls use the same
+`den.aspects.my-neovim` aspect. That aspect reads `mine` to choose the
+theme, and an included aspect uses it to decide whether to set a custom
+header.
+
+The helper supplies `mine` as Den context and includes a forward that
+moves the `vim` class into the `vim` option of the `nvf` class module.
+`den.lib.aspects.resolve "nvf"` resolves the aspect into a module, which
+the template passes to NVF's `neovimConfiguration` to get a runnable
+package.
+
+See [Custom Nix Classes](/guides/custom-classes/) for the forward and
+[Library vs Framework](/explanation/library-vs-framework/) for other ways
+to use Den with non-OS module systems. [NVF Documentation](https://nvf.notashelf.dev/)
+covers the available Neovim settings.

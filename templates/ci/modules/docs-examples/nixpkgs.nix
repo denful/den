@@ -1,4 +1,4 @@
-# The examples in docs/src/content/docs/packages-and-outputs/nixpkgs.mdx. Each overlay adds
+# The examples in docs/src/content/docs/guides/nixpkgs.mdx. Each overlay adds
 # a plain string attribute, so a check reads the package set without building.
 {
   denTest,

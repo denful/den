@@ -1,0 +1,103 @@
+---
+title: "No-flake template"
+description: Evaluate a Den NixOS configuration with npins and the classic Nix commands.
+---
+
+Use the [No-Flake template](https://github.com/denful/den/tree/main/templates/noflake)
+to configure a NixOS host with Den using `default.nix` and classic Nix commands.
+You'll evaluate the host `igloo`, which uses nix-maid for `tux` and Hjem for
+`pingu`. You need Git and Nix for the walkthrough. Install
+[npins](https://github.com/andir/npins) if you want to update the dependencies.
+
+## Initialize
+
+Copy the template into your own directory.
+
+```sh
+git clone --depth 1 https://github.com/denful/den den-template-source
+cp -R den-template-source/templates/noflake my-nix
+cd my-nix
+```
+
+The template ships with pins in `npins/sources.json`. To update Den from main,
+run `npins update den`. If your npins reports that the lock format is too old,
+run `npins upgrade` first.
+
+## Check the configuration
+
+Read the description of `tux` from the NixOS configuration.
+
+```sh
+nix-instantiate --eval --strict --json ./default.nix \
+  -A nixosConfigurations.igloo.config.users.users.tux.description
+```
+
+The result is `"Cute Penguin"`. No host is built or activated.
+
+The sample root filesystem points at `/dev/fake` and GRUB is disabled. Supply
+your own hardware and boot settings before using this configuration on a real
+host. Set `system.stateVersion` for that host. The template also demonstrates
+`tux` contributing `pkgs.hello` to NixOS through the user-to-host transition
+default. If Den warns about that contribution, see
+[The transition defaults](/explanation/crossing-scopes/#the-transition-defaults)
+for how to keep it explicitly.
+
+## Build
+
+Instantiate the configuration to check that it produces a system derivation.
+
+```sh
+nix-instantiate ./default.nix -A nixosConfigurations.igloo.config.system.build.toplevel
+```
+
+Use the same attribute with `nix-build` to build it.
+
+```sh
+nix-build ./default.nix -A nixosConfigurations.igloo.config.system.build.toplevel
+```
+
+On NixOS, you can also build with `nixos-rebuild`. This command works with
+experimental Nix features disabled.
+
+```sh
+nixos-rebuild build --file . -A nixosConfigurations.igloo
+```
+
+The template also exposes an [nh](https://github.com/nix-community/nh) wrapper
+for `igloo` in the `den.sh` shell. It requires the `nix-command` experimental
+feature. You can leave `flakes` disabled.
+
+The wrapper defaults to `build` and accepts other nh actions, such as
+`switch` or `repl`, as its first argument.
+
+```sh
+nix-shell ./default.nix -A den.sh --run 'igloo build'
+```
+
+## How the template works
+
+- **`default.nix`** imports the npins sources. [with-inputs](https://github.com/vic/with-inputs)
+  resolves their input dependencies and passes an `inputs` attrset to
+  `lib.evalModules`. The file returns `.config.flake`, so configurations are
+  available directly at `nixosConfigurations.<host>`.
+- **`modules/den.nix`** imports `inputs.den.flakeModule` into that evaluation.
+  The users' `classes` select the [nix-maid](https://codeberg.org/viperml/nix-maid) and
+  [Hjem](https://github.com/feel-co/hjem) integrations. The `define-user` battery
+  creates their NixOS accounts. The `user` class writes account settings such
+  as `description`, and the `os` class can carry configuration shared by NixOS
+  and nix-darwin. The two user aspects set `.gitconfig` for `tux` and a file
+  called `.foo` for `pingu`.
+- **`modules/nh.nix`** declares `options.flake.den.sh`, which the entry point
+  exposes as `den.sh`. It calls `den.lib.nh.denShell` with `fromFlake = false`.
+  The wrapper targets `nh os build --file . nixosConfigurations.igloo`.
+
+## Move an older copy to the current output paths
+
+An older `default.nix` can return the entire module configuration. Keep using
+`-A flake.nixosConfigurations.igloo` with that entry point. To switch to the
+current paths, return `.config.flake` from `default.nix`, declare the shell as
+`options.flake.den.sh` in `modules/nh.nix`, and remove
+`outPrefix = [ "flake" ]` from the `denShell` call.
+
+See [Core Principles](/explanation/core-principles/) for how Den fits into Nix,
+or try the [Minimal template](/tutorials/minimal/) for a flake-based setup.
