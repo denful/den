@@ -143,9 +143,10 @@ Put `withProvenance` in the receiving pipe to read sources; every entry is
 then `{ value; source; }`, and exposed values keep the source of the scope that
 exposed them. Without it, every entry is a bare value. `withProvenance` on the
 exposing side has no effect, and a value relayed up more than one level keeps
-the source of the scope it started in. The exception is a middle scope that
-has a config-dependent value of its own, one that reads `config`: values passed
-up through it from a deeper scope then report the middle scope as their source.
+the source of the scope it started in. A `filter` or `transform` in the middle
+scope's pipe keeps each relayed value's own source; a stage that combines the
+pool, such as `fold`, `append` or `for`, makes its result the combining
+scope's.
 
 To give a host its users' values together with who sent them, have each user
 expose them, and let the host read its pool with provenance. The host then
