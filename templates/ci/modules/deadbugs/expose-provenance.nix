@@ -176,5 +176,41 @@ in
         };
       }
     );
+
+    # A config-dependent value is resolved only where it's consumed, and still
+    # keeps the scope that exposed it.
+    test-config-dependent-exposed-with-provenance = denTest (
+      { igloo, ... }:
+      {
+        imports = [
+          (setup {
+            alicePaths = [ ({ config, ... }: ".cfg") ];
+            hostStages = pipe: [ pipe.withProvenance ];
+          })
+        ];
+        expr = map shape igloo.preserved;
+        expected = [
+          {
+            value = ".cfg";
+            source = {
+              host = "igloo";
+              user = "alice";
+            };
+          }
+        ];
+      }
+    );
+    test-config-dependent-exposed-bare = denTest (
+      { igloo, ... }:
+      {
+        imports = [
+          (setup {
+            alicePaths = [ ({ config, ... }: ".cfg") ];
+          })
+        ];
+        expr = igloo.preserved;
+        expected = [ ".cfg" ];
+      }
+    );
   };
 }
