@@ -798,13 +798,34 @@ let
                   if refused != [ ] then
                     throw "den: `pipe.${lib.head refused}` in a pipe that exposes (`${pipeName}`): an exposing pipe sends its own values up to its parent and pulls from no other scope. Collect in the receiving scope instead, e.g. from a host `pipe.collectAll` with a predicate naming its users."
                   # A config-dependent value is resolved only at the consumer, so its
-                  # stages run on bare values and the result is tagged whole. Values
-                  # relayed from deeper are tagged with this scope too.
-                  else if builtins.any isDeferred (resolvedBase ++ exposedValues) then
-                    map (v: {
-                      __exposedFrom = scopeId;
-                      __exposedValue = v;
-                    }) (applyTransformStages (resolvedBase ++ exposedValues) stages)
+                  # stages run on bare values. Filter and transform keep each relayed
+                  # value's own source, as the provenance path does; a stage that
+                  # combines the pool (fold, append, for) makes it this scope's.
+                  else if builtins.any (v: isDeferred (unwrapExposed v)) (resolvedBase ++ exposedValues) then
+                    let
+                      tagWith =
+                        from:
+                        map (v: {
+                          __exposedFrom = from;
+                          __exposedValue = v;
+                        });
+                      combines = builtins.any (t: builtins.elem t stageNames) [
+                        "fold"
+                        "append"
+                        "for"
+                      ];
+                    in
+                    if combines then
+                      tagWith scopeId (applyTransformStages (resolvedBase ++ exposedValues) stages)
+                    else
+                      tagWith scopeId (applyTransformStages resolvedBase stages)
+                      ++ lib.concatMap (
+                        v:
+                        if isExposed v then
+                          tagWith v.__exposedFrom (applyTransformStages [ v.__exposedValue ] stages)
+                        else
+                          tagWith scopeId (applyTransformStages [ v ] stages)
+                      ) exposedValues
                   else
                     # Tagged with the exposing scope; one relayed from deeper keeps its own.
                     map

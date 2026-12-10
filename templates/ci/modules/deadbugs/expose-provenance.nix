@@ -48,6 +48,7 @@ let
         source = lib.filterAttrs (_: v: v != null) {
           host = e.source.host.name or null;
           user = e.source.user.name or null;
+          pet = e.source.pet.name or null;
         };
       }
     else
@@ -62,6 +63,54 @@ let
       }
       // outcome
     );
+  # Three levels: tux's pet exposes up to tux, tux exposes up to the host.
+  relay =
+    {
+      petPath,
+      tuxPath,
+      tuxStages ? (pipe: [ pipe.expose ]),
+      expected,
+    }:
+    denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.schema.pet = {
+          isEntity = true;
+          parent = "user";
+        };
+        den.quirks.preserveHome.description = "Home directories to keep";
+        den.policies.tux-pets =
+          { user, ... }:
+          lib.optional (user.name == "tux") (den.lib.policy.resolve.to "pet" { pet.name = "rex"; });
+        den.schema.user.includes = [
+          den.policies.tux-pets
+          den.policies.user-expose
+        ];
+        den.policies.user-expose =
+          { user, ... }: [ (den.lib.policy.pipe.from "preserveHome" (tuxStages den.lib.policy.pipe)) ];
+        den.policies.pet-expose =
+          { pet, ... }: [ (den.lib.policy.pipe.from "preserveHome" [ den.lib.policy.pipe.expose ]) ];
+        den.schema.pet.includes = [
+          den.policies.pet-expose
+          { preserveHome = [ petPath ]; }
+        ];
+        den.aspects.tux.preserveHome = [ tuxPath ];
+        den.policies.host-preserve =
+          { host, ... }: [ (den.lib.policy.pipe.from "preserveHome" [ den.lib.policy.pipe.withProvenance ]) ];
+        den.schema.host.includes = [ den.policies.host-preserve ];
+        den.aspects.igloo.nixos =
+          { preserveHome, ... }:
+          {
+            options.preserved = lib.mkOption { type = lib.types.raw; };
+            config.preserved = preserveHome;
+          };
+        expr = lib.sort (a: b: a.value < b.value) (map shape igloo.preserved);
+        inherit expected;
+      }
+    );
+  plain = v: v;
+  configDependent = v: { config, ... }: v;
 in
 {
   flake.tests.expose-provenance = {
@@ -212,5 +261,94 @@ in
         expected = [ ".cfg" ];
       }
     );
+
+    # Each value relayed up keeps the scope that exposed it, whether the deeper
+    # or the middle scope's value is the config-dependent one.
+    test-relay-deeper-config-dependent = relay {
+      petPath = configDependent ".pet";
+      tuxPath = ".tux";
+      expected = [
+        {
+          value = ".pet";
+          source = {
+            host = "igloo";
+            user = "tux";
+            pet = "rex";
+          };
+        }
+        {
+          value = ".tux";
+          source = {
+            host = "igloo";
+            user = "tux";
+          };
+        }
+      ];
+    };
+    test-relay-middle-config-dependent = relay {
+      petPath = ".pet";
+      tuxPath = configDependent ".tux";
+      expected = [
+        {
+          value = ".pet";
+          source = {
+            host = "igloo";
+            user = "tux";
+            pet = "rex";
+          };
+        }
+        {
+          value = ".tux";
+          source = {
+            host = "igloo";
+            user = "tux";
+          };
+        }
+      ];
+    };
+    test-relay-transform-at-middle = relay {
+      petPath = configDependent ".pet";
+      tuxPath = ".tux";
+      tuxStages = pipe: [
+        (pipe.transform (p: "${p}!"))
+        pipe.expose
+      ];
+      expected = [
+        {
+          value = ".pet!";
+          source = {
+            host = "igloo";
+            user = "tux";
+            pet = "rex";
+          };
+        }
+        {
+          value = ".tux!";
+          source = {
+            host = "igloo";
+            user = "tux";
+          };
+        }
+      ];
+    };
+
+    # A stage that combines the pool makes the result the middle scope's.
+    test-relay-fold-at-middle = relay {
+      petPath = configDependent ".pet";
+      tuxPath = ".tux";
+      tuxStages = pipe: [
+        (pipe.fold (acc: p: acc + p) "")
+        pipe.expose
+      ];
+      expected = [
+        {
+          value = ".tux.pet";
+          source = {
+            host = "igloo";
+            user = "tux";
+          };
+        }
+      ];
+    };
   };
 }
