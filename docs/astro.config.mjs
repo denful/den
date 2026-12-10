@@ -80,7 +80,6 @@ export default defineConfig({
 						{ label: 'Migrating a flake', slug: 'getting-started/migrating-a-flake' },
 						{ label: 'Starter templates', slug: 'getting-started/starter-templates' },
 						{ label: 'Coming from other setups', slug: 'getting-started/coming-from-other-setups' },
-						{ label: "What's changed", slug: 'getting-started/whats-changed' },
 					],
 				},
 				{
@@ -106,7 +105,7 @@ export default defineConfig({
 					],
 				},
 				{
-					label: 'Aspects',
+					label: 'Configure aspects',
 					items: [
 						{ label: 'Configuring aspects', slug: 'aspects/configuring-aspects' },
 						{ label: 'Aspect settings', slug: 'aspects/aspect-settings' },
@@ -159,15 +158,8 @@ export default defineConfig({
 					],
 				},
 				{
-					label: 'Troubleshooting',
-					items: [
-						{ label: 'Debugging', slug: 'troubleshooting/debugging' },
-						{ label: 'Reporting a bug', slug: 'troubleshooting/reporting-a-bug' },
-						{ label: 'CI tests', slug: 'troubleshooting/ci-tests' },
-					],
-				},
-				{
 					label: 'Examples',
+					collapsed: true,
 					items: [
 						{ label: 'Fleet demo', slug: 'examples/fleet-demo' },
 						{ label: 'Kubernetes from a NixOS fleet', slug: 'examples/kubernetes' },
@@ -183,8 +175,17 @@ export default defineConfig({
 					],
 				},
 				{
+					label: 'Troubleshooting',
+					items: [
+						{ label: 'Debugging', slug: 'troubleshooting/debugging' },
+						{ label: 'Reporting a bug', slug: 'troubleshooting/reporting-a-bug' },
+						{ label: 'CI tests', slug: 'troubleshooting/ci-tests' },
+					],
+				},
+				{
 					label: 'Reference',
 					items: [
+						{ label: 'Overview', slug: 'reference' },
 						{ label: 'den.schema', slug: 'reference/schema' },
 						{ label: 'den.aspects', slug: 'reference/aspects' },
 						{ label: 'den.policies', slug: 'reference/policies' },
@@ -197,6 +198,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Batteries',
+					collapsed: true,
 					items: [
 						{ label: 'den.batteries', slug: 'batteries' },
 						{ label: 'define-user', slug: 'batteries/define-user' },
@@ -225,6 +227,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Internals',
+					collapsed: true,
 					items: [
 						{ label: 'Resolution pipeline', slug: 'internals/resolution-pipeline' },
 						{ label: 'Scope partitioning', slug: 'internals/scope-partitioning' },
@@ -234,6 +237,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Legacy',
+					collapsed: true,
 					items: [
 						{ label: 'Migrating from den.ctx', slug: 'legacy/migrating-from-den-ctx' },
 						{ label: 'den.ctx', slug: 'legacy/den-ctx' },
@@ -247,6 +251,7 @@ export default defineConfig({
 						{ label: 'Contributing', slug: 'project/contributing' },
 						{ label: 'Maintainers guide', slug: 'project/maintainers' },
 						{ label: 'Versioning', slug: 'project/versioning' },
+						{ label: "What's changed", slug: 'getting-started/whats-changed' },
 						{ label: 'Roadmap', slug: 'project/roadmap' },
 						{ label: 'Why Den exists', slug: 'project/why-den-exists' },
 					],

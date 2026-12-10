@@ -5,7 +5,6 @@ export default {
 	'/explanation': '/core-concepts/how-den-works/',
 	'/guides': '/hosts-and-users/declaring-hosts-and-users/',
 	'/tutorials': '/getting-started/starter-templates/',
-	'/reference': '/reference/schema/',
 	'/guides/batteries': '/batteries/',
 	'/guides/migrate': '/getting-started/migrating-a-flake/',
 

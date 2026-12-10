@@ -29,6 +29,9 @@ outputs = { nixpkgs, ... }: {
 };
 ```
 
+{/* Ids from the old Migrate and From Flake to Den pages, so their links still land here. */}
+<span id="strategy"></span><span id="add-one-aspect-to-your-existing-host"></span>
+
 ## Add Den to one host
 
 These are the same steps as the **From a flake** tab on
@@ -108,6 +111,8 @@ Keep the original `darwinConfigurations` name. Keep any standalone Home Manager
 outputs as they are for now. [Standalone Home Manager](/hosts-and-users/standalone-home-manager/)
 shows how to move them to `den.homes` later.
 
+<span id="let-den-build-the-host-output"></span>
+
 ## Let Den build the host
 
 So far your flake still builds the host and Den adds to it. Next, Den builds it.
@@ -133,6 +138,8 @@ covers custom builders and output paths.
 
 Once Den builds all your hosts, the `outputs` function can simply return
 `cfg.flake`.
+
+<span id="migrating-with-flake-parts"></span>
 
 ## Use flake-parts
 
@@ -162,6 +169,8 @@ outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } {
 Den works out `den.systems` from the hosts and homes you declare. Set it
 yourself if you need a different list.
 
+<span id="home-manager"></span>
+
 ## Add Home Manager
 
 To let Den manage a user's Home Manager configuration, add the Home Manager
@@ -184,6 +193,8 @@ Keep the account and home folder settings you already have, or let the
 [define-user](/batteries/define-user/) battery set them. Den puts the
 user's home under `home-manager.users.tux`.
 [Home Manager, hjem and nix-maid](/hosts-and-users/home-manager/) covers the options.
+
+<span id="importing-legacy-modules-incrementally-with-denbatteriesimport-tree"></span>
 
 ## Bring existing modules across gradually
 
@@ -240,6 +251,8 @@ If your existing modules already define `tux`'s account, keep that. For a new
 account, include [`den.batteries.define-user`](/batteries/define-user/)
 on `den.aspects.tux` before you build.
 
+<span id="extracting-legacy-modules-into-aspects"></span>
+
 ## Turn old modules into aspects
 
 Move one feature at a time out of `hosts/` or `users/` into an aspect under
@@ -267,6 +280,8 @@ Move one feature at a time out of `hosts/` or `users/` into an aspect under
 `igloo` gets `git` and `tmux`, and `tux` gets
 `home-manager.users.tux.programs.git.enable = true`. Once the old folders are
 empty, delete `modules/legacy.nix`.
+
+<span id="tips"></span>
 
 ## Check the migration
 

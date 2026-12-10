@@ -1,0 +1,39 @@
+---
+title: Reference
+description: Every Den option, policy effect, battery, den.lib function and flake output, in one place.
+---
+
+Look up exact option types, defaults and function signatures here. To learn
+how the pieces fit together, start with [How Den works](/core-concepts/how-den-works/).
+
+## Options and functions
+
+- [den.schema](/reference/schema/): `den.schema`, `den.hosts`, `den.users`,
+  `den.homes`, `den.predicates` and `den.migrations`, including the
+  [default output path for each host class](/reference/schema/#intoattr-defaults).
+- [den.aspects](/reference/aspects/): aspect keys, `den.default`, `den.classes`,
+  namespaces and reserved keys.
+- [den.policies](/reference/policies/): the policy registry, combinators,
+  built-in policies and every [policy effect](/reference/policies/#policy-effects).
+- [den.quirks](/reference/quirks/): quirk declarations and the pipe builder.
+- [den.lib](/reference/lib/): every exported function, from aspect resolvers to
+  `cond`, `nh` and the effects library.
+- [den.lib.capture](/reference/lib-capture/): trace capture, and the renderers in
+  `den-diagram`.
+- [Flake outputs and entry points](/reference/flake-outputs/): flake output keys,
+  `den.systems`, `instantiate` and `intoAttr`.
+- [Batteries](/batteries/): every built-in aspect and class integration, each on
+  its own page.
+- [Glossary](/reference/glossary/): Den's terms, A to Z.
+
+## Older APIs
+
+- [den.ctx](/legacy/den-ctx/): what the compatibility shim forwards, what it
+  drops and when it warns.
+- [den.lib (deprecated)](/legacy/den-lib-deprecated/): replacements for
+  deprecated helpers.
+
+## Upgrading
+
+[What's changed](/getting-started/whats-changed/) lists what changed in each
+release, and how to update your config.
