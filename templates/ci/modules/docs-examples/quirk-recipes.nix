@@ -249,9 +249,87 @@ let
         lib.sort builtins.lessThan
           cfg.home-manager.users.tux.home.persistence."/persist".directories;
     };
+  # "Per-user paths in a host option": Preservation's option is stubbed here
+  # with only the shape the host writes.
+  preservationStub =
+    { lib, ... }:
+    {
+      options.preservation.preserveAt = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options.users = lib.mkOption {
+              type = lib.types.attrsOf (
+                lib.types.submodule {
+                  options.directories = lib.mkOption {
+                    type = lib.types.listOf lib.types.str;
+                    default = [ ];
+                  };
+                }
+              );
+              default = { };
+            };
+          }
+        );
+        default = { };
+      };
+    };
+  perUserPaths =
+    {
+      share ? true,
+    }:
+    { den, lib, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+    in
+    {
+      den.default.nixos = {
+        system.stateVersion = "25.11";
+        imports = [ preservationStub ];
+      };
+      den.hosts.x86_64-linux.igloo.users = {
+        alice = { };
+        bob = { };
+      };
+      den.quirks.preserveHome.description = "Home paths each user keeps";
+      den.aspects.alice.preserveHome = [ ".ssh" ];
+      den.policies.share-preserve-home =
+        { user, ... }:
+        [
+          (pipe.from "preserveHome" [
+            pipe.withProvenance
+            pipe.expose
+          ])
+        ];
+      den.schema.user.includes = lib.optional share den.policies.share-preserve-home;
+      den.aspects.igloo.nixos =
+        { preserveHome, ... }:
+        {
+          preservation.preserveAt."/persist".users = lib.mapAttrs (_: entries: {
+            directories = map (entry: entry.value) entries;
+          }) (lib.groupBy (entry: entry.source.user.name) preserveHome);
+        };
+    };
+  preservedUsers =
+    modules:
+    lib.mapAttrs (_: u: u.directories)
+      (evaluate runtimeInputs modules)
+      .flake.nixosConfigurations.igloo.config.preservation.preserveAt."/persist".users;
 in
 {
   flake.tests.docs-quirk-recipes = {
+    # Pending den-42's pipe fix (withProvenance through expose): alice's path
+    # lands under her name only.
+    test-per-user-paths-by-provenance = {
+      expr = preservedUsers [ (perUserPaths { }) ];
+      expected = {
+        alice = [ ".ssh" ];
+      };
+    };
+    # Without the sharing policy, the host's pool is empty.
+    test-per-user-paths-stay-with-user = {
+      expr = preservedUsers [ (perUserPaths { share = false; }) ];
+      expected = { };
+    };
     test-editor-consumes-language-contributions = {
       expr = editorResults [ ];
       expected = {
