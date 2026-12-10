@@ -30,12 +30,18 @@ let
     url = "https://github.com/${locked.owner}/${locked.repo}/archive/${locked.rev}.tar.gz";
     sha256 = locked.narHash;
   };
-  # Two entry shapes for one roster: the flake publishes `lib.mkGenLibs` (a
-  # function of a vestigial argument), the standalone root yields the roster
-  # directly. Dispatch on which channel supplied it rather than probing the
-  # value, so a member that changes shape is loud here instead of silently
-  # taking the other arm.
-  roster = if inputs ? gen then inputs.gen.lib.mkGenLibs { } else import genSrc { };
+  # Two entry shapes for one roster: the flake publishes `lib.roster`, the
+  # standalone root yields the roster directly. Dispatch on which channel
+  # supplied it rather than probing the value, so a member that changes shape
+  # is loud here instead of silently taking the other arm.
+  roster =
+    if inputs ? gen then
+      inputs.gen.lib.roster or (throw ''
+        den: your flake's `gen` input is a hub from before `lib.roster` (sini/gen e2c019d), so den can't read gen-schema from it.
+        Update the `gen` input to e2c019d or later (and replace any `inputs.gen.lib.mkGenLibs { }` in your config with `inputs.gen.lib.roster`), or remove the input to use the hub den pins.
+      '')
+    else
+      import genSrc { };
 in
 let
   base = roster.schema;
