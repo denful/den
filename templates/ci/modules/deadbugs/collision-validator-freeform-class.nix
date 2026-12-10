@@ -44,6 +44,18 @@ in
 {
   flake.tests.deadbugs.collision-validator-freeform-class = {
 
+    test-closed-target-without-warnings = denTest (
+      { config, ... }:
+      {
+        imports = [ capture ];
+        expr =
+          (evalWith {
+            options.hostName = lib.mkOption { type = lib.types.str; };
+          } config.flake.settingsModules.igloo).hostName;
+        expected = "IGLOO";
+      }
+    );
+
     test-freeform-target-without-warnings = denTest (
       { config, ... }:
       {

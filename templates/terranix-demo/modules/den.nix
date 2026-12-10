@@ -4,8 +4,9 @@
 # The terranix class collects all Terraform modules and produces config.tf.json.
 #
 # Usage:
-#   nix build .#packages.x86_64-linux.tf    # generates config.tf.json
-#   tofu init && tofu plan                   # run OpenTofu/Terraform
+#   nix build .#packages.x86_64-linux.web-1  # OpenTofu wrapper for web-1
+#   nix build .#packages.x86_64-linux.web-2  # OpenTofu wrapper for web-2
+#   nix build .#web-1.config                # generated config.tf.json
 {
   lib,
   den,
