@@ -142,6 +142,47 @@ scope’s values. On a machine that keeps its root filesystem, omit the
 collectors and keep the same service aspects. Those aspects still emit
 path data, and their service configuration still applies.
 
+### Per-user paths in a host option
+
+Some modules keep per-user settings in a host option. For example,
+[Preservation](https://github.com/nix-community/preservation) reads each user's
+paths from `preservation.preserveAt."/persist".users.<name>` in the NixOS
+configuration, with no Home Manager involved. A path a user's aspect emits
+stays with that user, so each user exposes its paths to the host with
+provenance, and the host groups them by the user who sent them:
+
+```nix
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users = { alice = { }; bob = { }; };
+  den.quirks.preserveHome.description = "Home paths each user keeps";
+
+  den.aspects.alice.preserveHome = [ ".ssh" ];
+
+  den.policies.share-preserve-home = { user, ... }: [
+    (pipe.from "preserveHome" [ pipe.withProvenance pipe.expose ])
+  ];
+  den.schema.user.includes = [ den.policies.share-preserve-home ];
+
+  # Import Preservation's NixOS module on the host for this option.
+  den.aspects.igloo.nixos = { preserveHome, ... }: {
+    preservation.preserveAt."/persist".users = lib.mapAttrs
+      (_: entries: { directories = map (entry: entry.value) entries; })
+      (lib.groupBy (entry: entry.source.user.name) preserveHome);
+  };
+}
+```
+
+`preservation.preserveAt."/persist".users` is `{ alice.directories = [ ".ssh" ]; }`:
+`bob` set no paths and gets no entry. Without `pipe.withProvenance`, the host
+receives bare paths and can't tell whose they are. Without the policy, the
+host receives nothing. See [Cross-Scope Pipes](/guides/quirks-cross-scope/)
+for `expose` and provenance.
+
 ## Overlays contributed by the aspects that need them
 
 Use this when a feature needs a [Nixpkgs overlay](https://nixos.org/manual/nixpkgs/unstable/#chap-overlays).
