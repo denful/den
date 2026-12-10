@@ -281,9 +281,6 @@ let
         ;
       ctxNames = mkScopeId scopedCtx;
       ctxKey = if isFanOut then "${targetKind}/{${ctxNames}}" else targetKind;
-      scopeHandlersForCtx = constantHandler (
-        scopedCtx // lib.optionalAttrs (entityClass != null) { class = entityClass; }
-      );
       policyIncludes = schemaEffect.__policyIncludes or [ ];
       resolveIncludes = schemaEffect.schema.includes or [ ];
       policyAspectPaths = map identity.key (includeAspects ++ policyIncludes ++ resolveIncludes);
@@ -300,8 +297,10 @@ let
         { isFirst, newAspectIds }:
         let
           newIdSet = lib.genAttrs newAspectIds (_: true);
-          # Policy and schema includes are recorded as seen but never supplemented.
-          newAspectValues = builtins.filter (a: newIdSet ? ${identity.key a}) includeAspects;
+          # Every resolution's includes apply, so none depends on which policy fired first.
+          newAspectValues = builtins.filter (a: newIdSet ? ${identity.key a}) (
+            includeAspects ++ policyIncludes ++ resolveIncludes
+          );
         in
         if isFirst then
           fx.bind (fx.send "resolve-schema-entity" {
@@ -320,7 +319,24 @@ let
             sourcePolicyName = schemaEffect.__sourcePolicyName or null;
           }) (results: fx.bind (repassBound targetKind scopedCtx ctxNames) (_: fx.pure results))
         else if newAspectValues != [ ] then
-          mkSupplementalResolution scopeHandlersForCtx ctxNames prevResults newAspectValues
+          # Re-enter the entity's own scope: emitted from the parent's, the
+          # includes would land on the parent instead of the entity.
+          fx.bind fx.effects.state.get (
+            st:
+            fx.bind
+              (fx.send "push-scope" {
+                inherit scopedCtx entityClass;
+                parentScope = st.currentScope;
+                sourcePolicyName = schemaEffect.__sourcePolicyName or null;
+                entityKind = targetKind;
+              })
+              (
+                pushed:
+                fx.bind (mkSupplementalResolution pushed.scopeHandlers pushed.scopeId prevResults newAspectValues) (
+                  results: fx.bind (fx.send "restore-scope" { parentScope = st.currentScope; }) (_: fx.pure results)
+                )
+              )
+          )
         else
           fx.pure prevResults
       );
