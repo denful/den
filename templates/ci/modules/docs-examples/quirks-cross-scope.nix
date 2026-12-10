@@ -397,8 +397,9 @@ in
       ];
     };
     # Relayed through tux, the pet's value keeps the pet as its source,
-    # whether either value is config-dependent, and through a transform at
-    # tux. A fold at tux makes its one result tux's. Each user runs the same
+    # whether either value is config-dependent, and through a transform or a
+    # filter at tux (the filter drops tux's own 22). A fold at tux makes its
+    # one result tux's. Each user runs the same
     # stages before expose. Needs den's expose-provenance fix.
     test-relayed-value-source-through-middle-stages = {
       expr =
@@ -459,6 +460,11 @@ in
             {
               petPort = 9999;
               tuxOwn = 22;
+              stages = pipe: [ (pipe.filter (n: n != 22)) ];
+            }
+            {
+              petPort = 9999;
+              tuxOwn = 22;
               stages = pipe: [ (pipe.fold (acc: n: acc + n) 0) ];
             }
           ];
@@ -477,6 +483,10 @@ in
           "pet:rex:10000"
           "pingu:2223"
           "tux:23"
+        ]
+        [
+          "pet:rex:9999"
+          "pingu:2222"
         ]
         [
           "pingu:2222"
