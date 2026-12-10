@@ -226,9 +226,84 @@ let
     in
     (host cfg "igloo").environment.etc ? flag;
 
+  # "What present means": an aspect that only contributes quirk data.
+  quirkOnly =
+    extra:
+    let
+      cfg = evaluate { inherit (inputs) den nixpkgs; } [
+        (
+          { den, ... }:
+          {
+            den.migrations.user-host-content.acknowledged = true;
+            den.default.includes = [ den.batteries.define-user ];
+            den.default.nixos.system.stateVersion = "25.11";
+            den.hosts.x86_64-linux.igloo.users.tux = { };
+            den.quirks.ports.description = "Ports to open";
+            den.aspects.ssh-port.ports = [ 22 ];
+            den.aspects.tux.includes = [ den.aspects.ssh-port ];
+            den.aspects.igloo.nixos =
+              { host, ... }:
+              {
+                environment.etc."ssh-port-present".text =
+                  if host.hasAspect den.aspects.ssh-port then "yes" else "no";
+              };
+            den.aspects.tux.user =
+              { user, ... }:
+              {
+                description = if user.hasAspect den.aspects.ssh-port then "yes" else "no";
+              };
+          }
+        )
+        extra
+      ];
+      igloo = host cfg "igloo";
+    in
+    {
+      onUser = igloo.users.users.tux.description;
+      onHost = igloo.environment.etc."ssh-port-present".text;
+    };
 in
 {
   flake.tests.docs-structural-introspection = {
+    # A quirk-only aspect counts in the entity whose scope emits it (tux),
+    # not in the host it is exposed to; a host with user-aspects counts it
+    # too. Needs den's quirk-only hasAspect fix (#873).
+    test-quirk-only-aspect-presence = {
+      expr = {
+        emitting = quirkOnly { };
+        exposed = quirkOnly (
+          { den, ... }:
+          {
+            den.policies.share-ports =
+              { user, ... }:
+              [
+                (den.lib.policy.pipe.from "ports" [ den.lib.policy.pipe.expose ])
+              ];
+            den.schema.user.includes = [ den.policies.share-ports ];
+          }
+        );
+        userAspects = quirkOnly (
+          { den, ... }:
+          {
+            den.aspects.igloo.includes = [ den.batteries.user-aspects ];
+          }
+        );
+      };
+      expected = {
+        emitting = {
+          onUser = "yes";
+          onHost = "no";
+        };
+        exposed = {
+          onUser = "yes";
+          onHost = "no";
+        };
+        userAspects = {
+          onUser = "yes";
+          onHost = "yes";
+        };
+      };
+    };
     test-registry-and-delivery = {
       expr = read [ ];
       expected = {
