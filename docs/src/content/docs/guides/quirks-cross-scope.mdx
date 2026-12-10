@@ -141,17 +141,19 @@ host's users sit below it, not beside it, so from a host,
 
 Put `withProvenance` in the receiving pipe to read sources; every entry is
 then `{ value; source; }`, and exposed values keep the source of the scope that
-exposed them. Without it, every entry is a bare value.
+exposed them. Without it, every entry is a bare value. `withProvenance` on the
+exposing side has no effect, and a value relayed up more than one level keeps
+the source of the scope it started in.
 
 To give a host its users' values together with who sent them, have each user
-expose them with provenance, and let the host read its pool with provenance.
-The host then reads `entry.source.user.name`; its own values, if any, have the
-host as their source:
+expose them, and let the host read its pool with provenance. The host then
+reads `entry.source.user.name`; its own values, if any, have the host as their
+source:
 
 ```nix
 # Partial. A policy on every user, and one on the receiving host.
 den.policies.share-user-ports = { user, ... }: [
-  (pipe.from "userPorts" [ pipe.withProvenance pipe.expose ])
+  (pipe.from "userPorts" [ pipe.expose ])
 ];
 den.schema.user.includes = [ den.policies.share-user-ports ];
 
@@ -175,8 +177,9 @@ den.policies.pull-user-ports = { host, ... }:
   ];
 ```
 
-An expose pipe can't also pull: `collect` or `collectAll` inside a pipe that
-ends in `pipe.expose` is an error that names the stage. In a host consumer of
+An exposing pipe can't also pull: `collect` or `collectAll` inside a pipe that
+ends in `pipe.expose` is an error that names the stage. Collect in the
+receiving scope instead. In a host consumer of
 the `collectAll` form, keep using `entry.source.host.name` for local host
 entries, whose source has no `user` binding.
 

@@ -268,6 +268,11 @@ pipe.from "prefs" [
 ]
 ```
 
+The receiving pipe decides the shape of exposed values: with
+`pipe.withProvenance` in the parent's pipe they arrive as `{ value; source; }`,
+otherwise bare; `withProvenance` before `pipe.expose` has no effect.
+`pipe.collect` or `pipe.collectAll` in an exposing pipe is an error.
+
 Exposed data merges with the parent scope's own local pipe data. Multiple
 children expose into the same parent, and their data is concatenated: a host
 emitting `"from-host"` with users exposing `"from-tux"` and `"from-pingu"`
@@ -357,8 +362,9 @@ With `[ 1 2 ]` and `[ (pipe.transform (n: n * 10)) (pipe.to [ den.aspects.target
 
 Tag each entry with its source scope context. Consumers receive
 `{ value; source; }` records where `source` is the full context attrset
-of the originating scope. Works with both local quirks and collected
-data — local entries get the current scope as their source.
+of the originating scope. Works with local, collected and exposed data — local
+entries get the current scope as their source, and exposed entries the scope
+that exposed them.
 
 ```nix
 pipe.from "http-backends" [

@@ -270,10 +270,7 @@ let
       # "provenance": the documented form. "tag": the user writes its login into
       # each entry, which works before provenance survives expose.
       userStages = {
-        provenance = [
-          pipe.withProvenance
-          pipe.expose
-        ];
+        provenance = [ pipe.expose ];
         tag = [ ];
         none = [ ];
       };
@@ -359,8 +356,8 @@ in
         };
       };
     };
-    # Pending den-42's pipe fix: the documented form, grouping by
-    # entry.source.user.userName, gives the same.
+    # The documented form, grouping by entry.source.user.userName, gives the
+    # same. Needs den's expose-provenance fix.
     test-per-user-paths-by-provenance = {
       expr = preservedUsers [ (perUserPaths { }) ];
       expected = {
