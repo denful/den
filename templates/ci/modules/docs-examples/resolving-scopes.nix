@@ -466,5 +466,23 @@ in
         false
       ];
     };
+
+    # The folded plain-form example: resolve.withIncludes on tux and plain
+    # resolve on pingu, both bound under `user`, match the `.to` forms.
+    test-plain-withincludes-fold = {
+      expr = admins (
+        den:
+        { host, ... }:
+        [
+          (den.lib.policy.resolve.withIncludes [ den.aspects.admin ] { user = host.users.tux; })
+          (den.lib.policy.resolve { user = host.users.pingu; })
+        ]
+      );
+      expected = {
+        pingu = false;
+        tux = true;
+        host = null;
+      };
+    };
   };
 }
