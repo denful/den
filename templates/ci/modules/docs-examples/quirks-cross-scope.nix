@@ -267,7 +267,15 @@ let
         {
           environment.etc."user-ports.json".text = builtins.toJSON (
             lib.sort builtins.lessThan (
-              map (e: "${e.source.user.name or "host:${e.source.host.name}"}:${toString e.value}") userPorts
+              map (
+                e:
+                "${
+                  if e.source ? pet then
+                    "pet:${e.source.pet.name}"
+                  else
+                    e.source.user.name or "host:${e.source.host.name}"
+                }:${toString e.value}"
+              ) userPorts
             )
           );
         };
@@ -320,18 +328,13 @@ in
         ];
       };
     };
-    # Pending den-42's pipe fix: withProvenance survives expose, so the host
-    # sees { value; source; } and groups by the exposing user.
-    # Pending den-42's pipe fix: the host's own value, read through the same
-    # receiving pipe, has the host as its source.
+    # The host's own value, read through the same receiving pipe, has the
+    # host as its source. Needs den's expose-provenance fix.
     test-host-own-value-has-host-source = {
       expr = entries [
         userPorts
         { den.aspects.igloo.userPorts = 80; }
-        (userExpose (pipe: [
-          pipe.withProvenance
-          pipe.expose
-        ]))
+        (userExpose (pipe: [ pipe.expose ]))
       ] "user-ports.json";
       expected = [
         "host:igloo:80"
@@ -339,21 +342,62 @@ in
         "tux:22"
       ];
     };
+    # The host's receiving withProvenance gives exposed values the exposing
+    # user as their source; the user pipe has no withProvenance. Needs den's
+    # expose-provenance fix.
     test-host-reads-exposed-provenance = {
       expr = entries [
         userPorts
-        (userExpose (pipe: [
-          pipe.withProvenance
-          pipe.expose
-        ]))
+        (userExpose (pipe: [ pipe.expose ]))
       ] "user-ports.json";
       expected = [
         "pingu:2222"
         "tux:22"
       ];
     };
-    # Pending den-42's pipe fix: collect (or collectAll) inside an expose pipe
-    # is an error. The control is the same pipe without the collect stage,
+    # Two levels: a pet entity under tux exposes to tux, and tux exposes to
+    # igloo; the pet's value keeps the pet's scope as its source. Needs den's
+    # expose-provenance fix.
+    test-relayed-value-keeps-first-source = {
+      expr = entries [
+        userPorts
+        (userExpose (pipe: [ pipe.expose ]))
+        (
+          { den, lib, ... }:
+          {
+            den.schema.pet = {
+              isEntity = true;
+              parent = "user";
+            };
+            den.policies.tux-pets =
+              { user, ... }:
+              lib.optional (user.name == "tux") (den.lib.policy.resolve.to "pet" { pet.name = "rex"; });
+            den.policies.pet-share =
+              { pet, ... }:
+              [
+                (den.lib.policy.pipe.from "userPorts" [ den.lib.policy.pipe.expose ])
+              ];
+            den.aspects.pet-port =
+              { pet, ... }:
+              {
+                userPorts = 9999;
+              };
+            den.schema.user.includes = [ den.policies.tux-pets ];
+            den.schema.pet.includes = [
+              den.policies.pet-share
+              den.aspects.pet-port
+            ];
+          }
+        )
+      ] "user-ports.json";
+      expected = [
+        "pet:rex:9999"
+        "pingu:2222"
+        "tux:22"
+      ];
+    };
+    # collect (or collectAll) inside an exposing pipe is an error. Needs den's
+    # expose-provenance fix. The control is the same pipe without the collect stage,
     # forced through the same consumer.
     test-collect-inside-expose-throws = {
       expr =
@@ -370,18 +414,13 @@ in
           [
             (pipe: [
               (pipe.collect ({ user, ... }: true))
-              pipe.withProvenance
               pipe.expose
             ])
             (pipe: [
               (pipe.collectAll ({ user, ... }: true))
-              pipe.withProvenance
               pipe.expose
             ])
-            (pipe: [
-              pipe.withProvenance
-              pipe.expose
-            ])
+            (pipe: [ pipe.expose ])
           ];
       expected = [
         true

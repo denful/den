@@ -149,9 +149,9 @@ Some modules keep per-user settings in a host option. For example,
 directories and files from `preservation.preserveAt."/persist".users.<login>`
 in the NixOS configuration, with no Home Manager involved; add it as an input
 for this recipe. A path a user's
-aspect emits stays with that user, so each user exposes its paths to the host
-with provenance, the host reads its pool with provenance, and groups the paths
-by the user who sent them. Group by `userName`, the OS account name: Den's
+aspect emits stays with that user, so each user exposes its paths to the host,
+and the host reads its pool with provenance and groups the paths by the user
+who sent them. Group by `userName`, the OS account name: Den's
 `name` for the user can differ from it.
 
 ```nix
@@ -177,7 +177,7 @@ in
   };
 
   den.policies.share-preserve-home = { user, ... }: [
-    (pipe.from "preserveHome" [ pipe.withProvenance pipe.expose ])
+    (pipe.from "preserveHome" [ pipe.expose ])
   ];
   den.schema.user.includes = [ den.policies.share-preserve-home ];
 
