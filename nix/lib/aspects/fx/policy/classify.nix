@@ -48,9 +48,38 @@ let
   classifyPolicyResult =
     r:
     let
+      opensNoEntity =
+        e:
+        e.value == { }
+        || (
+          e.__targetKind or null == null
+          && !builtins.any (k: schemaEntityKindsSet ? ${k}) (builtins.attrNames e.value)
+        );
+      # Includes on a resolve that opens no entity scope would have nowhere to go.
+      checked = map (
+        e:
+        if
+          builtins.isAttrs e
+          && (e.__policyEffect or "") == "resolve"
+          && (e.includes or [ ]) != [ ]
+          && opensNoEntity e
+        then
+          throw ''
+            den: policy `${r.policyName}` returns `resolve.withIncludes`, but this resolve doesn't say which user or host to configure, so those includes have nowhere to go. Do one of:
+
+              include them where the policy runs:     den.lib.policy.include <aspect>
+              attach them to an entity you resolve:   resolve.withIncludes [ ... ] { user = <the user>; }
+
+            Its bindings were: ${
+              if e.value == { } then "none" else lib.concatStringsSep ", " (builtins.attrNames e.value)
+            }.
+          ''
+        else
+          e
+      ) r.effects;
       resolveEffects = builtins.filter (
         e: builtins.isAttrs e && (e.__policyEffect or "") == "resolve" && e.value != { }
-      ) r.effects;
+      ) checked;
       resolveClassified = map classifyResolve resolveEffects;
     in
     {
