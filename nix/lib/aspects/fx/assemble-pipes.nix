@@ -238,18 +238,32 @@ let
   #   seed       scopeId -> raw -> wrapped (tag a fresh value at a given scope —
   #                                         fold/append/for re-tag, collect tags
   #                                         each value with its SOURCE scope)
+  # A value exposed up from a child carries the scope that exposed it, so a
+  # receiver with withProvenance reports that scope; any other reader gets the
+  # bare value. Internal, so user data shaped { value; source; } is never taken
+  # for one.
+  isExposed = v: builtins.isAttrs v && v ? __exposedFrom;
+  unwrapExposed = v: if isExposed v then v.__exposedValue else v;
   idFunctor = {
     unwrap = v: v;
     rewrap = _old: raw: raw;
-    seed = _scope: raw: raw;
+    seed = _scope: unwrapExposed;
   };
   pvFunctor = {
     unwrap = v: v.__pv;
     rewrap = old: raw: old // { __pv = raw; };
-    seed = scope: raw: {
-      __pv = raw;
-      __ps = scope;
-    };
+    seed =
+      scope: raw:
+      if isExposed raw then
+        {
+          __pv = raw.__exposedValue;
+          __ps = raw.__exposedFrom;
+        }
+      else
+        {
+          __pv = raw;
+          __ps = scope;
+        };
   };
 
   # A config thunk marker (bare or provenance-tagged) is a value that does not
@@ -305,21 +319,21 @@ let
   applyStage = applyStageWith idFunctor null;
 
   # Apply all transform stages from a pipe effect.
+  transformStageNames = [
+    "filter"
+    "transform"
+    "fold"
+    "append"
+    "for"
+  ];
   applyTransformStages =
     values: stages:
     let
       transformStages = builtins.filter (
-        s:
-        builtins.elem (s.__pipeStage or "") [
-          "filter"
-          "transform"
-          "fold"
-          "append"
-          "for"
-        ]
+        s: builtins.elem (s.__pipeStage or "") transformStageNames
       ) stages;
     in
-    builtins.foldl' applyStage values transformStages;
+    builtins.foldl' applyStage (map unwrapExposed values) transformStages;
 
   # Find sibling scopes matching a predicate.
   # Siblings = scopes sharing the same parent in scopeParent.
@@ -783,15 +797,24 @@ let
                 transformed =
                   if refused != [ ] then
                     throw "den: `pipe.${lib.head refused}` in a pipe that exposes (`${pipeName}`): an exposing pipe sends its own values up to its parent and pulls from no other scope. Collect in the receiving scope instead, e.g. from a host `pipe.collectAll` with a predicate naming its users."
-                  else if builtins.elem "withProvenance" stageNames then
-                    # Values this scope emits carry its context; relayed ones keep theirs.
-                    map (v: {
-                      value = v;
-                      source = scopeCtx;
-                    }) (applyTransformStages resolvedBase stages)
-                    ++ applyTransformStages exposedValues stages
                   else
-                    applyTransformStages (resolvedBase ++ exposedValues) stages;
+                    # Tagged with the exposing scope; one relayed from deeper keeps its own.
+                    map
+                      (
+                        v:
+                        if builtins.isAttrs v && v ? __pv && v ? __ps then
+                          {
+                            __exposedFrom = v.__ps;
+                            __exposedValue = v.__pv;
+                          }
+                        else
+                          v
+                      )
+                      (
+                        builtins.foldl' (applyStageWith pvFunctor scopeId) (map (pvFunctor.seed scopeId) (
+                          resolvedBase ++ exposedValues
+                        )) (builtins.filter (s: builtins.elem (s.__pipeStage or "") transformStageNames) stages)
+                      );
               in
               acc
               // {
@@ -1056,7 +1079,7 @@ let
                     combinedBase
                   else if untargetedEffects == [ ] then
                     # All effects are targeted, expose, or pipe.as — scope-wide data is base values unchanged.
-                    combinedBase
+                    map unwrapExposed combinedBase
                   else
                     applyPipeEffects {
                       inherit
