@@ -199,9 +199,112 @@ let
       inherit hubs;
     };
   };
+  # "Collect with provenance": who can pull user values. Hosts igloo (users
+  # tux, pingu) and iceberg (user carol); each user emits one port.
+  userPorts =
+    { den, lib, ... }:
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo.users = {
+        tux = { };
+        pingu = { };
+      };
+      den.hosts.x86_64-linux.iceberg.users.carol = { };
+      den.quirks.userPorts.description = "Ports users serve";
+      den.aspects.tux.userPorts = 22;
+      den.aspects.pingu.userPorts = 2222;
+      den.aspects.carol.userPorts = 8022;
+    };
+  # The host pulls with the given stage and lists "user:port" for entries
+  # that came from a user scope.
+  hostPull =
+    stage:
+    { den, lib, ... }:
+    {
+      den.policies.pull-user-ports =
+        { host, ... }:
+        [
+          (den.lib.policy.pipe.from "userPorts" [
+            (stage den.lib.policy.pipe host)
+            den.lib.policy.pipe.withProvenance
+          ])
+        ];
+      den.aspects.igloo.includes = [ den.policies.pull-user-ports ];
+      den.aspects.igloo.nixos =
+        { userPorts, ... }:
+        {
+          environment.etc."user-ports.json".text = builtins.toJSON (
+            lib.sort builtins.lessThan (
+              map (e: "${e.source.user.name}:${toString e.value}") (
+                builtins.filter (e: e.source ? user) userPorts
+              )
+            )
+          );
+        };
+    };
+  # A user pulls from its sibling users with collect.
+  userPull =
+    { den, lib, ... }:
+    {
+      den.policies.pull-sibling-ports =
+        { user, ... }:
+        [
+          (den.lib.policy.pipe.from "userPorts" [
+            (den.lib.policy.pipe.collect ({ user, ... }: true))
+            den.lib.policy.pipe.withProvenance
+          ])
+        ];
+      den.aspects.tux.includes = [ den.policies.pull-sibling-ports ];
+      den.aspects.tux.user =
+        { userPorts, ... }:
+        {
+          description = builtins.toJSON (
+            # A user description may not contain colons.
+            lib.sort builtins.lessThan (
+              map (e: "${e.source.user.name or "local"}=${toString e.value}") userPorts
+            )
+          );
+        };
+    };
 in
 {
   flake.tests.docs-quirks-cross-scope = {
+    # From a host, collect finds no user scopes (they are children, not
+    # siblings); collectAll narrowed to this host's users finds them.
+    test-host-pulls-user-values = {
+      expr = {
+        collect = entries [
+          userPorts
+          (hostPull (pipe: _: pipe.collect ({ user, ... }: true)))
+        ] "user-ports.json";
+        collectAll = entries [
+          userPorts
+          (hostPull (pipe: receiver: pipe.collectAll ({ user, host, ... }: host.name == receiver.name)))
+        ] "user-ports.json";
+      };
+      expected = {
+        collect = [ ];
+        collectAll = [
+          "pingu:2222"
+          "tux:22"
+        ];
+      };
+    };
+    # A user collects from its sibling users with { user, ... }: true: tux
+    # gets pingu's port beside its own, and not carol's on another host.
+    test-user-collects-from-sibling-users = {
+      expr =
+        builtins.fromJSON
+          (host (plain [
+            userPorts
+            userPull
+          ]) "igloo").users.users.tux.description;
+      expected = [
+        "pingu=2222"
+        "tux=22"
+      ];
+    };
+
     test-expose-retains-both-contributions = {
       expr = entries [ exposure ] "editors.json";
       expected = [

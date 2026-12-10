@@ -132,10 +132,27 @@ predicate. `{ host, ... }: true` matches host scopes. A user scope’s
 
 Add `pipe.withProvenance` to record the source. In this recipe the
 consumer reads `entry.value` for the port and `entry.source.host.name`
-for the host name. The `source` field holds the originating scope’s context. To pull
-from user scopes, use `{ user, ... }: true` as the collection predicate
-and read `entry.source.user.name` for collected entries. In a host
-consumer, keep using `entry.source.host.name` for local host entries,
+for the host name. The `source` field holds the originating scope’s context.
+
+`collect` reaches only siblings. A user can collect from the other users on
+its host with `{ user, ... }: true` and read `entry.source.user.name`. A
+host's users sit below it, not beside it, so from a host,
+`pipe.collect ({ user, ... }: true)` finds nothing. To pull a host's own users'
+values with their source, use `pipe.collectAll` narrowed to this host's users:
+
+```nix
+# Partial. A policy on the receiving host.
+den.policies.pull-user-ports = { host, ... }:
+  let receiver = host; in [
+    (pipe.from "userPorts" [
+      (pipe.collectAll ({ user, host, ... }: host.name == receiver.name))
+      pipe.withProvenance
+    ])
+  ];
+```
+
+Or have each user send its values up with [`pipe.expose`](#upward-pipeexpose).
+In a host consumer, keep using `entry.source.host.name` for local host entries,
 whose source has no `user` binding.
 
 ### Collect with filtering
