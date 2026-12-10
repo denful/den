@@ -774,8 +774,24 @@ let
                 # Child-exposed data is already concrete — each child resolved its
                 # own at its own node — so include it as-is for transform stages.
                 exposedValues = exposedForScope.${pipeName} or [ ];
-                combinedBase = resolvedBase ++ exposedValues;
-                transformed = applyTransformStages combinedBase (effect.stages or [ ]);
+                stages = effect.stages or [ ];
+                stageNames = map (s: s.__pipeStage or "") stages;
+                refused = builtins.filter (t: builtins.elem t stageNames) [
+                  "collect"
+                  "collectAll"
+                ];
+                transformed =
+                  if refused != [ ] then
+                    throw "den: `pipe.${lib.head refused}` in a pipe that exposes (`${pipeName}`): an exposing pipe sends its own values up to its parent and pulls from no other scope. Collect in the receiving scope instead, e.g. from a host `pipe.collectAll` with a predicate naming its users."
+                  else if builtins.elem "withProvenance" stageNames then
+                    # Values this scope emits carry its context; relayed ones keep theirs.
+                    map (v: {
+                      value = v;
+                      source = scopeCtx;
+                    }) (applyTransformStages resolvedBase stages)
+                    ++ applyTransformStages exposedValues stages
+                  else
+                    applyTransformStages (resolvedBase ++ exposedValues) stages;
               in
               acc
               // {
