@@ -396,19 +396,22 @@ in
         "tux:22"
       ];
     };
-    # The exception: when the middle scope (tux) has a config-dependent value
-    # of its own, the pet's value relayed through it reports tux as its
-    # source. The control: a config-dependent value from the pet, relayed
-    # through a tux with only plain values, keeps the pet. Needs den's
-    # expose-provenance fix.
-    test-relayed-through-config-scope-reports-middle = {
+    # Relayed through tux, the pet's value keeps the pet as its source,
+    # whether either value is config-dependent, and through a transform at
+    # tux. A fold at tux makes its one result tux's. Each user runs the same
+    # stages before expose. Needs den's expose-provenance fix.
+    test-relayed-value-source-through-middle-stages = {
       expr =
         map
           (
-            { petPort, tuxOwn }:
+            {
+              petPort,
+              tuxOwn,
+              stages ? (_: [ ]),
+            }:
             entries [
               userPorts
-              (userExpose (pipe: [ pipe.expose ]))
+              (userExpose (pipe: stages pipe ++ [ pipe.expose ]))
               { den.aspects.tux.userPorts = lib.mkForce tuxOwn; }
               (
                 { den, lib, ... }:
@@ -448,17 +451,36 @@ in
               petPort = { config, ... }: 9999;
               tuxOwn = 22;
             }
+            {
+              petPort = 9999;
+              tuxOwn = 22;
+              stages = pipe: [ (pipe.transform (n: n + 1)) ];
+            }
+            {
+              petPort = 9999;
+              tuxOwn = 22;
+              stages = pipe: [ (pipe.fold (acc: n: acc + n) 0) ];
+            }
           ];
       expected = [
         [
+          "pet:rex:9999"
           "pingu:2222"
           "tux:22"
-          "tux:9999"
         ]
         [
           "pet:rex:9999"
           "pingu:2222"
           "tux:22"
+        ]
+        [
+          "pet:rex:10000"
+          "pingu:2223"
+          "tux:23"
+        ]
+        [
+          "pingu:2222"
+          "tux:10021"
         ]
       ];
     };
