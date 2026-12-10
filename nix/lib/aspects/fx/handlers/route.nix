@@ -1,6 +1,10 @@
 # Effect handler: register-route
 # Registers route specs with scope-aware dedup.
-{ lib, ... }:
+{
+  lib,
+  den ? { },
+  ...
+}:
 let
   inherit (import ./state-util.nix) scopedAppend;
 
@@ -23,7 +27,19 @@ let
         route = param // {
           sourceScopeId = param.sourceScopeId or scope;
         };
-        key = routeKey scope route;
+        # A route moves class content; a quirk's values never travel that way.
+        quirk = lib.findFirst (c: (den.quirks or { }) ? ${c}) null [
+          (route.fromClass or "")
+          (route.intoClass or "")
+        ];
+        key =
+          if quirk != null then
+            throw ''
+              den: a route from `${route.fromClass or "?"}` to `${route.intoClass or "?"}` names the quirk `${quirk}`, but a route moves class content and a quirk's values don't travel that way.
+              To send a user's `${quirk}` values to its host, expose them from the user: `pipe.from "${quirk}" [ pipe.expose ]`. Or read `${quirk}` in the user's own host-class module, which reaches the host under user-aspects.
+            ''
+          else
+            routeKey scope route;
         registeredRoutes = (state.registeredRouteKeys or (_: { })) null;
         alreadyRegistered = registeredRoutes ? ${key};
       in

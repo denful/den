@@ -199,7 +199,7 @@ in
       }
     );
 
-    # Forwarded into the host by a route of the user's quirk bucket.
+    # A route can't carry a quirk's values; naming one is refused.
     test-forwarded-by-route = denTest (
       { den, igloo, ... }@args:
       {
@@ -233,11 +233,9 @@ in
           hostSees = igloo.probe.quirkOnly;
           userSees = igloo.users.users.tux.description;
         };
-        # Counts only where emitted: the user's scope, not the host it reaches.
-        expected = {
-          collected = "[]";
-          hostSees = false;
-          userSees = "has";
+        expectedError = {
+          type = "ThrownError";
+          msg = "names the quirk `diskoConfig`";
         };
       }
     );
