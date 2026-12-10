@@ -66,6 +66,11 @@ No new scope opens: the value joins the scope the policy runs in. Den calls this
 **enrichment**. The [Policies](/explanation/policies/#enrichment-vs-entity-resolution)
 page has another example.
 
+Read such a value on the aspect function, as `describe` does above. Den applies
+that function only where every value it asks for is bound. A class module such
+as `nixos = { greeting, ... }:` doesn't skip; see
+[A missing entity](/explanation/class-modules/#a-missing-entity).
+
 ## Configure another entity
 
 Hosts, users and homes are **entity kinds**, and so is any kind you

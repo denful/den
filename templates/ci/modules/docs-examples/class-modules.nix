@@ -23,6 +23,21 @@ let
     }).config;
   igloo = cfg: cfg.flake.nixosConfigurations.igloo.config;
   tuxHm = cfg: (igloo cfg).home-manager.users.tux;
+  # One host gets `networks` from a policy; iceberg does not.
+  networksOn =
+    foo:
+    { den, lib, ... }:
+    {
+      den.hosts.x86_64-linux.iceberg = { };
+      den.policies.networks-to-host =
+        { host, ... }:
+        lib.optional (host.name == "igloo") (den.lib.policy.resolve { networks = [ "lan" ]; });
+      den.aspects.foo = foo;
+      den.schema.host.includes = [
+        den.policies.networks-to-host
+        den.aspects.foo
+      ];
+    };
   try =
     v:
     let
@@ -32,6 +47,30 @@ let
 in
 {
   flake.tests.docs-class-modules = {
+    # A value published by `resolve`, taken on the aspect function: igloo
+    # gets it, iceberg (no `networks`) skips the aspect.
+    test-published-value-on-aspect-function-skips = {
+      expr =
+        let
+          cfg = evaluate [
+            (networksOn (
+              { networks, ... }:
+              {
+                nixos.environment.etc.networks.text = builtins.concatStringsSep "," networks;
+              }
+            ))
+          ];
+        in
+        map (name: cfg.flake.nixosConfigurations.${name}.config.environment.etc.networks.text or null) [
+          "igloo"
+          "iceberg"
+        ];
+      expected = [
+        "lan"
+        null
+      ];
+    };
+
     test-two-layer-and-flat-agree = {
       expr =
         map
@@ -381,6 +420,25 @@ in
     };
   };
   flake.tests.docs-class-modules-nix-unit = {
+    # The same value taken on the class module: iceberg fails.
+    test-published-value-on-class-module-fails = {
+      expr =
+        (evaluate [
+          (networksOn {
+            nixos =
+              { networks, ... }:
+              {
+                environment.etc.networks.text = builtins.concatStringsSep "," networks;
+              };
+          })
+        ]).flake.nixosConfigurations.iceberg.config.environment.etc.networks.text;
+      expectedError = {
+        type = "EvalError";
+        # Nix colours the name in the message, so match around it.
+        msg = "attribute .*networks.* missing";
+      };
+    };
+
     test-missing-ellipsis = {
       expr = (
         (igloo (evaluate [
