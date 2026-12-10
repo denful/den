@@ -137,8 +137,22 @@ for the host name. The `source` field holds the originating scope’s context.
 `collect` reaches only siblings. A user can collect from the other users on
 its host with `{ user, ... }: true` and read `entry.source.user.name`. A
 host's users sit below it, not beside it, so from a host,
-`pipe.collect ({ user, ... }: true)` finds nothing. To pull a host's own users'
-values with their source, use `pipe.collectAll` narrowed to this host's users:
+`pipe.collect ({ user, ... }: true)` finds nothing.
+
+To give a host its users' values together with who sent them, have each user
+expose them with provenance. Each value reaches the host as `{ value; source; }`,
+where `source` is the user's context, so the host reads `entry.source.user.name`:
+
+```nix
+# Partial. A policy on every user.
+den.policies.share-user-ports = { user, ... }: [
+  (pipe.from "userPorts" [ pipe.withProvenance pipe.expose ])
+];
+den.schema.user.includes = [ den.policies.share-user-ports ];
+```
+
+The alternative is to pull from the host with `collectAll`, narrowed to this
+host's users:
 
 ```nix
 # Partial. A policy on the receiving host.
@@ -151,9 +165,10 @@ den.policies.pull-user-ports = { host, ... }:
   ];
 ```
 
-Or have each user send its values up with [`pipe.expose`](#upward-pipeexpose).
-In a host consumer, keep using `entry.source.host.name` for local host entries,
-whose source has no `user` binding.
+An expose pipe can't also pull: `collect` or `collectAll` inside a pipe that
+ends in `pipe.expose` is an error that names the stage. In a host consumer of
+the `collectAll` form, keep using `entry.source.host.name` for local host
+entries, whose source has no `user` binding.
 
 ### Collect with filtering
 

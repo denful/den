@@ -242,6 +242,26 @@ let
           );
         };
     };
+  # Each user exposes its values with provenance (stages given), and igloo
+  # lists "user:port" from each entry's source.
+  userExpose =
+    stages:
+    { den, lib, ... }:
+    {
+      den.policies.share-user-ports =
+        { user, ... }:
+        [
+          (den.lib.policy.pipe.from "userPorts" (stages den.lib.policy.pipe))
+        ];
+      den.schema.user.includes = [ den.policies.share-user-ports ];
+      den.aspects.igloo.nixos =
+        { userPorts, ... }:
+        {
+          environment.etc."user-ports.json".text = builtins.toJSON (
+            lib.sort builtins.lessThan (map (e: "${e.source.user.name}:${toString e.value}") userPorts)
+          );
+        };
+    };
   # A user pulls from its sibling users with collect.
   userPull =
     { den, lib, ... }:
@@ -289,6 +309,58 @@ in
           "tux:22"
         ];
       };
+    };
+    # Pending den-42's pipe fix: withProvenance survives expose, so the host
+    # sees { value; source; } and groups by the exposing user.
+    test-host-reads-exposed-provenance = {
+      expr = entries [
+        userPorts
+        (userExpose (pipe: [
+          pipe.withProvenance
+          pipe.expose
+        ]))
+      ] "user-ports.json";
+      expected = [
+        "pingu:2222"
+        "tux:22"
+      ];
+    };
+    # Pending den-42's pipe fix: collect (or collectAll) inside an expose pipe
+    # is an error. The control is the same pipe without the collect stage,
+    # forced through the same consumer.
+    test-collect-inside-expose-throws = {
+      expr =
+        map
+          (
+            stages:
+            !(builtins.tryEval (
+              builtins.deepSeq (entries [
+                userPorts
+                (userExpose stages)
+              ] "user-ports.json") true
+            )).success
+          )
+          [
+            (pipe: [
+              (pipe.collect ({ user, ... }: true))
+              pipe.withProvenance
+              pipe.expose
+            ])
+            (pipe: [
+              (pipe.collectAll ({ user, ... }: true))
+              pipe.withProvenance
+              pipe.expose
+            ])
+            (pipe: [
+              pipe.withProvenance
+              pipe.expose
+            ])
+          ];
+      expected = [
+        true
+        true
+        false
+      ];
     };
     # A user collects from its sibling users with { user, ... }: true: tux
     # gets pingu's port beside its own, and not carol's on another host.
