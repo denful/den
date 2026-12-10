@@ -117,6 +117,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Policies', slug: 'policies' },
 						{ label: 'Activating policies', slug: 'policies/activating-policies' },
+						{ label: 'Resolving scopes', slug: 'policies/resolving-scopes' },
 						{ label: 'Receiving content', slug: 'policies/receiving-content' },
 						{ label: 'Crossing scopes', slug: 'policies/crossing-scopes' },
 					],

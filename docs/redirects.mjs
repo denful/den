@@ -48,6 +48,7 @@ export default {
 	'/guides/aspect-settings': '/aspects/aspect-settings/',
 	'/explanation/policies': '/policies/',
 	'/explanation/policy-activation': '/policies/activating-policies/',
+	'/explanation/resolving-scopes': '/policies/resolving-scopes/',
 	'/explanation/receiving-content': '/policies/receiving-content/',
 	'/explanation/crossing-scopes': '/policies/crossing-scopes/',
 	'/explanation/quirks-and-pipes': '/sharing-data/quirks-and-pipes/',

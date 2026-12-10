@@ -28,7 +28,7 @@ the two.
 | Offer an optional part of an aspect | A named child, selected explicitly by its path | [Nested aspects](/aspects/configuring-aspects/#nested-aspects) |
 | Select recipients by a rule | Activate a policy that returns `policy.include` in the matching scopes | [Policy Activation](/policies/activating-policies/) |
 | Include something based on which other aspects are present | A conditional aspect with `policy.when` and `hasAspect` | [Conditional aspects](/reference/aspects/#metaguard--metaaspects--conditional-aspects) |
-| Resolve another entity, such as a host in an environment | A policy returning `policy.resolve.to` with the target kind and bindings | [Policies](/policies/#enrichment-vs-entity-resolution) |
+| Resolve another entity, such as a host in an environment | A policy returning `policy.resolve.to` with the target kind and bindings | [Resolving scopes](/policies/resolving-scopes/) |
 | Send a host’s settings to all or some of its users | `provides.to-users`, `provides.<user>`, or a policy that selects the users | [Where Does My Config Land?](/core-concepts/where-config-lands/#apply-home-manager-config-to-every-user-on-a-host) |
 | Configure a user’s own OS account | The user’s `user` class | [Where Does My Config Land?](/core-concepts/where-config-lands/#have-a-user-contribute-to-the-hosts-os) |
 | Send a user’s host-wide settings to a host | `provides.<host>` or `provides.to-hosts` with `mutual-provider` on the receiver, or a policy delivery that names its receiver | [Crossing Scopes](/policies/crossing-scopes/) |

@@ -105,6 +105,9 @@ same check then reports `sharedStore = false`.
 [MicroVM host module](https://microvm-nix.github.io/microvm.nix/host.html)
 when the host lists guests, and creates a routing scope for each guest.
 That scope carries the server as `host` and the guest record as `vm`.
+[Resolving scopes](/policies/resolving-scopes/#opt-a-host-into-another-set-of-rules)
+explains routing kinds like `microvm-host`, and why the template uses
+one instead of resolving `host` again.
 
 The integration resolves the guest’s OS modules in a separate host
 walk with `host = vm`. This is why `host.name` in the guest module is
