@@ -146,23 +146,35 @@ path data, and their service configuration still applies.
 
 Some modules keep per-user settings in a host option. For example,
 [Preservation](https://github.com/nix-community/preservation) reads each user's
-paths from `preservation.preserveAt."/persist".users.<name>` in the NixOS
-configuration, with no Home Manager involved. A path a user's aspect emits
-stays with that user, so each user exposes its paths to the host with
-provenance, the host reads its pool with provenance, and groups the paths by
-the user who sent them:
+directories and files from `preservation.preserveAt."/persist".users.<login>`
+in the NixOS configuration, with no Home Manager involved; add it as an input
+for this recipe. A path a user's
+aspect emits stays with that user, so each user exposes its paths to the host
+with provenance, the host reads its pool with provenance, and groups the paths
+by the user who sent them. Group by `userName`, the OS account name: Den's
+`name` for the user can differ from it.
 
 ```nix
-{ den, lib, ... }:
+{ den, inputs, lib, ... }:
 let
   inherit (den.lib.policy) pipe;
 in
 {
-  den.default.nixos.system.stateVersion = "25.11";
-  den.hosts.x86_64-linux.igloo.users = { alice = { }; bob = { }; };
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos = {
+    system.stateVersion = "25.11";
+    imports = [ inputs.preservation.nixosModules.preservation ];
+  };
+  den.hosts.x86_64-linux.igloo.users = {
+    tux.userName = "alice";
+    pingu = { };
+  };
   den.quirks.preserveHome.description = "Home paths each user keeps";
 
-  den.aspects.alice.preserveHome = [ ".ssh" ];
+  den.aspects.tux.preserveHome = {
+    directories = [ ".ssh" ];
+    files = [ ".bash_history" ];
+  };
 
   den.policies.share-preserve-home = { user, ... }: [
     (pipe.from "preserveHome" [ pipe.withProvenance pipe.expose ])
@@ -174,20 +186,24 @@ in
   ];
   den.aspects.igloo.includes = [ den.policies.read-preserve-home ];
 
-  # Import Preservation's NixOS module on the host for this option.
   den.aspects.igloo.nixos = { preserveHome, ... }: {
     preservation.preserveAt."/persist".users = lib.mapAttrs
-      (_: entries: { directories = map (entry: entry.value) entries; })
-      (lib.groupBy (entry: entry.source.user.name) preserveHome);
+      (_: entries: {
+        directories = lib.concatMap (entry: entry.value.directories or [ ]) entries;
+        files = lib.concatMap (entry: entry.value.files or [ ]) entries;
+      })
+      (lib.groupBy (entry: entry.source.user.userName) preserveHome);
   };
 }
 ```
 
-`preservation.preserveAt."/persist".users` is `{ alice.directories = [ ".ssh" ]; }`:
-`bob` set no paths and gets no entry. Without `pipe.withProvenance` in the
-host's pipe, the host receives bare paths and can't tell whose they are.
-Without the sharing policy, the host receives nothing. See [Cross-Scope Pipes](/guides/quirks-cross-scope/)
-for `expose` and provenance.
+`preservation.preserveAt."/persist".users` has a single entry, `alice`, and
+Preservation resolves its paths against alice's home: `/home/alice/.ssh` and
+`/home/alice/.bash_history`. `pingu` set no paths and gets no entry. Without
+`pipe.withProvenance` in the host's pipe, the host receives bare entries and
+can't tell whose they are. Without the sharing policy, the host receives
+nothing. See [Cross-Scope Pipes](/guides/quirks-cross-scope/) for `expose`
+and provenance.
 
 ## Overlays contributed by the aspects that need them
 
