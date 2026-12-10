@@ -3,16 +3,19 @@ title: Nix configuration framework
 head:
   - tag: title
     content: Den | Nix configuration framework
-description: Organize your Nix configuration by feature, not by machine. Den is a framework for better NixOS, nix-darwin and user configurations.
+description: Organize your Nix setup by feature. Write each feature once, then choose which machines and users get it.
 template: splash
 prev: false
 next: false
 hero:
-  title: 'Organize your Nix configuration <em>by feature,</em> not by machine.'
-  tagline: "In a typical Nix setup, one feature gets split across files: some of it in your system config, some in Home Manager. Den keeps everything for a feature in one place, and you turn it on where you want it, whether that's one machine or twenty. Den is a framework for better NixOS, nix-darwin and user configurations."
+  title: Organize your Nix setup <em>by feature</em>.
+  tagline: Den combines settings for things like your shell or a web service into system, home, and infrastructure configs. You choose which machines and users get each feature.
   actions:
-    - text: Get started
+    - text: Build your first host
       link: /getting-started/installation/
+    - text: What is Den?
+      link: /getting-started/what-is-den/
+      variant: minimal
 ---
 
 import Home from '../../components/home/Home.astro';

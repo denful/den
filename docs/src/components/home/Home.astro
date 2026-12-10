@@ -4,10 +4,31 @@ import { Code } from '@astrojs/starlight/components';
 import Arrow from '../Arrow.astro';
 
 const features = [
-	{ title: 'Share features across machines', body: 'Write a feature once and choose which hosts get it.' },
-	{ title: 'Linux and Mac together', body: 'NixOS and nix-darwin machines in one repository.' },
-	{ title: 'Home Manager on its own', body: 'Update a home without rebuilding the operating system.' },
-	{ title: 'See what goes where', body: 'Draw a diagram of which settings reach each machine.' },
+	{
+		title: 'Share features across machines',
+		body: 'Write a feature once and choose which hosts get it.',
+		href: '/core-concepts/aspects/',
+	},
+	{
+		title: 'Linux and Mac together',
+		body: 'NixOS and nix-darwin machines in one repository.',
+		href: '/hosts-and-users/declaring-hosts-and-users/',
+	},
+	{
+		title: 'User homes',
+		body: "Set up each user's home with Home Manager, hjem or nix-maid.",
+		href: '/hosts-and-users/home-manager/',
+	},
+	{
+		title: 'See what goes where',
+		body: 'Draw a diagram of which settings reach each machine.',
+		href: '/fleets-and-diagrams/diagrams/',
+	},
+	{
+		title: 'Infrastructure too',
+		body: 'Feed Terranix and Kubernetes configs from the same hosts.',
+		href: '/examples/kubernetes/',
+	},
 ];
 
 const paths = [
@@ -15,13 +36,13 @@ const paths = [
 		who: 'New to Nix configs',
 		title: 'Build your first host',
 		body: 'Start from the minimal template: one NixOS machine, one user.',
-		link: 'Start the tutorial',
+		link: 'Read the guide',
 		href: '/getting-started/installation/',
 	},
 	{
-		who: 'Have /etc/nixos',
+		who: 'Have a configuration.nix',
 		title: 'Bring your NixOS config',
-		body: 'Move your existing configuration into Den one step at a time, without rewriting it.',
+		body: 'No flake yet? Move your existing configuration into Den one step at a time, without rewriting it.',
 		link: 'Migrate',
 		href: '/getting-started/migrating-from-nixos/',
 	},
@@ -38,7 +59,7 @@ const vet = [
 	{ title: 'Reference', body: 'Every option and function', href: '/reference/schema/' },
 	{ title: "What's changed", body: 'Release notes and upgrades', href: '/getting-started/whats-changed/' },
 	{ title: 'Advanced concepts', body: 'Policies, quirks, custom classes', href: '/policies/' },
-	{ title: 'Examples & case studies', body: 'Fleets, Kubernetes, MicroVM', href: '/getting-started/starter-templates/' },
+	{ title: 'Examples and case studies', body: 'Fleets, Kubernetes, MicroVM', href: '/getting-started/starter-templates/#demos' },
 ];
 
 const testimonials = [
@@ -61,36 +82,50 @@ const testimonials = [
 	},
 ];
 
+// Tested in templates/ci/modules/docs-examples/home-quickstart.nix.
 const step1 = `mkdir my-nix && cd my-nix
-nix flake init -t github:denful/den
+nix flake init -t github:denful/den#minimal
 git init && git add -A`;
 
-const step2 = `{ den, ... }: {
+const step2 = `{ den, ... }:
+{
   den.aspects.bluetooth = {
     nixos.hardware.bluetooth.enable = true;
-    darwin.homebrew.brews = [ "blueutil" ];
+    user =
+      { pkgs, ... }:
+      {
+        packages = [ pkgs.blueman ];
+      };
   };
+
+  den.aspects.igloo.includes = [ den.aspects.bluetooth ];
+  den.aspects.tux.includes = [ den.aspects.bluetooth ];
 }`;
 
-const step3 = `den.aspects.laptop.includes = [ den.aspects.bluetooth ];
-den.aspects.mac.includes    = [ den.aspects.bluetooth ];`;
+const step3 = `git add modules/bluetooth.nix
+nix eval \\
+  .#nixosConfigurations.igloo.config.hardware.bluetooth.enable
+nix eval \\
+  .#nixosConfigurations.igloo.config.users.users.tux.packages \\
+  --apply 'map (p: p.pname)'`;
 
-const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
+const step4 = `nix build \\
+  .#nixosConfigurations.igloo.config.system.build.toplevel`;
 ---
 
 <div class="den-home not-content">
 	<section class="sec first">
 		<header class="sechead">
 			<span class="kicker">What you can do</span>
-			<h2>Everything a feature needs, in one place</h2>
+			<h2>Organized by feature, not by machine</h2>
 		</header>
-		<div class="grid g4">
+		<div class="grid g5">
 			{
 				features.map((f) => (
-					<div class="card tinted">
+					<a class="card tinted feature" href={f.href}>
 						<h3>{f.title}</h3>
 						<p>{f.body}</p>
-					</div>
+					</a>
 				))
 			}
 		</div>
@@ -106,17 +141,21 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 				<div class="wtext">
 					<span class="wnum">01</span>
 					<h3>Create a project</h3>
-					<p>Start from the default template. It sets up a flake with Den and an example machine.</p>
+					<p>
+						Start from the minimal template. It sets up one NixOS machine, <code>igloo</code>, with one
+						user, <code>tux</code>.
+					</p>
 				</div>
-				<Code code={step1} lang="sh" title="Terminal" />
+				<Code code={step1} lang="sh" title="Terminal" wrap />
 			</li>
 			<li class="wstep">
 				<div class="wtext">
 					<span class="wnum">02</span>
 					<h3>Write a feature</h3>
 					<p>
-						An aspect holds everything one feature needs. The <code>nixos</code> line goes to Linux machines and
-						the <code>darwin</code> line goes to Macs.
+						An aspect keeps everything for one feature in one place. The <code>nixos</code> line sets up the
+						machine and the <code>user</code> line gives the user the Bluetooth applet. The last two lines choose
+						who gets it.
 					</p>
 				</div>
 				<Code code={step2} lang="nix" title="modules/bluetooth.nix" />
@@ -124,21 +163,24 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 			<li class="wstep">
 				<div class="wtext">
 					<span class="wnum">03</span>
-					<h3>Choose which machines get it</h3>
-					<p>Include the aspect on each machine that needs it. Machines that don't include it are left alone.</p>
+					<h3>Check it</h3>
+					<p>
+						Flakes only see files that git tracks, so add the new file first. The checks print <code>true</code>{' '}
+						and <code>[ "blueman" ]</code>.
+					</p>
 				</div>
-				<Code code={step3} lang="nix" title="modules/hosts.nix" />
+				<Code code={step3} lang="sh" title="Terminal" wrap />
 			</li>
 			<li class="wstep">
 				<div class="wtext">
 					<span class="wnum">04</span>
 					<h3>Build it</h3>
-					<p>Rebuild with the usual NixOS command. The laptop gets Bluetooth, and so does the Mac, in its own format.</p>
+					<p>This builds the whole system without switching to it, so your running machine stays as it is.</p>
 				</div>
-				<Code code={step4} lang="sh" title="Terminal" />
+				<Code code={step4} lang="sh" title="Terminal" wrap />
 			</li>
 		</ol>
-		<a class="more" href="/getting-started/installation/">Read the full tutorial <Arrow /></a>
+		<a class="more" href="/getting-started/installation/">Read the full guide <Arrow /></a>
 	</section>
 
 	<section class="sec" id="pick-your-starting-point">
@@ -162,11 +204,11 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 		</div>
 	</section>
 
-	<section class="vetband">
-		<div class="vethead">
-			<h2>Already using Den?</h2>
-			<p>Jump straight to reference material and advanced topics.</p>
-		</div>
+	<section class="sec">
+		<header class="sechead">
+			<span class="kicker">Already using Den?</span>
+			<h2>Reference material and advanced topics</h2>
+		</header>
 		<div class="vetlinks">
 			{
 				vet.map((v) => (
@@ -203,10 +245,17 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 	<section class="sec people">
 		<header class="sechead">
 			<h2>Den is made possible by amazing people</h2>
-			<p>Everyone who has contributed code, docs and ideas to Den.</p>
+			<p>Everyone who has contributed to Den on GitHub.</p>
 		</header>
 		<a class="contributors" href="https://github.com/denful/den/graphs/contributors">
-			<img src="https://contrib.rocks/image?repo=denful/den" alt="Profile pictures of Den contributors on GitHub" loading="lazy" />
+			{/* contrib.rocks draws the avatars into one image, so pick a column count
+			    that is close to the content width at each screen size. */}
+			<picture>
+				<source media="(min-width: 70rem)" srcset="https://contrib.rocks/image?repo=denful/den&columns=17" />
+				<source media="(min-width: 50rem)" srcset="https://contrib.rocks/image?repo=denful/den&columns=14" />
+				<source media="(min-width: 30rem)" srcset="https://contrib.rocks/image?repo=denful/den&columns=10" />
+				<img src="https://contrib.rocks/image?repo=denful/den&columns=7" alt="Profile pictures of Den contributors on GitHub" loading="lazy" />
+			</picture>
 		</a>
 		<a class="more" href="/project/contributing/">Contribute to Den <Arrow /></a>
 	</section>
@@ -265,8 +314,9 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 	.g3 {
 		grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
 	}
-	.g4 {
-		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+	/* Five across on wide screens. Narrower layouts are at the end. */
+	.g5 {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 	}
 	.card {
 		margin: 0;
@@ -292,9 +342,13 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 		display: flex;
 		flex-direction: column;
 		gap: 0.375rem;
+	}
+	.card.path,
+	.card.feature {
 		transition: border-color 0.15s;
 	}
-	.card.path:hover {
+	.card.path:hover,
+	.card.feature:hover {
 		border-color: var(--den-accent);
 	}
 	.who {
@@ -349,6 +403,7 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 		max-width: 46ch;
 	}
 	.wtext code {
+		white-space: nowrap;
 		font: 0.8rem var(--__sl-font-mono);
 		color: var(--den-fg);
 		background: var(--den-surface-2);
@@ -362,34 +417,14 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 	}
 
 	/* Already using Den? */
-	.vetband {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-		gap: 1.5rem;
-		align-items: start;
-		padding: 2rem;
-		margin-bottom: 2rem;
-		border-radius: 1rem;
-		background: var(--den-surface-2);
-	}
-	.vethead {
-		display: grid;
-		gap: 0.375rem;
-	}
-	.vethead h2 {
-		font-size: 1.25rem;
-	}
-	.vethead p {
-		color: var(--den-muted);
-		font-size: 0.875rem;
-	}
 	.vetlinks {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.625rem;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 1rem;
 		font-size: 0.9rem;
 	}
 	.vetlinks a {
+		align-content: start;
 		color: var(--den-fg);
 		text-decoration: none;
 		display: grid;
@@ -426,9 +461,6 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 	}
 
 	/* Community */
-	.vetband + .sec {
-		border-top: 0;
-	}
 	.quote {
 		display: flex;
 		flex-direction: column;
@@ -454,33 +486,63 @@ const step4 = `sudo nixos-rebuild switch --flake .#laptop`;
 	.quote figcaption :global(a) {
 		color: var(--den-accent);
 	}
+	/* Part of the Community section above, so no dividing line. */
+	.sec.people {
+		border-top: 0;
+		padding-top: 0;
+	}
 	.people .contributors {
 		display: block;
 		margin-bottom: 1.25rem;
 	}
 	.people .contributors img {
 		display: block;
-		max-width: 100%;
+		width: 100%;
 		height: auto;
 	}
 
+	/* Four across, then two by two, then one column. */
+	@media (max-width: 70rem) {
+		.vetlinks {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
 	@media (max-width: 50rem) {
-		.wstep,
-		.vetband {
+		.wstep {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 	@media (max-width: 30rem) {
-		.vetlinks {
+		.vetlinks,
+		.g5 {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.vetband {
-			padding: 1.25rem;
+	}
+
+	/* Feature cards: three then two, or two, two and a wide last card, so no row is half empty. */
+	@media (min-width: 50.01rem) and (max-width: 70rem) {
+		.g5 {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+		.g5 > * {
+			grid-column: span 2;
+		}
+		.g5 > :nth-child(n + 4) {
+			grid-column: span 3;
+		}
+	}
+	@media (min-width: 30.01rem) and (max-width: 50rem) {
+		.g5 {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.g5 > :last-child {
+			grid-column: 1 / -1;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.vetlinks a :global(.go),
-		.card.path {
+		.card.path,
+		.card.feature {
 			transition: none;
 		}
 	}
