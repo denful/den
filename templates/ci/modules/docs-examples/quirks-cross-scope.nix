@@ -396,6 +396,72 @@ in
         "tux:22"
       ];
     };
+    # The exception: when the middle scope (tux) has a config-dependent value
+    # of its own, the pet's value relayed through it reports tux as its
+    # source. The control: a config-dependent value from the pet, relayed
+    # through a tux with only plain values, keeps the pet. Needs den's
+    # expose-provenance fix.
+    test-relayed-through-config-scope-reports-middle = {
+      expr =
+        map
+          (
+            { petPort, tuxOwn }:
+            entries [
+              userPorts
+              (userExpose (pipe: [ pipe.expose ]))
+              { den.aspects.tux.userPorts = lib.mkForce tuxOwn; }
+              (
+                { den, lib, ... }:
+                {
+                  den.schema.pet = {
+                    isEntity = true;
+                    parent = "user";
+                  };
+                  den.policies.tux-pets =
+                    { user, ... }:
+                    lib.optional (user.name == "tux") (den.lib.policy.resolve.to "pet" { pet.name = "rex"; });
+                  den.policies.pet-share =
+                    { pet, ... }:
+                    [
+                      (den.lib.policy.pipe.from "userPorts" [ den.lib.policy.pipe.expose ])
+                    ];
+                  den.aspects.pet-port =
+                    { pet, ... }:
+                    {
+                      userPorts = petPort;
+                    };
+                  den.schema.user.includes = [ den.policies.tux-pets ];
+                  den.schema.pet.includes = [
+                    den.policies.pet-share
+                    den.aspects.pet-port
+                  ];
+                }
+              )
+            ] "user-ports.json"
+          )
+          [
+            {
+              petPort = 9999;
+              tuxOwn = { config, ... }: 22;
+            }
+            {
+              petPort = { config, ... }: 9999;
+              tuxOwn = 22;
+            }
+          ];
+      expected = [
+        [
+          "pingu:2222"
+          "tux:22"
+          "tux:9999"
+        ]
+        [
+          "pet:rex:9999"
+          "pingu:2222"
+          "tux:22"
+        ]
+      ];
+    };
     # collect (or collectAll) inside an exposing pipe is an error. Needs den's
     # expose-provenance fix. The control is the same pipe without the collect stage,
     # forced through the same consumer.
