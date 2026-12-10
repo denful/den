@@ -301,6 +301,12 @@ let
           ])
         ];
       den.schema.user.includes = lib.optional share den.policies.share-preserve-home;
+      den.policies.read-preserve-home =
+        { host, ... }:
+        [
+          (pipe.from "preserveHome" [ pipe.withProvenance ])
+        ];
+      den.aspects.igloo.includes = [ den.policies.read-preserve-home ];
       den.aspects.igloo.nixos =
         { preserveHome, ... }:
         {

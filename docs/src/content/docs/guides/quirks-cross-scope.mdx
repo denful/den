@@ -139,16 +139,26 @@ its host with `{ user, ... }: true` and read `entry.source.user.name`. A
 host's users sit below it, not beside it, so from a host,
 `pipe.collect ({ user, ... }: true)` finds nothing.
 
+Put `withProvenance` in the receiving pipe to read sources; every entry is
+then `{ value; source; }`, and exposed values keep the source of the scope that
+exposed them. Without it, every entry is a bare value.
+
 To give a host its users' values together with who sent them, have each user
-expose them with provenance. Each value reaches the host as `{ value; source; }`,
-where `source` is the user's context, so the host reads `entry.source.user.name`:
+expose them with provenance, and let the host read its pool with provenance.
+The host then reads `entry.source.user.name`; its own values, if any, have the
+host as their source:
 
 ```nix
-# Partial. A policy on every user.
+# Partial. A policy on every user, and one on the receiving host.
 den.policies.share-user-ports = { user, ... }: [
   (pipe.from "userPorts" [ pipe.withProvenance pipe.expose ])
 ];
 den.schema.user.includes = [ den.policies.share-user-ports ];
+
+den.policies.read-user-ports = { host, ... }: [
+  (pipe.from "userPorts" [ pipe.withProvenance ])
+];
+den.aspects.igloo.includes = [ den.policies.read-user-ports ];
 ```
 
 The alternative is to pull from the host with `collectAll`, narrowed to this

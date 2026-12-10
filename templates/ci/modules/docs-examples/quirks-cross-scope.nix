@@ -254,11 +254,21 @@ let
           (den.lib.policy.pipe.from "userPorts" (stages den.lib.policy.pipe))
         ];
       den.schema.user.includes = [ den.policies.share-user-ports ];
+      # The receiving pipe decides the shape: with withProvenance here, every
+      # entry is { value; source; }.
+      den.policies.read-user-ports =
+        { host, ... }:
+        [
+          (den.lib.policy.pipe.from "userPorts" [ den.lib.policy.pipe.withProvenance ])
+        ];
+      den.aspects.igloo.includes = [ den.policies.read-user-ports ];
       den.aspects.igloo.nixos =
         { userPorts, ... }:
         {
           environment.etc."user-ports.json".text = builtins.toJSON (
-            lib.sort builtins.lessThan (map (e: "${e.source.user.name}:${toString e.value}") userPorts)
+            lib.sort builtins.lessThan (
+              map (e: "${e.source.user.name or "host:${e.source.host.name}"}:${toString e.value}") userPorts
+            )
           );
         };
     };
@@ -312,6 +322,23 @@ in
     };
     # Pending den-42's pipe fix: withProvenance survives expose, so the host
     # sees { value; source; } and groups by the exposing user.
+    # Pending den-42's pipe fix: the host's own value, read through the same
+    # receiving pipe, has the host as its source.
+    test-host-own-value-has-host-source = {
+      expr = entries [
+        userPorts
+        { den.aspects.igloo.userPorts = 80; }
+        (userExpose (pipe: [
+          pipe.withProvenance
+          pipe.expose
+        ]))
+      ] "user-ports.json";
+      expected = [
+        "host:igloo:80"
+        "pingu:2222"
+        "tux:22"
+      ];
+    };
     test-host-reads-exposed-provenance = {
       expr = entries [
         userPorts

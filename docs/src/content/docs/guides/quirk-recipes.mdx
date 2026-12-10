@@ -149,7 +149,8 @@ Some modules keep per-user settings in a host option. For example,
 paths from `preservation.preserveAt."/persist".users.<name>` in the NixOS
 configuration, with no Home Manager involved. A path a user's aspect emits
 stays with that user, so each user exposes its paths to the host with
-provenance, and the host groups them by the user who sent them:
+provenance, the host reads its pool with provenance, and groups the paths by
+the user who sent them:
 
 ```nix
 { den, lib, ... }:
@@ -168,6 +169,11 @@ in
   ];
   den.schema.user.includes = [ den.policies.share-preserve-home ];
 
+  den.policies.read-preserve-home = { host, ... }: [
+    (pipe.from "preserveHome" [ pipe.withProvenance ])
+  ];
+  den.aspects.igloo.includes = [ den.policies.read-preserve-home ];
+
   # Import Preservation's NixOS module on the host for this option.
   den.aspects.igloo.nixos = { preserveHome, ... }: {
     preservation.preserveAt."/persist".users = lib.mapAttrs
@@ -178,9 +184,9 @@ in
 ```
 
 `preservation.preserveAt."/persist".users` is `{ alice.directories = [ ".ssh" ]; }`:
-`bob` set no paths and gets no entry. Without `pipe.withProvenance`, the host
-receives bare paths and can't tell whose they are. Without the policy, the
-host receives nothing. See [Cross-Scope Pipes](/guides/quirks-cross-scope/)
+`bob` set no paths and gets no entry. Without `pipe.withProvenance` in the
+host's pipe, the host receives bare paths and can't tell whose they are.
+Without the sharing policy, the host receives nothing. See [Cross-Scope Pipes](/guides/quirks-cross-scope/)
 for `expose` and provenance.
 
 ## Overlays contributed by the aspects that need them
