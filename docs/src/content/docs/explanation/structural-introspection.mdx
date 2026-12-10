@@ -73,6 +73,14 @@ that user. If an exclusion prevents the aspect from landing, the query
 returns false. See [Where Does My Config Land?](/explanation/where-config-lands/)
 for delivery rules.
 
+An aspect that only contributes [quirk](/explanation/quirks-and-pipes/) data
+counts as present in the entity whose scope emits the quirk, under each of that
+entity's classes, whether or not anything collects it. It doesn't count in an
+entity the quirk is routed or provided to: a user's ports exposed to its host
+don't make the aspect present on the host. A host that includes
+[`den.batteries.user-aspects`](/reference/batteries/user-aspects/) counts its
+users' quirk-only aspects too.
+
 The delivered-content query uses the flake’s output, including content
 delivered by ancestor scopes. It can force the walks of other hosts but
 does not require evaluating their module option values. In a
