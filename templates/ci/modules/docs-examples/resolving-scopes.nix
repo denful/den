@@ -1,6 +1,8 @@
 # Backed examples for docs/src/content/docs/explanation/resolving-scopes.mdx.
 # Each cell pairs a variant with its control (the same setup with the other
 # variant), so every difference the page states is checked here.
+# The folded `networks` example in "Pass a value down" is checked in
+# class-modules.nix (test-published-value-*), next to the rule it illustrates.
 { inputs, lib, ... }:
 let
   evaluate =
