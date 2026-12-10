@@ -1130,15 +1130,22 @@ let
           materialized,
           subtree,
         }:
+        let
+          ownFor =
+            class:
+            builtins.filter (l: !(materialized.__landedFrom.dropped ? ${l})) (
+              lib.concatMap (
+                sid: locsOf (drainedClassImportsRaw.${sid}.${class} or [ ])
+              ) materialized.__landedFrom.scopes
+            );
+        in
         {
+          # Without routes in: a quirk counts only where it is emitted.
+          ownForClass = class: lib.unique (ownFor class);
           forClass =
             class:
             lib.unique (
-              builtins.filter (l: !(materialized.__landedFrom.dropped ? ${l})) (
-                lib.concatMap (
-                  sid: locsOf (drainedClassImportsRaw.${sid}.${class} or [ ])
-                ) materialized.__landedFrom.scopes
-              )
+              ownFor class
               ++ lib.concatMap (
                 r:
                 let
@@ -1165,7 +1172,10 @@ let
                 ${e.id_hash} = {
                   locs =
                     ((acc.${e.id_hash} or { }).locs or [ ])
-                    ++ lib.concatMap (c: locsOf (drainedClassImportsRaw.${sid}.${c} or [ ])) classes;
+                    # Quirk contributions too: they land in the entity that emits them.
+                    ++ lib.concatMap (c: locsOf (drainedClassImportsRaw.${sid}.${c} or [ ])) (
+                      classes ++ builtins.attrNames (den.quirks or { })
+                    );
                   inherit classes;
                 };
               }
