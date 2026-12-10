@@ -797,6 +797,10 @@ let
                 transformed =
                   if refused != [ ] then
                     throw "den: `pipe.${lib.head refused}` in a pipe that exposes (`${pipeName}`): an exposing pipe sends its own values up to its parent and pulls from no other scope. Collect in the receiving scope instead, e.g. from a host `pipe.collectAll` with a predicate naming its users."
+                  # A config-dependent value is resolved only at the consumer, which
+                  # reads it bare; it crosses untagged, as before.
+                  else if builtins.any isDeferred (resolvedBase ++ exposedValues) then
+                    applyTransformStages (resolvedBase ++ exposedValues) stages
                   else
                     # Tagged with the exposing scope; one relayed from deeper keeps its own.
                     map
