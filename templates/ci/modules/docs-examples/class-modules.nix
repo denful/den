@@ -47,6 +47,22 @@ let
 in
 {
   flake.tests.docs-class-modules = {
+    # The same value on a flat class module: igloo, where it is bound,
+    # reads it.
+    test-published-value-on-class-module-where-bound = {
+      expr =
+        (evaluate [
+          (networksOn {
+            nixos =
+              { networks, ... }:
+              {
+                environment.etc.networks.text = builtins.concatStringsSep "," networks;
+              };
+          })
+        ]).flake.nixosConfigurations.igloo.config.environment.etc.networks.text;
+      expected = "lan";
+    };
+
     # A value published by `resolve`, taken on the aspect function: igloo
     # gets it, iceberg (no `networks`) skips the aspect.
     test-published-value-on-aspect-function-skips = {

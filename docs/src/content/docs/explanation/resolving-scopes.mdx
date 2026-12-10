@@ -68,8 +68,31 @@ page has another example.
 
 Read such a value on the aspect function, as `describe` does above. Den applies
 that function only where every value it asks for is bound. A class module such
-as `nixos = { greeting, ... }:` doesn't skip; see
+as `nixos = { greeting, ... }:` also receives the value where it is bound, but
+where it isn't, evaluation fails instead of skipping; see
 [A missing entity](/explanation/class-modules/#a-missing-entity).
+
+<details>
+<summary>A value bound on one host and not another</summary>
+
+Here a policy publishes `networks` on `igloo` only, and `foo` reads it on the
+aspect function. `igloo`'s `/etc/networks` is `"lan"`; `iceberg` skips `foo`
+and has no `/etc/networks`:
+
+```nix
+# Partial. A module with hosts igloo and iceberg.
+den.policies.networks-to-host = { host, ... }:
+  lib.optional (host.name == "igloo") (resolve { networks = [ "lan" ]; });
+den.aspects.foo = { networks, ... }: {
+  nixos.environment.etc.networks.text = builtins.concatStringsSep "," networks;
+};
+den.schema.host.includes = [ den.policies.networks-to-host den.aspects.foo ];
+```
+
+Written as `den.aspects.foo.nixos = { networks, ... }: …`, `igloo` still gets
+`"lan"`, but evaluating `iceberg` fails with `attribute 'networks' missing`.
+
+</details>
 
 ## Configure another entity
 

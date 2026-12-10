@@ -142,13 +142,16 @@ for is in or below the scope where it is included.
   `null`.
 
 Only entity kinds work this way. A missing ordinary argument is left to the
-module system, and that includes a value a policy publishes with
-[`resolve`](/explanation/resolving-scopes/). On a host where no policy binds
-`networks`, a `nixos = { networks, ... }:` module fails with
-`attribute 'networks' missing`. Take such a value on the aspect function
-instead: `den.aspects.foo = { networks, ... }: { nixos = …; }` applies only where
-`networks` is bound and skips other hosts. Keep the module system's own
-arguments, such as `config`, `pkgs` and `lib`, on the class module.
+module system.
+
+A value a policy publishes with [`resolve`](/explanation/resolving-scopes/),
+such as `networks`, is not an entity kind. A class module
+`nixos = { networks, ... }:` receives it on a host where a policy binds it. On a
+host where nothing binds it, the argument falls to the module system, and
+evaluation fails with `attribute 'networks' missing`. To apply content only
+where the value is bound, take it on the aspect function instead:
+`den.aspects.foo = { networks, ... }: { nixos = …; }` receives it the same way
+and skips hosts where it isn't bound.
 
 ## Flake inputs and specialArgs
 
