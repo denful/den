@@ -1,10 +1,10 @@
-# #880: a nested aspect carries `meta.name` and `meta.aspect-chain` from its
-# path, whether it's static or parametric, without calling it. `name` stays what
-# the author writes: the name-collision and alias checks read it as explicit.
+# #880: a nested aspect carries `name`, `meta.name` and `meta.aspect-chain` from
+# its path, whether it's static or parametric, without calling it. Its `name` is
+# its key: a registry aspect is named by its attribute.
 { denTest, lib, ... }:
 let
   idOf = a: {
-    hasName = a ? name;
+    inherit (a) name;
     inherit (a.meta) aspect-chain;
     metaName = a.meta.name;
   };
@@ -33,7 +33,7 @@ in
         den.aspects.foo.bar = { };
         expr = idOf den.aspects.foo.bar;
         expected = {
-          hasName = false;
+          name = "bar";
           aspect-chain = [ "foo" ];
           metaName = "bar";
         };
@@ -46,7 +46,7 @@ in
         den.aspects.a.b.c = { };
         expr = idOf den.aspects.a.b.c;
         expected = {
-          hasName = false;
+          name = "c";
           aspect-chain = [
             "a"
             "b"
@@ -62,7 +62,7 @@ in
         den.aspects.foo.fn = { host, ... }: { };
         expr = idOf den.aspects.foo.fn;
         expected = {
-          hasName = false;
+          name = "fn";
           aspect-chain = [ "foo" ];
           metaName = "fn";
         };
@@ -75,7 +75,7 @@ in
         den.aspects.a.b.fn = { host, ... }: { };
         expr = idOf den.aspects.a.b.fn;
         expected = {
-          hasName = false;
+          name = "fn";
           aspect-chain = [
             "a"
             "b"
@@ -89,7 +89,7 @@ in
       { den, ... }:
       {
         den.aspects.foo.bar = {
-          name = "custom";
+          name = "bar";
           meta.tag = "mine";
           meta.name = "not-the-key";
         };
@@ -99,7 +99,7 @@ in
           metaName = den.aspects.foo.bar.meta.name;
         };
         expected = {
-          name = "custom";
+          name = "bar";
           tag = "mine";
           aspect-chain = [ "foo" ];
           metaName = "bar";

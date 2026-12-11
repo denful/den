@@ -362,18 +362,45 @@ let
   # identity code derives the same from `__aspectChain`. The author's own meta
   # wins, and one that isn't an attrset is left alone. No top-level `name`: the collision and alias checks read a
   # nested `name` as explicitly written.
+  # A `name` the author wrote on this value, as opposed to one an alias (a
+  # declared or nested aspect from another key) or a factory brings with it.
+  writtenName =
+    v:
+    builtins.isAttrs v
+    && v ? name
+    && !(v ? __functor)
+    && !(v.__isPolicy or false)
+    && !(v ? __aspectChain)
+    && !(builtins.isAttrs (v.meta or null) && v.meta ? loc);
+
+  keyNameError =
+    where: written:
+    "den: aspect `${where}` sets name = \"${written}\", but an aspect in a registry is named by its attribute. Rename the attribute instead, or drop `name`; for a label, use `description`.";
+
   pathIdentity =
     path: own:
     let
       ownMeta = own.meta or { };
+      key = lib.last path;
     in
-    lib.optionalAttrs (builtins.isAttrs ownMeta) {
+    # An alias (a whole aspect from another key) keeps its own `name` untouched,
+    # position included, so it stays the aspect it aliases.
+    lib.optionalAttrs (!(own ? name) || writtenName own) {
+      name =
+        if !(own ? name) then
+          key
+        else if own.name != key then
+          throw (keyNameError "den.aspects.${lib.concatStringsSep "." path}" own.name)
+        else
+          own.name;
+    }
+    // lib.optionalAttrs (builtins.isAttrs ownMeta) {
       meta = {
         aspect-chain = lib.init path;
       }
       // ownMeta
       // {
-        name = lib.last path;
+        name = key;
       };
     };
 
@@ -504,6 +531,26 @@ let
       # provides.user alongside user-class content would silently emit no
       # user class at all.
       aspectName = merged.name or (locName loc);
+      # A registry entry is named by its key. A name written on it that differs
+      # throws; an alias (a whole aspect from another key, carrying its meta.loc)
+      # keeps its declaring name, and a battery or factory value (__functor)
+      # keeps its own. Includes elements (chain = null) aren't registry entries.
+      isRegistry =
+        !(typeCfg ? chain && typeCfg.chain == null)
+        &&
+          (typeCfg.origin or [ ]) != [
+            "den"
+            "batteries"
+          ]
+        && builtins.isString (lib.last loc);
+      checkedName =
+        let
+          bad = builtins.filter (d: writtenName d.value && d.value.name != lib.last loc) defs;
+        in
+        if isRegistry && bad != [ ] then
+          throw (keyNameError (locName loc) (builtins.head bad).value.name)
+        else
+          merged.name;
       # __functor hides the synthetic aspect from attrValues while keeping _
       # usable in an includes list: wrapChild sees a zero-arg functor and calls
       # it, so the aspect below is built only when _ is actually included.
@@ -516,6 +563,7 @@ let
     providesChildren
     // merged
     // {
+      name = checkedName;
       __functor = if originalFunctor != null then originalFunctor else resolveAspectWith;
       __providesForwarded = unshadowedProvides;
       provides = underscore.syntheticProvides;
@@ -694,8 +742,17 @@ let
             let
               pos = defPosOf d.value;
             in
+            # A value that already carries its declaration's position (an alias of
+            # a declared aspect) keeps it: this site only re-includes it. A nested
+            # aspect's `name` is set by Den from its path; its authored position
+            # is read from __contentValues instead.
             if
-              builtins.isAttrs d.value && !(d.value.__isPolicy or false) && !(d.value ? __fn) && pos != null
+              builtins.isAttrs d.value
+              && !(d.value.__isPolicy or false)
+              && !(d.value ? __fn)
+              && !(d.value ? __aspectChain)
+              && pos != null
+              && !(builtins.isAttrs (d.value.meta or null) && d.value.meta ? __defPos)
             then
               d
               // {
@@ -895,8 +952,15 @@ let
           # children plus the all-children functor (mergeWithAspectMeta's
           # syntheticProvides). finishAt matches that so the two spellings are
           # interchangeable for reading as well as writing, at any depth.
+          # An alias (a declared or nested aspect assigned here) is flattened into
+          # its own definitions above, so its name reads as written here; it keeps
+          # the aliased aspect's name instead of being checked against this key.
+          isAlias = builtins.any (
+            d: builtins.isAttrs d.value && (d.value ? __aspectChain || d.value ? __functor)
+          ) defs;
         in
         finishAt provider annotatedMerged
+        // lib.optionalAttrs isAlias { name = merged.name or keyName; }
         // {
           __contentValues = flatDefs;
         }

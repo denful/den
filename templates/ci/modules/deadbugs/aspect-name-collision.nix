@@ -4,6 +4,11 @@ let
   # keep whichever was included first and drop the other without a word.
   # They now throw, naming the identity and both declarations. The same
   # declaration reached twice, or through an alias, is still one aspect.
+  #
+  # An aspect in a registry (`den.aspects`, at any depth) is named by its key,
+  # so a `name` written there that differs from the key throws where it's
+  # declared, and two registry entries can't claim one identity. Collisions
+  # remain possible only between inline aspects (`{ name = …; }` in includes).
   ours = igloo: lib.sort lib.lessThan (builtins.filter (lib.hasPrefix "nc-") igloo.boot.kernelParams);
   kp = v: { boot.kernelParams = [ v ]; };
 
@@ -14,6 +19,12 @@ let
     in
     "${toString p.file}:${toString p.line}:${toString p.column}";
   named = v: "the `name` at ${posOf v}";
+  # The declaration-time error for a registry entry whose `name` isn't its key.
+  renamed =
+    where: n:
+    throws (
+      lib.escapeRegex "den: aspect `${where}` sets name = \"${n}\", but an aspect in a registry is named by its attribute."
+    );
   collision =
     id: first: second:
     lib.escapeRegex "claim the identity `${id}` in scope host=igloo,system=x86_64-linux: ${first}, and ${second}.";
@@ -51,14 +62,8 @@ let
     cell (
       { den, ... }:
       {
-        den.aspects.nc-ra = {
-          name = "nc-r";
-          nixos = kp "nc-from-ra";
-        };
-        den.aspects.nc-rb = {
-          name = "nc-r";
-          nixos = kp "nc-from-rb";
-        };
+        den.aspects.nc-ra.nixos = kp "nc-from-ra";
+        den.aspects.nc-rb.nixos = kp "nc-from-rb";
         den.aspects.igloo.includes = order den;
         den.aspects.igloo.excludes = [ den.aspects.nc-rb ];
       }
@@ -72,22 +77,20 @@ let
     cell (
       { den, ... }:
       {
-        den.aspects.nc-sa = {
-          name = "nc-sub";
-          nixos = kp "nc-sub-a";
-        };
+        den.aspects.nc-sa.nixos = kp "nc-sub-a";
+        # Named by its key, so it carries the declaration position the pin reads.
         den.aspects.nc-sb = {
-          name = "nc-sub";
+          name = "nc-sb";
           nixos = kp "nc-sub-b";
-        };
-        den.aspects.nc-rep = {
-          name = replacementName;
-          nixos = kp "nc-sub-r";
         };
         den.aspects.igloo.includes = order den;
         den.aspects.igloo.meta.handleWith = [
           (
-            (den.lib.aspects.fx.constraints.substitute den.aspects.nc-sb den.aspects.nc-rep)
+            # Inline, so the replacement can carry the substituted aspect's identity.
+            (den.lib.aspects.fx.constraints.substitute den.aspects.nc-sb {
+              name = replacementName;
+              nixos = kp "nc-sub-r";
+            })
             // lib.optionalAttrs pinDefinition {
               refDefPos = den.aspects.nc-sb.meta.__defPos;
             }
@@ -163,10 +166,7 @@ let
             name = "nc-fm";
             nixos = kp "nc-fy";
           };
-        den.aspects.nc-lit = {
-          name = "nc-fm";
-          nixos = kp "nc-lit";
-        };
+        den.aspects.nc-lit.nixos = kp "nc-lit";
         den.aspects.igloo.includes = order den;
       }
     );
@@ -187,23 +187,23 @@ in
     test-toplevel-same-name-throws = cell (toplevel (den: [
       den.aspects.nc-qa
       den.aspects.nc-qb
-    ])) (throws (collision "nc-q" (named qa) (named qb)));
+    ])) (renamed "den.aspects.nc-qa" "nc-q");
 
     test-toplevel-same-name-reversed-throws = cell (toplevel (den: [
       den.aspects.nc-qb
       den.aspects.nc-qa
-    ])) (throws (collision "nc-q" (named qb) (named qa)));
+    ])) (renamed "den.aspects.nc-qb" "nc-q");
 
     # A `name` equal to another aspect's attribute name.
     test-name-equals-attribute-throws = cell (attrName (den: [
       den.aspects.nc-s
       den.aspects.nc-t
-    ])) (throws (collision "nc-s" "the attribute nc-s (no explicit name)" (named t)));
+    ])) (renamed "den.aspects.nc-t" "nc-s");
 
     test-name-equals-attribute-reversed-throws = cell (attrName (den: [
       den.aspects.nc-t
       den.aspects.nc-s
-    ])) (throws (collision "nc-s" (named t) "the attribute nc-s (no explicit name)"));
+    ])) (renamed "den.aspects.nc-t" "nc-s");
 
     # A nested aspect renamed to its sibling's attribute name.
     test-nested-attribute-collision-throws = cell (
@@ -216,7 +216,7 @@ in
           den.aspects.nc-g.y
         ];
       }
-    ) (throws (collision "nc-g/x" "the attribute nc-g/x (no explicit name)" (named gy)));
+    ) (renamed "den.aspects.nc-g.y" "x");
 
     test-nested-attribute-collision-reversed-throws = cell (
       { den, ... }:
@@ -228,7 +228,7 @@ in
           den.aspects.nc-g.x
         ];
       }
-    ) (throws (collision "nc-g/x" (named gy) "the attribute nc-g/x (no explicit name)"));
+    ) (renamed "den.aspects.nc-g.y" "x");
 
     # Two nested siblings renamed to one name.
     test-nested-renamed-siblings-throw = cell (
@@ -241,7 +241,7 @@ in
           den.aspects.nc-h.v
         ];
       }
-    ) (throws (collision "nc-h/nc-dup" (named hw) (named hv)));
+    ) (renamed "den.aspects.nc-h.w" "nc-dup");
 
     test-nested-renamed-siblings-reversed-throw = cell (
       { den, ... }:
@@ -253,7 +253,7 @@ in
           den.aspects.nc-h.w
         ];
       }
-    ) (throws (collision "nc-h/nc-dup" (named hv) (named hw)));
+    ) (renamed "den.aspects.nc-h.v" "nc-dup");
 
     # Identical copies are still two declarations, in either order.
     test-identical-literals-throw = cell (
@@ -302,7 +302,7 @@ in
           den.aspects.nc-m.y
         ];
       }
-    ) (throws (collision "nc-m/nc-mx" "the attribute nc-m/nc-mx (no explicit name)" (named my)));
+    ) (renamed "den.aspects.nc-m.y" "nc-mx");
 
     # A substituted aspect makes no claim, whichever is included first.
     test-substituted-claimant-no-throw =
@@ -333,18 +333,21 @@ in
           "nc-sub-r"
         ]);
 
-    # A replacement carrying the substituted aspect's own identity is not
-    # substituted again.
+    # A registry entry can't share another's identity any more, so the
+    # replacement carrying the substituted aspect's identity is an inline one.
+    # Pinned to the substituted declaration's position, the inline replacement
+    # is a different declaration and is kept (unchanged from before; the
+    # unpinned case below matches it by identity and drops it).
     test-substitute-same-identity-replacement = substituted {
       order = den: [ den.aspects.nc-sb ];
-      replacementName = "nc-sub";
-    } (gives [ ]);
+      replacementName = "nc-sb";
+    } (gives [ "nc-sub-r" ]);
 
     # Unpinned, the constraint matches the replacement by identity too; the
     # walk must still not substitute it again.
     test-substitute-same-identity-replacement-unpinned = substituted {
       order = den: [ den.aspects.nc-sb ];
-      replacementName = "nc-sub";
+      replacementName = "nc-sb";
       pinDefinition = false;
     } (gives [ ]);
 
@@ -354,7 +357,7 @@ in
       { den, ... }:
       {
         den.aspects.nc-a = {
-          name = "nc-named";
+          name = "nc-a";
           nixos = kp "nc-from-a";
         };
         den.aspects.nc-grp.al = den.aspects.nc-a;
@@ -438,16 +441,18 @@ in
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.igloo.users.pingu = { };
-        den.aspects.nc-ua = {
-          name = "nc-u";
-          user.description = "nc-from-ua";
-        };
-        den.aspects.nc-ub = {
-          name = "nc-u";
-          user.description = "nc-from-ub";
-        };
-        den.aspects.tux.includes = [ den.aspects.nc-ua ];
-        den.aspects.pingu.includes = [ den.aspects.nc-ub ];
+        den.aspects.tux.includes = [
+          {
+            name = "nc-u";
+            user.description = "nc-from-ua";
+          }
+        ];
+        den.aspects.pingu.includes = [
+          {
+            name = "nc-u";
+            user.description = "nc-from-ub";
+          }
+        ];
         expr = [
           igloo.users.users.tux.description
           igloo.users.users.pingu.description
@@ -519,33 +524,44 @@ in
       }
     ) (gives [ "nc-fac-1" ]);
 
-    # Regression probe for the structured-identity follow-up, NOT a fix: two
-    # distinct aspects declared from one factory share the factory's `name`
-    # position, so this patch cannot tell them apart and the one included
-    # first still wins silently. Pinned in both orders as today's behaviour.
-    test-factory-distinct-instances-first-wins = factoryProbe (den: [
+    # A factory value assigned to a registry key can't bring its own `name`:
+    # it reads as written on the entry. (Two such entries used to share the
+    # factory's name, and the one included first won silently.)
+    test-factory-value-at-key-throws = factoryProbe (den: [
       den.aspects.nc-fi1
       den.aspects.nc-fi2
-    ]) (gives [ "nc-fi-1" ]);
+    ]) (renamed "den.aspects.nc-fi1" "nc-fi");
 
-    test-factory-distinct-instances-reversed-first-wins = factoryProbe (den: [
+    test-factory-value-at-key-reversed-throws = factoryProbe (den: [
       den.aspects.nc-fi2
       den.aspects.nc-fi1
-    ]) (gives [ "nc-fi-2" ]);
+    ]) (renamed "den.aspects.nc-fi2" "nc-fi");
 
-    # Regression probes for the structured-identity follow-up, NOT a fix: a
-    # function-valued aspect's `name` never reaches this check, so a function
-    # and a literal, or two functions, sharing a name still keep the first one
-    # included silently. Pinned in both orders as today's behaviour.
-    test-function-vs-literal-first-wins = fnProbe (den: [
-      den.aspects.nc-fx
-      den.aspects.nc-lit
-    ]) (gives [ "nc-fx" ]);
+    # A literal entry is named by its key, so it no longer shares a function's
+    # returned name: both are kept. Two functions returning one name still
+    # share it (a returned name isn't checked), so the first included wins, as
+    # before: a probe for the structured-identity follow-up, NOT a fix.
+    test-function-vs-literal-both-kept =
+      fnProbe
+        (den: [
+          den.aspects.nc-fx
+          den.aspects.nc-lit
+        ])
+        (gives [
+          "nc-fx"
+          "nc-lit"
+        ]);
 
-    test-function-vs-literal-reversed-first-wins = fnProbe (den: [
-      den.aspects.nc-lit
-      den.aspects.nc-fx
-    ]) (gives [ "nc-lit" ]);
+    test-function-vs-literal-reversed-both-kept =
+      fnProbe
+        (den: [
+          den.aspects.nc-lit
+          den.aspects.nc-fx
+        ])
+        (gives [
+          "nc-fx"
+          "nc-lit"
+        ]);
 
     test-two-functions-first-wins = fnProbe (den: [
       den.aspects.nc-fx
@@ -556,5 +572,20 @@ in
       den.aspects.nc-fy
       den.aspects.nc-fx
     ]) (gives [ "nc-fy" ]);
+
+    # A parametric registry entry may return its own `name` (a per-instance
+    # label); only a name written on the entry itself is checked.
+    test-parametric-entry-returned-name = cell (
+      { den, ... }:
+      {
+        den.aspects.nc-par =
+          { host, ... }:
+          {
+            name = "nc-par(${host.name})";
+            nixos = kp "nc-from-par";
+          };
+        den.aspects.igloo.includes = [ den.aspects.nc-par ];
+      }
+    ) (gives [ "nc-from-par" ]);
   };
 }
