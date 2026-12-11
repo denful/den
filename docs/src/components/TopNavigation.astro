@@ -10,7 +10,7 @@ const slug = entry.id;
 const links = [
 	{ label: 'Docs', slug: 'overview', section: 'docs' },
 	{ label: 'Examples', slug: 'tutorials/fleet-demo', section: 'examples' },
-	{ label: 'Reference', slug: 'reference/schema', section: 'reference' },
+	{ label: 'Reference', slug: 'reference', section: 'reference' },
 	{ label: 'Community', slug: 'community', section: 'community' },
 ];
 
@@ -23,7 +23,7 @@ const sectionByGroup: Record<string, string> = {
 const group = sidebar.find(
 	(item) => item.type === 'group' && item.entries.some((link) => link.type === 'link' && link.isCurrent),
 )?.label;
-const section = !slug ? null : slug === 'project/community' ? 'community' : sectionByGroup[group ?? ''] ?? 'docs';
+const section = !slug ? null : slug === 'community' ? 'community' : sectionByGroup[group ?? ''] ?? 'docs';
 ---
 
 <nav aria-label="Documentation shortcuts" class:list={['top-navigation', { mobile }]}>
