@@ -41,6 +41,46 @@ let
         expected = [ "igloo" ];
       }
     );
+  # #881: two DISTINCT parametric siblings under one nested parent, included by
+  # one policy: each must land.
+  siblings =
+    {
+      picks,
+      parametric ? true,
+      deep ? true,
+    }:
+    denTest (
+      { den, igloo, ... }:
+      let
+        body =
+          var: value:
+          if parametric then
+            { host, ... }:
+            {
+              nixos.environment.variables.${var} = value;
+            }
+          else
+            { nixos.environment.variables.${var} = value; };
+        parent = if deep then den.aspects.test.foo else den.aspects.foo2;
+      in
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        den.schema.host.includes = [ den.policies.test ];
+        den.policies.test = { host, ... }: map (n: den.lib.policy.include parent.${n}) picks;
+        den.aspects.test.foo.bar = body "BAR" "bar";
+        den.aspects.test.foo.baz = body "BAZ" "baz";
+        den.aspects.foo2.bar = body "BAR" "bar";
+        den.aspects.foo2.baz = body "BAZ" "baz";
+        expr = [
+          (igloo.environment.variables ? BAR)
+          (igloo.environment.variables ? BAZ)
+        ];
+        expected = [
+          (builtins.elem "bar" picks)
+          (builtins.elem "baz" picks)
+        ];
+      }
+    );
 in
 {
   flake.tests.nested-policy-include-identity = {
@@ -49,6 +89,34 @@ in
     test-nested-parametric = mk {
       nested = true;
       onAspect = true;
+    };
+    test-parametric-siblings = siblings {
+      picks = [
+        "bar"
+        "baz"
+      ];
+    };
+    test-parametric-siblings-reversed = siblings {
+      picks = [
+        "baz"
+        "bar"
+      ];
+    };
+    test-parametric-sibling-bar-alone = siblings { picks = [ "bar" ]; };
+    test-parametric-sibling-baz-alone = siblings { picks = [ "baz" ]; };
+    test-static-siblings = siblings {
+      picks = [
+        "bar"
+        "baz"
+      ];
+      parametric = false;
+    };
+    test-parametric-siblings-depth-two = siblings {
+      picks = [
+        "bar"
+        "baz"
+      ];
+      deep = false;
     };
   };
 }

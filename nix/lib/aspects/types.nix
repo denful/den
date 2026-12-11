@@ -403,6 +403,19 @@ let
             }
           ];
         }
+      # A parametric child (a function) carries its path too, as one at depth
+      # two does; bare, two siblings share one anonymous identity (#881).
+      else if !(isStructuralKey k) && builtins.isFunction v then
+        {
+          __contentValues = [
+            {
+              file = lib.showOption childPath;
+              value = v;
+            }
+          ];
+          __aspectChain = childPath;
+          __functor = _: v;
+        }
       else
         v
     ) attrs;
