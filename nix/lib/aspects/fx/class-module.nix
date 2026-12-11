@@ -218,6 +218,7 @@ let
             pArg = classParentArg pcls;
             filteredArgs = removeAttrs args (
               [ "config" ]
+              ++ builtins.attrNames (m.__boundArgs or { })
               ++ lib.optional (pArg != null) pArg
               ++ builtins.filter (k: ctx ? ${k}) (builtins.attrNames args)
             );
@@ -304,6 +305,7 @@ let
                       // {
                         inherit lib;
                       }
+                      // (v.__boundArgs or { })
                     );
                   in
                   if builtins.isList result then result else [ result ]

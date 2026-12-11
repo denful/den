@@ -26,6 +26,40 @@ let
       if builtins.isList val then val else [ val ]
     ) entries;
 
+  # Den context args are the entity kinds. A value naming one that its
+  # emitting scope doesn't bind would otherwise reach a consumer that has no
+  # such arg either, and fail there without saying where it came from.
+  denArgNames = builtins.attrNames (den.schema or { });
+  checkDenArgs =
+    pipeName: scopeId: scopeCtx: entry: val:
+    let
+      fa = if builtins.isFunction val then builtins.functionArgs val else { };
+      missing = builtins.filter (k: !fa.${k} && builtins.elem k denArgNames && !(scopeCtx ? ${k})) (
+        builtins.attrNames fa
+      );
+      loc = entry.__loc or "?";
+      from = lib.last (lib.splitString "@" loc);
+    in
+    if missing == [ ] then
+      val
+    else
+      throw "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
+
+  # Emitted values with their Den args checked against the emitting scope.
+  extractChecked =
+    pipeName: scopeId: scopeCtx: entries:
+    builtins.concatMap (
+      e: map (checkDenArgs pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
+    ) entries;
+
+  # The Den args a deferred value names, taken from the scope that emitted it;
+  # the consumer supplies only module args (config and the like).
+  scopeArgsOf =
+    scopeCtx: fn:
+    lib.genAttrs (builtins.filter (k: k != "lib" && scopeCtx ? ${k}) (
+      builtins.attrNames (builtins.functionArgs fn)
+    )) (k: scopeCtx.${k});
+
   # Parent-config arg names registered by nested classes (home-manager exposes
   # the owner config as `osConfig`). A thunk reading `config` or any of these
   # binds to the evalModules fixpoint.
@@ -95,6 +129,7 @@ let
         {
           __configThunk = true;
           __fn = v;
+          __boundArgs = scopeArgsOf scopeCtx v;
           __producerClass = producer.class or null;
           __producerName = producer.name or null;
         }
@@ -461,7 +496,7 @@ let
           sid:
           let
             entries = (scopedClassImports.${sid} or { }).${pipeName} or [ ];
-            rawValues = flattenAndExtract entries;
+            rawValues = extractChecked pipeName sid (scopeContexts.${sid} or { }) entries;
             resolved = resolveThunks hostConfigs producerConfigFor scopeContexts sid rawValues;
             # Also collect data that sid's children exposed UP into sid (pipe.expose).
             # collectAllExposed already resolved these at the exposing node, so they
@@ -775,7 +810,7 @@ let
               let
                 inherit (effect) pipeName;
                 rawEntries = scopeImports.${pipeName} or [ ];
-                baseValues = flattenAndExtract rawEntries;
+                baseValues = extractChecked pipeName scopeId scopeCtx rawEntries;
                 # Resolve pipeline-parametric local emits at the exposing node so the
                 # value crosses the P edge upward as data; mark config-dependent emits
                 # so they carry __configThunk as they cross (consumers re-mark
@@ -911,7 +946,7 @@ let
           let
             inherit (effect) pipeName;
             rawEntries = scopeImports.${pipeName} or [ ];
-            baseValues = flattenAndExtract rawEntries;
+            baseValues = extractChecked pipeName sourceId (scopeContexts.${sourceId} or { }) rawEntries;
             # Resolve the source value to data as it crosses to the receiver:
             # pipeline-parametric eagerly, config-dependent against the SOURCE's
             # PRODUCER class config (host→nixos, user/home→home-manager) — NOT
@@ -1042,7 +1077,7 @@ let
               pn:
               let
                 rawEntries = scopeImports.${pn} or [ ];
-                baseValues = flattenAndExtract rawEntries;
+                baseValues = extractChecked pn scopeId scopeCtx rawEntries;
                 resolvedBase = builtins.concatMap (resolveLocalParametric scopeCtx) baseValues;
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
