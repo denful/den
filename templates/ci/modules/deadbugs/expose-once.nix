@@ -10,6 +10,10 @@ let
       policies,
       secondOrigin ? false,
       secondTwice ? false,
+      tuxQ ? [
+        "a"
+        "b"
+      ],
     }:
     expected:
     denTest (
@@ -19,10 +23,7 @@ let
         den.quirks.q.description = "probe quirk";
         den.aspects = {
           tux = {
-            q = [
-              "a"
-              "b"
-            ];
+            q = tuxQ;
             includes =
               lib.optional secondOrigin den.aspects.second ++ lib.optional secondTwice den.aspects.second;
           };
@@ -285,6 +286,123 @@ in
         expected = [
           "s"
           "s"
+        ];
+      }
+    );
+
+    # A config-dependent value (it reads `config`) is resolved only where it's
+    # consumed, but its origin is known where it's emitted: it dedupes by
+    # origin like any unchanged value, and a filter on it waits for `config`.
+    test-config-dependent-two-policies-once = cell {
+      policies = {
+        p = bare;
+        r = bare;
+      };
+      tuxQ = [ ({ config, ... }: "c") ];
+    } [ "c" ];
+    test-config-dependent-same-filter-twice-once = cell {
+      policies = {
+        p = only "c";
+        r = only "c";
+      };
+      tuxQ = [
+        ({ config, ... }: "c")
+        ({ config, ... }: "d")
+      ];
+    } [ "c" ];
+    test-config-dependent-filter-subsets-distinct =
+      cell
+        {
+          policies = {
+            p = only "c";
+            r = only "d";
+          };
+          tuxQ = [
+            ({ config, ... }: "c")
+            ({ config, ... }: "d")
+          ];
+        }
+        [
+          "c"
+          "d"
+        ];
+
+    # The same two cases for a config-dependent value.
+    test-config-dependent-relay-two-contexts = denTest (
+      { den, igloo, ... }:
+      let
+        inherit (den.lib.policy) pipe resolve;
+      in
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.schema.pet = {
+          isEntity = true;
+          parent = "user";
+        };
+        den.quirks.q.description = "probe quirk";
+        den.aspects.shared.q = [ ({ config, ... }: "s") ];
+        den.policies.tux-pets =
+          { user, ... }:
+          map (n: resolve.to "pet" { pet.name = n; }) [
+            "rex"
+            "fido"
+          ];
+        den.policies.expose-q = _: [ (pipe.from "q" [ pipe.expose ]) ];
+        den.policies.expose-q-again = _: [ (pipe.from "q" [ pipe.expose ]) ];
+        den.schema.user.includes = [
+          den.policies.tux-pets
+          den.policies.expose-q
+        ];
+        den.schema.pet.includes = [
+          den.policies.expose-q
+          den.policies.expose-q-again
+          den.aspects.shared
+        ];
+        den.aspects.igloo.nixos =
+          { q, ... }:
+          {
+            options.hostSees = lib.mkOption { type = lib.types.raw; };
+            config.hostSees = q;
+          };
+        expr = igloo.hostSees;
+        expected = [
+          "s"
+          "s"
+        ];
+      }
+    );
+    test-config-dependent-once-with-provenance = denTest (
+      { den, igloo, ... }:
+      let
+        inherit (den.lib.policy) pipe;
+      in
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.q.description = "probe quirk";
+        den.aspects.tux.q = [ ({ config, ... }: "c") ];
+        den.policies.p = { user, ... }: [ (pipe.from "q" [ pipe.expose ]) ];
+        den.policies.r = { user, ... }: [ (pipe.from "q" [ pipe.expose ]) ];
+        den.policies.host-q = { host, ... }: [ (pipe.from "q" [ pipe.withProvenance ]) ];
+        den.schema.user.includes = [
+          den.policies.p
+          den.policies.r
+        ];
+        den.schema.host.includes = [ den.policies.host-q ];
+        den.aspects.igloo.nixos =
+          { q, ... }:
+          {
+            options.hostSees = lib.mkOption { type = lib.types.raw; };
+            config.hostSees = map (e: {
+              inherit (e) value;
+              user = e.source.user.name or null;
+            }) q;
+          };
+        expr = igloo.hostSees;
+        expected = [
+          {
+            value = "c";
+            user = "tux";
+          }
         ];
       }
     );

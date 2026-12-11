@@ -255,7 +255,7 @@ let
             resolveOne =
               v:
               if v ? __group then
-                v.__post (builtins.concatMap resolveOne v.__group)
+                v.__post (resolveList v.__group)
               else if v ? __pv && v.__pv ? __configThunk then
                 map (r: v // { __pv = r; }) (resolveOne v.__pv)
               else if v ? __configThunk then
@@ -309,8 +309,46 @@ let
                   if builtins.isList result then result else [ result ]
               else
                 [ v ];
+            # An exposed config-dependent value carries its origin; once resolved
+            # (and filtered), a later value of the same origin is dropped, as an
+            # unchanged exposed value is before resolution.
+            originOf =
+              v:
+              if v ? __dedupOrigin then
+                v.__dedupOrigin
+              else if v ? __pv && builtins.isAttrs v.__pv then
+                v.__pv.__dedupOrigin or null
+              else
+                null;
+            resolveList =
+              vs:
+              (builtins.foldl'
+                (
+                  acc: v:
+                  let
+                    rs = resolveOne v;
+                    o = originOf v;
+                  in
+                  if o == null || rs == [ ] then
+                    acc // { out = acc.out ++ rs; }
+                  else if acc.seen ? ${o} then
+                    acc
+                  else
+                    {
+                      seen = acc.seen // {
+                        ${o} = true;
+                      };
+                      out = acc.out ++ rs;
+                    }
+                )
+                {
+                  seen = { };
+                  out = [ ];
+                }
+                vs
+              ).out;
           in
-          builtins.concatMap resolveOne values;
+          resolveList values;
       in
       if effectiveRemainingArgs == { } then
         {

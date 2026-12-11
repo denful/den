@@ -252,7 +252,8 @@ let
       (
         acc: v:
         let
-          o = if builtins.isAttrs v then v.__exposedOrigin or null else null;
+          o =
+            if builtins.isAttrs v && !(isDeferred (unwrapExposed v)) then v.__exposedOrigin or null else null;
         in
         if o != null && acc.seen ? ${o} then
           acc
@@ -833,7 +834,6 @@ let
                         "withProvenance"
                       ]
                     ) stageNames
-                    && !(builtins.any (v: isDeferred (unwrapExposed v)) (resolvedBase ++ exposedValues))
                   then
                     let
                       filters = builtins.filter (st: (st.__pipeStage or "") == "filter") stages;
@@ -853,9 +853,35 @@ let
                             )
                           )
                       ) rawEntries;
+                      # A config-dependent value can't be filtered before `config`
+                      # exists: its filter waits with it, the value keeps its tag.
+                      filterTagged =
+                        v:
+                        let
+                          inner = unwrapExposed v;
+                        in
+                        if filters == [ ] then
+                          [ v ]
+                        else if isDeferred inner then
+                          [ (v // { __exposedValue = builtins.head (deferredStage (builtins.filter keep) [ inner ]); }) ]
+                        else
+                          lib.optional (keep inner) v;
+                      # A config-dependent value is resolved where it's consumed, so its
+                      # origin rides on its marker and the resolver dedupes it there,
+                      # after any filter has run.
+                      markOrigin =
+                        v:
+                        if isDeferred (unwrapExposed v) && v ? __exposedOrigin then
+                          v
+                          // {
+                            __exposedValue = v.__exposedValue // {
+                              __dedupOrigin = v.__exposedOrigin;
+                            };
+                          }
+                        else
+                          v;
                     in
-                    builtins.filter (v: keep v.__exposedValue) own
-                    ++ builtins.filter (v: keep (unwrapExposed v)) exposedValues
+                    map markOrigin (lib.concatMap filterTagged (own ++ exposedValues))
                   # A config-dependent value is resolved only at the consumer, so its
                   # stages run on bare values. Filter and transform keep each relayed
                   # value's own source, as the provenance path does; a stage that
