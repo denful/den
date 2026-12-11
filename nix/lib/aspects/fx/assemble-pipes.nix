@@ -40,10 +40,20 @@ let
       loc = entry.__loc or "?";
       from = lib.last (lib.splitString "@" loc);
     in
+    # A deferred marker, not an eager throw: a host-scope value can still be
+    # projected to its users (host-aspects), which bind the arg; only a consumer
+    # that actually reads it here fails.
     if missing == [ ] then
       val
     else
-      throw "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
+      {
+        __configThunk = true;
+        __producerClass = null;
+        __producerName = null;
+        __fn =
+          _:
+          throw "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
+      };
 
   # Emitted values with their Den args checked against the emitting scope.
   extractChecked =
