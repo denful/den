@@ -108,6 +108,13 @@ included in a scope they walk, such as through
 options. Without flake-parts, import the matching
 `inputs.den.flakeOutputs.<name>` module for each output you use.
 
+A nested aspect (`den.aspects.foo.bar`, at any depth) always has `name` and
+`meta.name`, its last path segment (`"bar"`), and `meta.aspect-chain`, the path
+above it (`[ "foo" ]`), so you can read them as you would on a top-level aspect.
+A parametric nested aspect has them too, without being called. A `name` or
+`meta` key you write yourself takes precedence. The other keys in the table are
+only there on a nested aspect when you write them.
+
 The pipeline also attaches internal `__`-prefixed fields (e.g. `__args` on
 parametric aspects, `__functor` to make merged aspects callable). These are
 implementation details, not authoring surface.

@@ -65,6 +65,89 @@ let
 in
 {
   flake.tests.docs-aspects = {
+    # A nested aspect has name, meta.name and meta.aspect-chain from its path,
+    # static or parametric (read without calling it); a name or meta key you
+    # write wins; other structural keys appear only when written.
+    test-nested-aspect-name-and-meta =
+      let
+        den =
+          (evaluate [
+            (
+              { lib, ... }:
+              {
+                den.aspects.foo.bar = { };
+                den.aspects.a.b.c = { };
+                den.aspects.foo.fn = { host, ... }: { };
+                den.aspects.a.b.fn = { host, ... }: { };
+                den.aspects.mine.child = {
+                  name = "custom";
+                  meta.name = "custom-meta";
+                  meta.tag = "mine";
+                };
+                den.aspects.foo.withIncludes.includes = [ ];
+              }
+            )
+          ]).den;
+        idOf = a: {
+          inherit (a) name;
+          metaName = a.meta.name;
+          inherit (a.meta) aspect-chain;
+        };
+      in
+      {
+        expr = {
+          static = idOf den.aspects.foo.bar;
+          staticDeep = idOf den.aspects.a.b.c;
+          parametric = idOf den.aspects.foo.fn;
+          parametricDeep = idOf den.aspects.a.b.fn;
+          own = idOf den.aspects.mine.child // {
+            inherit (den.aspects.mine.child.meta) tag;
+          };
+          includesOnlyWhenWritten = {
+            unwritten = den.aspects.foo.bar ? includes;
+            written = den.aspects.foo.withIncludes ? includes;
+          };
+        };
+        expected = {
+          static = {
+            name = "bar";
+            metaName = "bar";
+            aspect-chain = [ "foo" ];
+          };
+          staticDeep = {
+            name = "c";
+            metaName = "c";
+            aspect-chain = [
+              "a"
+              "b"
+            ];
+          };
+          parametric = {
+            name = "fn";
+            metaName = "fn";
+            aspect-chain = [ "foo" ];
+          };
+          parametricDeep = {
+            name = "fn";
+            metaName = "fn";
+            aspect-chain = [
+              "a"
+              "b"
+            ];
+          };
+          own = {
+            name = "custom";
+            metaName = "custom-meta";
+            aspect-chain = [ "mine" ];
+            tag = "mine";
+          };
+          includesOnlyWhenWritten = {
+            unwritten = false;
+            written = true;
+          };
+        };
+      };
+
     test-generated-stubs =
       let
         config = evaluate [
