@@ -11,9 +11,8 @@ then lets you choose which hosts, users or standalone homes get each feature.
 This page maps what you already know onto how Den does it.
 
 {/* Section ids from the old version of this page, so existing links still land here. */}
-<span id="coming-from-nixos"></span>
 
-## NixOS
+## <span id="coming-from-nixos"></span>NixOS
 
 | In a NixOS flake | In Den |
 | --- | --- |
@@ -29,9 +28,7 @@ and the module's own `imports` to load other NixOS modules.
 [NixOS manual](https://nixos.org/manual/nixos/stable/#sec-writing-modules)
 covers writing modules.
 
-<span id="coming-from-home-manager"></span>
-
-## Home Manager
+## <span id="coming-from-home-manager"></span>Home Manager
 
 | In Home Manager | In Den |
 | --- | --- |
@@ -47,9 +44,7 @@ also reach the user's hosts, with a warning.
 [Standalone Home Manager](/guides/standalone-home-manager/) covers naming
 standalone homes.
 
-<span id="coming-from-flake-parts"></span>
-
-## flake-parts
+## <span id="coming-from-flake-parts"></span>flake-parts
 
 | In flake-parts | In Den |
 | --- | --- |
@@ -60,9 +55,7 @@ standalone homes.
 [Flake outputs](/guides/flake-outputs/#with-flake-parts) shows how the two fit
 together in one flake.
 
-<span id="why-den-uses-real-functions-not-module-args"></span>
-
-## Why Den passes context as function arguments
+## <span id="why-den-uses-real-functions-not-module-args"></span>Why Den passes context as function arguments
 
 In NixOS you often reach for `specialArgs` or `_module.args` to get data such as
 the host name into your modules. `specialArgs` is available while NixOS works
@@ -104,13 +97,11 @@ contributes nothing there.
 [Parametric aspects](/explanation/parametric/) explains how Den matches
 arguments to context.
 
-<span id="where-to-start"></span>
-
-## Next steps
+## <span id="where-to-start"></span>Next steps
 
 <CardGrid>
-	<LinkCard title="Migrating a flake" description="Move an existing flake to Den, one host at a time." href="/guides/from-flake-to-den/" />
-	<LinkCard title="Migrating from /etc/nixos" description="Bring a channel-based NixOS setup into Den." href="/guides/from-zero-to-den/" />
+	<LinkCard title="Migrating from configuration.nix" description="Move an existing configuration.nix (no flake) into Den." href="/guides/from-zero-to-den/" />
+	<LinkCard title="Migrating from a flake" description="Move an existing flake to Den, one host at a time." href="/guides/from-flake-to-den/" />
 	<LinkCard title="Starter templates" description="Start a new project from a template." href="/tutorials/overview/" />
 	<LinkCard title="How Den works" description="The ideas behind aspects, classes and includes." href="/explanation/core-principles/" />
 </CardGrid>

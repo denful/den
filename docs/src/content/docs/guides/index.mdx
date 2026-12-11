@@ -1,0 +1,90 @@
+---
+title: Build guides
+description: Every task guide in Den, grouped by what you want to build or change.
+---
+
+Pick the guide for the task in front of you. Not sure which part of Den fits?
+Start with [Choosing a mechanism](/explanation/choosing-a-mechanism/). For exact
+options and functions, see [Reference](/reference/).
+
+{/* The ids these headings had before they were reworded, so old links still land here. */}
+
+## <span id="hosts-users--homes"></span>Hosts, users and homes
+
+- [Declaring hosts and users](/guides/declare-hosts/): declare hosts and their
+  users in `den.hosts`.
+- [Shared users](/guides/user-registry/): declare a user once in `den.users`
+  and add them to any host.
+- [Home Manager, hjem and nix-maid](/guides/home-manager/): set up each user's
+  home on a host.
+- [Standalone Home Manager](/guides/standalone-home-manager/): build a home
+  from `den.homes` on its own, or tied to a host.
+- [Settings between hosts and users](/guides/mutual/): configure a host from
+  its users, and users from their host.
+
+## <span id="aspects--batteries"></span>Aspects and batteries
+
+- [Configuring aspects](/guides/configure-aspects/): class modules, includes,
+  nested aspects and `stateVersion`.
+- [Aspect settings](/guides/aspect-settings/): give an aspect typed settings
+  for each host.
+- [Batteries](/reference/batteries/): the aspects that come with Den, and how
+  to include them.
+
+## Data between aspects
+
+- [Using quirks and pipes](/guides/quirks/): publish and collect a value
+  within one scope.
+- [Cross-scope pipes](/guides/quirks-cross-scope/): pass values between scopes
+  and hosts.
+  - [Collect values from every host, with where each came from](/guides/quirks-cross-scope/#collect-with-provenance):
+    combine `pipe.collectAll` with [`pipe.withProvenance`](/reference/quirks/#pipewithprovenance).
+- [Quirk recipes](/guides/quirk-recipes/): tested patterns for editors,
+  persistence and shared overlays.
+
+## <span id="packages--outputs"></span>Packages and outputs
+
+- [nixpkgs, overlays and patches](/guides/nixpkgs/): overlays, channels,
+  patches, and unfree and insecure packages.
+- [Multiple nixpkgs channels](/guides/nixpkgs/multi-channel-fleet/): give
+  different hosts different channels.
+- [Flake outputs](/guides/flake-outputs/): export packages, dev shells, checks
+  and apps from aspects.
+
+## <span id="visualising-your-configuration"></span>Visualizing your configuration
+
+- [Diagrams](/explanation/diagrams/): draw how Den resolved your hosts and
+  fleets.
+- [Visualizing a fleet](/tutorials/case-study-diagrams/): build fleet diagrams
+  step by step.
+
+## Extend Den
+
+- [Custom classes](/guides/custom-classes/): create a class and choose where
+  its modules go.
+- [Custom class examples](/guides/custom-class-examples/): worked classes for
+  roots, platforms and roles.
+- [Custom entity kinds](/guides/custom-entity-kinds/): define, register and
+  resolve your own kind of entity.
+- [Namespaces](/guides/namespaces/): share a library of aspects between
+  flakes.
+- [Angle-bracket syntax](/guides/angle-brackets/): turn on and use
+  `<aspect/path>` references.
+
+## Migrate
+
+- [Migrating from configuration.nix](/guides/from-zero-to-den/): move an existing
+  configuration.nix (no flake) into Den, stage by stage.
+- [Migrating from a flake](/guides/from-flake-to-den/): add Den to an existing
+  flake one host at a time.
+- [Migrating from den.ctx](/guides/migrate-ctx/): upgrade a config written
+  for Den before 0.17.
+
+## Troubleshoot
+
+- [Debugging](/guides/debug/): find out why a setting is missing or in the
+  wrong place.
+- [Reporting a bug](/tutorials/bogus/): build a small `denTest` reproduction
+  from the `bogus` template.
+- [CI tests](/tutorials/ci/): find an existing test for the behavior you're
+  looking at.

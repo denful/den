@@ -43,14 +43,14 @@ const paths = [
 		who: 'Have a configuration.nix',
 		title: 'Bring your NixOS config',
 		body: 'No flake yet? Move your existing configuration into Den one step at a time, without rewriting it.',
-		link: 'Migrate',
+		link: 'Migrate from configuration.nix',
 		href: '/guides/from-zero-to-den/',
 	},
 	{
 		who: 'Have a flake',
 		title: 'Adopt Den in your flake',
 		body: 'Keep your flake and modules. Move one host or one feature across first.',
-		link: 'Migrate a flake',
+		link: 'Migrate from a flake',
 		href: '/guides/from-flake-to-den/',
 	},
 ];
@@ -85,7 +85,8 @@ const testimonials = [
 // Tested in templates/ci/modules/docs-examples/home-quickstart.nix.
 const step1 = `mkdir my-nix && cd my-nix
 nix flake init -t github:denful/den#minimal
-git init && git add -A`;
+git init && git add -A
+nix flake update den`;
 
 const step2 = `{ den, ... }:
 {
@@ -143,7 +144,7 @@ const step4 = `nix build \\
 					<h3>Create a project</h3>
 					<p>
 						Start from the minimal template. It sets up one NixOS machine, <code>igloo</code>, with one
-						user, <code>tux</code>.
+						user, <code>tux</code>. The last line moves it to the latest Den.
 					</p>
 				</div>
 				<Code code={step1} lang="sh" title="Terminal" wrap />
@@ -165,8 +166,9 @@ const step4 = `nix build \\
 					<span class="wnum">03</span>
 					<h3>Check it</h3>
 					<p>
-						Flakes only see files that git tracks, so add the new file first. The checks print <code>true</code>{' '}
-						and <code>[ "blueman" ]</code>.
+						Flakes only see files that Git tracks, so add the new file first. The checks print <code>true</code>{' '}
+						and <code>[ "blueman" ]</code>. Nix also warns that <code>system.stateVersion</code> isn't set, which is
+						fine for this example.
 					</p>
 				</div>
 				<Code code={step3} lang="sh" title="Terminal" wrap />

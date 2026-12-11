@@ -1,24 +1,23 @@
 ---
-title: "Migrating a flake"
+title: "Migrating from a flake"
 description: Move an existing NixOS or nix-darwin flake to Den one host at a time, keeping your modules and output names.
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
 
+{/* Section ids from the old version of this page, so existing links still land here. */}
+
 Move an existing flake to Den one host at a time. You keep your modules and
 your output names, and you can stop at any point: each section leaves you with
-a flake that builds.
-
-{/* Section ids from the old version of this page, so existing links still land here. */}
-<span id="before-you-start"></span>
+a flake that builds.<span id="before-you-start"></span>
 
 <Aside title="Before you start">
 Start from a NixOS flake that already builds, and keep a build of each host so
 you can compare. The examples use a host called `igloo` on `x86_64-linux`. Use
 your own host name, system, modules and nixpkgs input.
 
-For a system that still uses `/etc/nixos` and channels, follow
-[Migrating from /etc/nixos](/guides/from-zero-to-den/) instead.
+If you have a `configuration.nix` and no flake, follow
+[Migrating from configuration.nix](/guides/from-zero-to-den/) instead.
 </Aside>
 
 A plain flake might declare the host like this. That's the starting point here.
@@ -32,10 +31,9 @@ outputs = { nixpkgs, ... }: {
 };
 ```
 
-{/* Section ids from the old version of this page and from Migrate, so their links still land here. */}
-<span id="strategy"></span><span id="add-one-aspect-to-your-existing-host"></span>
+{/* Section ids from the old version of this page, so existing links still land here. */}
 
-## Add Den to one host
+## <span id="add-one-aspect-to-your-existing-host"></span>Add Den to one host
 
 These are the same steps as the **From a flake** tab on
 [Installation](/tutorials/minimal/). If you've done them, skip to the next
@@ -114,9 +112,7 @@ Keep the original `darwinConfigurations` name. Keep any standalone Home Manager
 outputs as they are for now. [Standalone Home Manager](/guides/standalone-home-manager/)
 shows how to move them to `den.homes` later.
 
-<span id="let-den-build-the-host-output"></span>
-
-## Let Den build the host
+## <span id="let-den-build-the-host-output"></span>Let Den build the host
 
 So far your flake still builds the host and Den adds to it. Next, Den builds it.
 
@@ -142,9 +138,7 @@ covers custom builders and output paths.
 Once Den builds all your hosts, the `outputs` function can simply return
 `cfg.flake`.
 
-<span id="migrating-with-flake-parts"></span>
-
-## Use flake-parts
+## <span id="migrating-with-flake-parts"></span>Use flake-parts
 
 If your flake uses flake-parts, keep the `nixosSystem` call with `mainModule` as
 your `flake.nixosConfigurations.igloo` output while you migrate. Add
@@ -172,9 +166,7 @@ outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } {
 Den works out `den.systems` from the hosts and homes you declare. Set it
 yourself if you need a different list.
 
-<span id="home-manager"></span>
-
-## Add Home Manager
+## <span id="home-manager"></span>Add Home Manager
 
 To let Den manage a user's Home Manager configuration, add the Home Manager
 input and give the user the `homeManager` class. Keep the state version from
@@ -197,9 +189,7 @@ Keep the account and home folder settings you already have, or let the
 user's home under `home-manager.users.tux`.
 [Home Manager, hjem and nix-maid](/guides/home-manager/) covers the options.
 
-<span id="importing-legacy-modules-incrementally-with-denbatteriesimport-tree"></span>
-
-## Bring existing modules across gradually
+## <span id="importing-legacy-modules-incrementally-with-denbatteriesimport-tree"></span>Bring existing modules across gradually
 
 You don't have to rewrite your NixOS and Home Manager files as aspects all at
 once. The [import-tree battery](/reference/batteries/import-tree/) loads plain
@@ -254,9 +244,7 @@ If your existing modules already define `tux`'s account, keep that. For a new
 account, include [`den.batteries.define-user`](/reference/batteries/define-user/)
 on `den.aspects.tux` before you build.
 
-<span id="extracting-legacy-modules-into-aspects"></span>
-
-## Turn old modules into aspects
+## <span id="extracting-legacy-modules-into-aspects"></span>Turn old modules into aspects
 
 Move one feature at a time out of `hosts/` or `users/` into an aspect under
 `modules/`, include it where it's needed, and delete the old files.
@@ -283,8 +271,6 @@ Move one feature at a time out of `hosts/` or `users/` into an aspect under
 `igloo` gets `git` and `tmux`, and `tux` gets
 `home-manager.users.tux.programs.git.enable = true`. Once the old folders are
 empty, delete `modules/legacy.nix`.
-
-<span id="tips"></span>
 
 ## Check the migration
 

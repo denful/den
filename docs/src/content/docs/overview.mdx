@@ -11,9 +11,8 @@ service into your system, home and infrastructure configs, and you choose
 which machines and users get each feature.
 
 {/* Section ids from the old version of this page, so existing links still land here. */}
-<span id="the-same-ideas-at-two-scales"></span><span id="the-problem"></span>
 
-## The problem it solves
+## <span id="the-same-ideas-at-two-scales"></span><span id="the-problem"></span>The problem it solves
 
 In a typical Nix setup, one feature ends up in several places. Turning on
 Bluetooth might mean a line in each machine's NixOS configuration and another
@@ -27,9 +26,7 @@ users/alice/home.nix             # enable the Blueman applet
 
 When the feature changes, you have to find every copy.
 
-<span id="the-den-way"></span>
-
-## How Den helps
+## <span id="the-den-way"></span>How Den helps
 
 In Den, everything a feature needs lives in one place, called an **aspect**.
 You then choose which machines and users get it, and each one receives the part
@@ -79,9 +76,7 @@ in [Kubernetes from a NixOS fleet](/tutorials/case-study-kubernetes/).
 - You build with the commands you already use, such as `nixos-rebuild`.
 - Den works with or without flakes, and with or without flake-parts.
 
-<span id="im-new"></span><span id="im-migrating-or-upgrading"></span><span id="im-looking-something-up"></span><span id="i-want-to-do-a-task"></span><span id="i-want-to-understand-how-it-works"></span><span id="project"></span>
-
-## Next steps
+## <span id="im-new"></span><span id="im-migrating-or-upgrading"></span><span id="im-looking-something-up"></span><span id="i-want-to-do-a-task"></span><span id="i-want-to-understand-how-it-works"></span><span id="project"></span>Next steps
 
 <CardGrid>
 	<LinkCard title="Installation" description="Add Den to a new project or a configuration you already have." href="/tutorials/minimal/" />

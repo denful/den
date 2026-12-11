@@ -18,30 +18,18 @@ let
       den.aspects.tux.includes = [ den.aspects.bluetooth ];
     };
 
-  # The minimal template's igloo and tux. tux has no Home Manager.
-  template =
-    { den, ... }:
-    {
-      den.default.nixos.system.stateVersion = "25.11";
-      den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" ];
-      den.aspects.igloo.nixos = {
-        boot.loader.grub.enable = false;
-        fileSystems."/".device = "/dev/null";
-        fileSystems."/".fsType = "auto";
-      };
-      den.aspects.tux.includes = [ den.batteries.primary-user ];
-    };
+  # The minimal template's own modules, which `nix flake init` copies. tux has
+  # no Home Manager.
+  template = [
+    ../../../minimal/modules/den.nix
+    ../../../minimal/modules/nh.nix
+  ];
 
   igloo =
     extra:
     (lib.evalModules {
       specialArgs = { inherit inputs; };
-      modules = [
-        inputs.den.flakeModule
-        template
-        example
-      ]
-      ++ extra;
+      modules = template ++ [ example ] ++ extra;
     }).config.flake.nixosConfigurations.igloo.config;
 
   observe = cfg: {

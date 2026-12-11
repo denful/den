@@ -1,21 +1,20 @@
 ---
 title: "Installation"
-description: Set up Den in a new project, an existing /etc/nixos configuration, or a flake you already have.
+description: Set up Den in a new project, an existing configuration.nix, or a flake you already have.
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
+{/* Section ids from the old version of this page, so existing links still land here. */}
+
 Den is a set of Nix modules, so there's nothing to install system-wide. You add
 it to a configuration, either a new one or one you already have. Pick the tab
-that matches where you're starting.
+that matches where you're starting.<span id="initialize"></span><span id="build-the-configuration"></span><span id="how-the-files-work"></span><span id="customize"></span>
 
 <Aside title="Before you start">
 You need Nix and Git. The **New project** and **From a flake** tabs also need
 the `nix-command` and `flakes` experimental features turned on.
 </Aside>
-
-{/* Section ids from the old version of this page, so existing links still land here. */}
-<span id="initialize"></span><span id="build-the-configuration"></span><span id="how-the-files-work"></span><span id="customize"></span>
 
 <Tabs syncKey="install">
 <TabItem label="New project">
@@ -25,20 +24,20 @@ one user, `tux`.
 
 <Steps>
 
-1. **Create the project**
+1. **Create a project**
 
-   Make a new folder and copy the template into it.
+   Make a new folder and copy the template into it. The last line moves it to
+   the latest Den.
 
    ```sh title="Terminal"
    mkdir my-nix && cd my-nix
    nix flake init -t github:denful/den#minimal
-   git init
-   git add flake.nix flake.lock modules/den.nix modules/nh.nix
+   git init && git add -A
    nix flake update den
    ```
 
-   Nix only sees files that Git tracks, so `git add` each new file before you
-   build.
+   Flakes only see files that Git tracks, so `git add` each new file you
+   create.
 
 2. **Look at the configuration**
 
@@ -80,28 +79,31 @@ one user, `tux`.
    [`primary-user` battery](/reference/batteries/primary-user/) adds `tux` to
    the `wheel` and `networkmanager` groups.
 
-3. **Build it**
-
-   ```sh title="Terminal"
-   nix build --print-out-paths .#nixosConfigurations.igloo.config.system.build.toplevel
-   ```
-
-   Nix builds the system and prints its store path. A warning that
-   `system.stateVersion` isn't set is expected for this example.
-
-4. **Check the result**
+3. **Check it**
 
    Ask Nix which groups `tux` ended up in.
 
    ```sh title="Terminal"
-   nix eval --json .#nixosConfigurations.igloo.config.users.users.tux.extraGroups \
+   nix eval --json \
+     .#nixosConfigurations.igloo.config.users.users.tux.extraGroups \
      --apply 'builtins.sort builtins.lessThan'
    ```
 
-   You should see:
+   You should see the groups below. Nix also warns that `system.stateVersion`
+   isn't set, which is fine for this example.
 
    ```json
    ["audio","networkmanager","wheel"]
+   ```
+
+4. **Build it**
+
+   This builds the whole system without switching to it, so your running
+   machine stays as it is.
+
+   ```sh title="Terminal"
+   nix build \
+     .#nixosConfigurations.igloo.config.system.build.toplevel
    ```
 
 </Steps>
@@ -117,7 +119,7 @@ The template loads every file in that folder. For Home Manager, start from the
 [Default template](/tutorials/default/) instead.
 
 </TabItem>
-<TabItem label="From /etc/nixos">
+<TabItem label="From configuration.nix">
 
 Bring the configuration the NixOS installer wrote into Den, without changing
 it. This path doesn't need flakes.
@@ -192,7 +194,7 @@ flake. Use the **From a flake** tab instead.
 
 </Steps>
 
-[Migrating from /etc/nixos](/guides/from-zero-to-den/) carries on from here:
+[Migrating from configuration.nix](/guides/from-zero-to-den/) carries on from here:
 pinning your dependencies, adding Home Manager and adding a second machine.
 
 </TabItem>
@@ -272,7 +274,7 @@ For a nix-darwin host, declare it under `den.hosts.aarch64-darwin`, use
 `darwin` in place of `nixos`, and add its `mainModule` to your `darwinSystem`
 call.
 
-[Migrating a flake](/guides/from-flake-to-den/) carries on from here: letting
+[Migrating from a flake](/guides/from-flake-to-den/) carries on from here: letting
 Den build the whole host, using flake-parts, adding Home Manager and moving your
 existing modules across.
 

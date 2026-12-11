@@ -1,22 +1,21 @@
 ---
-title: "Migrating from /etc/nixos"
+title: "Migrating from configuration.nix"
 description: Move an existing configuration.nix (no flake) into Den, one stage at a time, without rewriting it.
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
+{/* Section ids from the old version of this page, so existing links still land here. */}
+
 This guide moves the `configuration.nix` and `hardware-configuration.nix` that
 the NixOS installer wrote into Den, without rewriting either file. Each stage
 is a complete setup you can build. The next stage changes a few lines and says
-what you gain from it.
-
-{/* Section ids from the old version of this page, so existing links still land here. */}
-<span id="before-you-start"></span>
+what you gain from it.<span id="before-you-start"></span>
 
 <Aside title="Before you start">
 You should know your way around `configuration.nix` and `nixos-rebuild`. You
 don't need flakes. If your system is already managed by a flake, follow
-[Migrating a flake](/guides/from-flake-to-den/) instead.
+[Migrating from a flake](/guides/from-flake-to-den/) instead.
 
 The examples call your machine `igloo`, your user `tux`, and assume an
 `x86_64-linux` machine. Use your own host name, user name and system. This
@@ -48,7 +47,7 @@ nix-instantiate --find-file nixpkgs
 
 It should print a store path. If it says `file 'nixpkgs' was not found in the
 Nix search path`, your system has no channel, which usually means a flake
-manages it. Follow [Migrating a flake](/guides/from-flake-to-den/) instead.
+manages it. Follow [Migrating from a flake](/guides/from-flake-to-den/) instead.
 
 Make a folder for your configuration and copy the two files into it, unchanged:
 
@@ -74,9 +73,7 @@ Build it before Den is involved. Every later stage is compared against this.
 nixos-rebuild build -I nixos-config=./configuration.nix
 ```
 
-<span id="stage-1-the-smallest-den"></span>
-
-## Stage 1: Add Den
+## <span id="stage-1-the-smallest-den"></span>Stage 1: Add Den
 
 The smallest Den setup needs only Den, your existing channel and your
 `configuration.nix`. Add two files:
@@ -129,9 +126,7 @@ nix-instantiate '<nixpkgs/nixos>' -A system -I nixos-config=./configuration.nix
 nix-instantiate . -A nixosConfigurations.igloo.config.system.build.toplevel
 ```
 
-<span id="stage-2-dens-first-helpers"></span>
-
-## Stage 2: Use Den's first batteries
+## <span id="stage-2-dens-first-helpers"></span>Stage 2: Use Den's first batteries
 
 Batteries are ready-made aspects for common settings. This stage declares the
 user `tux` on `igloo` and uses two batteries: `hostname` sets
@@ -180,9 +175,7 @@ move settings out of `configuration.nix` one at a time, whenever you like.
 
 Build with the same command as Stage 1.
 
-<span id="stage-3-optional-tools-pin-den-and-nixpkgs"></span>
-
-## Stage 3: Pin Den and nixpkgs (optional)
+## <span id="stage-3-optional-tools-pin-den-and-nixpkgs"></span>Stage 3: Pin Den and nixpkgs (optional)
 
 Stages 3 and 4 add tools, not Den features. Stage 2 already builds your system,
 so you can stop there. The later stages assume you've done both, though.
@@ -225,9 +218,7 @@ Your modules now see the same `inputs` they would in a flake, so if you move to
 flakes later, only `default.nix` changes. Build with the same command as before.
 It no longer reads `<nixpkgs>` at all.
 
-<span id="stage-4-optional-tools-load-every-module"></span>
-
-## Stage 4: Load every module automatically (optional)
+## <span id="stage-4-optional-tools-load-every-module"></span>Stage 4: Load every module automatically (optional)
 
 `default.nix` lists `./modules/den.nix` by name, so every new file under
 `modules/` would need another line. [import-tree](https://github.com/denful/import-tree)
@@ -260,9 +251,7 @@ Every file import-tree loads is a Den module, not a NixOS module. That's why
 To keep them inside it, put them in a folder whose name starts with `_`, such as
 `modules/_nixos/`. import-tree skips any path with a part that starts with `_`.
 
-<span id="stage-5-home-manager-and-your-user"></span>
-
-## Stage 5: Add Home Manager
+## <span id="stage-5-home-manager-and-your-user"></span>Stage 5: Add Home Manager
 
 This stage gives `tux` a Home Manager configuration, which needs one more pin:
 
@@ -330,9 +319,7 @@ nixos-rebuild build --file . -A nixosConfigurations.igloo
 sudo nixos-rebuild switch --file . -A nixosConfigurations.igloo
 ```
 
-<span id="stage-6-a-second-host-and-a-standalone-home"></span>
-
-## Stage 6: Add a second machine and a standalone home
+## <span id="stage-6-a-second-host-and-a-standalone-home"></span>Stage 6: Add a second machine and a standalone home
 
 A second machine, `iceberg`, joins. Copy its `configuration.nix` and
 `hardware-configuration.nix` from its `/etc/nixos` into `hosts/iceberg/`,
@@ -471,9 +458,7 @@ mkdir -p hosts/igloo
 mv configuration.nix hardware-configuration.nix hosts/igloo/
 ```
 
-<span id="the-entry-point"></span>
-
-## If you copied an older no-flake template
+## <span id="the-entry-point"></span>If you copied an older no-flake template
 
 A `default.nix` from an older copy of the no-flake template returns the whole
 `.config`, so its paths start with `flake.`, as in

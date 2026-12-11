@@ -9,9 +9,8 @@ Den's templates give you a working configuration to start from. Copy one with
 `nix flake init`, then change it to suit your machines.
 
 {/* Section ids from the old version of this page, so existing links still land here. */}
-<span id="choosing-a-template"></span>
 
-## Which template to use
+## <span id="choosing-a-template"></span>Which template to use
 
 - **Trying Den for the first time:** the [minimal template](/tutorials/minimal/),
   which the Installation page walks through.
@@ -22,9 +21,7 @@ Den's templates give you a working configuration to start from. Copy one with
 - **Seeing what Den can do:** the [example template](/tutorials/example/), which
   shows namespaces, NixOS and nix-darwin together, and more.
 
-<span id="quick-start"></span>
-
-## Start from the default template
+## <span id="quick-start"></span>Start from the default template
 
 <Steps>
 
@@ -71,9 +68,7 @@ Copy any of these with `nix flake init -t github:denful/den#<template>`.
 | [**bogus**](/tutorials/bogus/) | A small reproduction for a bug report, tested with nix-unit | ✓ | ✓ | ✓ |
 | [**ci**](/tutorials/ci/) | Den's own test suite, which covers every feature | ✓ | ✗ | ✓ |
 
-<span id="demo-directories"></span>
-
-## Demos
+## <span id="demo-directories"></span>Demos
 
 Demos are bigger examples. They aren't `nix flake init` templates: they're
 folders in the Den repository that point at Den with the path `path:../..`, so
@@ -109,9 +104,7 @@ These are longer, worked examples in Den's documentation:
 Write-ups by Den users are listed under
 [Write-ups and case studies](/community/#write-ups-and-case-studies).
 
-<span id="project-structure"></span>
-
-## How a project is laid out
+## <span id="project-structure"></span>How a project is laid out
 
 Every template and demo loads the `.nix` files under `modules/` with
 [import-tree](https://github.com/denful/import-tree), so a new file takes effect

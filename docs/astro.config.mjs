@@ -76,8 +76,8 @@ export default defineConfig({
 					items: [
 						{ label: 'What is Den?', slug: 'overview' },
 						{ label: 'Installation', slug: 'tutorials/minimal' },
-						{ label: 'Migrating from /etc/nixos', slug: 'guides/from-zero-to-den' },
-						{ label: 'Migrating a flake', slug: 'guides/from-flake-to-den' },
+						{ label: 'Migrating from configuration.nix', slug: 'guides/from-zero-to-den' },
+						{ label: 'Migrating from a flake', slug: 'guides/from-flake-to-den' },
 						{ label: 'Starter templates', slug: 'tutorials/overview' },
 						{ label: 'Coming from other setups', slug: 'explanation/coming-from' },
 					],
