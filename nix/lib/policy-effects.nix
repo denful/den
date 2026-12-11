@@ -233,7 +233,8 @@ in
     value = aspect;
   };
 
-  # Route class or quirk content from one scope partition into a target class.
+  # Route class content from one scope partition into a target class. A quirk is
+  # refused at registration: its values travel by `pipe.expose`, not by route.
   # Tier 1 delivery — replaces den.batteries.forward for the common case.
   #
   # SHIM over `deliver` (spec §4): `route` is PERMANENT user-API sugar and may
