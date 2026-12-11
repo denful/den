@@ -78,6 +78,26 @@ one from the user. The filter drops `nano` before exposure. Remove
 `den.policies.share-editors` from Tux’s includes and the array is
 `["vim"]`.
 
+### Each value arrives once
+
+An exposed value that no stage changed arrives once per origin: the aspect that
+emitted it, in its full context. Exposing it twice, or a policy firing twice at
+one scope, doesn't deliver it twice. Stages decide what counts as changed:
+
+- `pipe.filter` keeps each value's origin. Two pipes with different filters
+  deliver everything either one selects, once each. Equal values from distinct
+  elements of one list still both arrive.
+- `pipe.transform`, `pipe.fold` and `pipe.for` make new results, which always
+  arrive.
+- `pipe.append` is a boundary: every value after it counts as a new result and
+  always arrives, changed or not.
+
+A value from an anonymous inline aspect, such as `{ ports = [ 7 ]; }` in an
+`includes` list, has no origin, so it arrives once per expose.
+
+To give a host every user's values without writing an expose policy, include
+[`den.batteries.user-quirks`](/reference/batteries/user-quirks/) on the host.
+
 ## Lateral: `pipe.collect`
 
 Use `collect` when the receiving scope should choose its sources from

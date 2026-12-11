@@ -266,6 +266,7 @@ export default defineConfig({
 								{ label: 'mutual-provider', slug: 'reference/batteries/mutual-provider' },
 								{ label: 'host-aspects', slug: 'reference/batteries/host-aspects' },
 								{ label: 'user-aspects', slug: 'reference/batteries/user-aspects' },
+								{ label: 'user-quirks', slug: 'reference/batteries/user-quirks' },
 								{ label: 'tty-autologin', slug: 'reference/batteries/tty-autologin' },
 								{ label: 'vm-autologin', slug: 'reference/batteries/vm-autologin' },
 								{ label: 'wsl class', slug: 'reference/batteries/wsl-class' },

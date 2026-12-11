@@ -273,6 +273,15 @@ The receiving pipe decides the shape of exposed values: with
 otherwise bare; `withProvenance` before `pipe.expose` has no effect.
 `pipe.collect` or `pipe.collectAll` in an exposing pipe is an error.
 
+An exposed value that no stage changed arrives once per origin: the aspect that
+emitted it, in its full context. Exposing it twice, or a policy firing twice at
+one scope, doesn't deliver it twice. `pipe.filter` keeps a value's origin, so
+two filtered routes deliver everything either selects, once each, and equal
+values from distinct list elements both arrive. `pipe.transform`, `pipe.fold`
+and `pipe.for` make new results, which always arrive. `pipe.append` is a
+boundary: values after it count as new results and always arrive. A value from
+an anonymous inline aspect has no origin and always arrives.
+
 Exposed data merges with the parent scope's own local pipe data. Multiple
 children expose into the same parent, and their data is concatenated: a host
 emitting `"from-host"` with users exposing `"from-tux"` and `"from-pingu"`

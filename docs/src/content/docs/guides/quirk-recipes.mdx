@@ -202,8 +202,10 @@ Preservation resolves its paths against alice's home: `/home/alice/.ssh` and
 `/home/alice/.bash_history`. `pingu` set no paths and gets no entry. Without
 `pipe.withProvenance` in the host's pipe, the host receives bare entries and
 can't tell whose they are. Without the sharing policy, the host receives
-nothing. See [Cross-Scope Pipes](/guides/quirks-cross-scope/) for `expose`
-and provenance.
+nothing. Including `(den.batteries.user-quirks { quirks = [ "preserveHome" ]; })`
+on the host does the same as the sharing policy; see
+[`den.batteries.user-quirks`](/reference/batteries/user-quirks/). See
+[Cross-Scope Pipes](/guides/quirks-cross-scope/) for `expose` and provenance.
 
 ## Overlays contributed by the aspects that need them
 
