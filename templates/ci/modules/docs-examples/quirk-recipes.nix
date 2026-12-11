@@ -273,6 +273,7 @@ let
         provenance = [ pipe.expose ];
         tag = [ ];
         none = [ ];
+        battery = [ ];
       };
     in
     {
@@ -303,13 +304,18 @@ let
               userStages.${form}
           ))
         ];
-      den.schema.user.includes = lib.optional (form != "none") den.policies.share-preserve-home;
+      # "battery": den.batteries.user-quirks on the host replaces the sharing policy.
+      den.schema.user.includes = lib.optional (
+        form != "none" && form != "battery"
+      ) den.policies.share-preserve-home;
       den.policies.read-preserve-home =
         { host, ... }:
         [
           (pipe.from "preserveHome" [ pipe.withProvenance ])
         ];
-      den.aspects.igloo.includes = lib.optional (form != "tag") den.policies.read-preserve-home;
+      den.aspects.igloo.includes =
+        lib.optional (form != "tag") den.policies.read-preserve-home
+        ++ lib.optional (form == "battery") (den.batteries.user-quirks { quirks = [ "preserveHome" ]; });
       den.aspects.igloo.nixos =
         { preserveHome, ... }:
         let
@@ -369,6 +375,18 @@ in
       };
     };
     # Without the sharing policy, the host's pool is empty.
+    # den.batteries.user-quirks in place of the sharing policy: the same
+    # result. Needs den.batteries.user-quirks (#879).
+    test-per-user-paths-with-user-quirks = {
+      expr = preservedUsers [ (perUserPaths { form = "battery"; }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users.alice = {
+          directories = [ "/home/alice/.ssh" ];
+          files = [ "/home/alice/.bash_history" ];
+        };
+      };
+    };
     test-per-user-paths-stay-with-user = {
       expr = preservedUsers [ (perUserPaths { form = "none"; }) ];
       expected = {

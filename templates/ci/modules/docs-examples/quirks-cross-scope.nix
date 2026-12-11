@@ -304,9 +304,157 @@ let
           );
         };
     };
+  # "An exposed value arrives once per origin": tux exposes `userPorts`
+  # through each pipe in `pipes` (one policy each); igloo lists what arrives.
+  delivered =
+    {
+      values ? [ 22 ],
+      pipes,
+      inline ? null,
+    }:
+    entries [
+      (
+        { den, lib, ... }:
+        {
+          den.default.nixos.system.stateVersion = "25.11";
+          den.hosts.x86_64-linux.igloo.users.tux = { };
+          den.quirks.userPorts.description = "Ports users serve";
+          den.aspects.tux.userPorts = values;
+          den.aspects.tux.includes = lib.optional (inline != null) { userPorts = inline; };
+          den.policies = lib.listToAttrs (
+            lib.imap0 (i: stages: {
+              name = "share-${toString i}";
+              value =
+                { user, ... }:
+                [
+                  (den.lib.policy.pipe.from "userPorts" (
+                    stages den.lib.policy.pipe ++ [ den.lib.policy.pipe.expose ]
+                  ))
+                ];
+            }) pipes
+          );
+          den.schema.user.includes = lib.imap0 (i: _: den.policies."share-${toString i}") pipes;
+          den.aspects.igloo.nixos =
+            { userPorts, ... }:
+            {
+              environment.etc."once.json".text = builtins.toJSON (lib.sort builtins.lessThan userPorts);
+            };
+        }
+      )
+    ] "once.json";
 in
 {
   flake.tests.docs-quirks-cross-scope = {
+    # An unchanged exposed value arrives once per origin, however many pipes
+    # expose it. filter keeps origins; transform, fold and append make new
+    # results that always arrive; an anonymous inline aspect has no origin.
+    # Needs den's once-per-origin fix (#879).
+    test-exposed-once-per-origin = {
+      expr = {
+        once = delivered { pipes = [ (_: [ ]) ]; };
+        twice = delivered {
+          pipes = [
+            (_: [ ])
+            (_: [ ])
+          ];
+        };
+        filters = delivered {
+          values = [
+            5
+            22
+            8080
+          ];
+          pipes = [
+            (pipe: [ (pipe.filter (n: n < 100)) ])
+            (pipe: [ (pipe.filter (n: n > 10)) ])
+          ];
+        };
+        equalElements = delivered {
+          values = [
+            22
+            22
+          ];
+          pipes = [
+            (_: [ ])
+            (_: [ ])
+          ];
+        };
+        transforms = delivered {
+          pipes = [
+            (pipe: [ (pipe.transform (n: n + 1)) ])
+            (pipe: [ (pipe.transform (n: n + 1)) ])
+          ];
+        };
+        folds = delivered {
+          values = [
+            1
+            2
+          ];
+          pipes = [
+            (pipe: [ (pipe.fold (acc: n: acc + n) 0) ])
+            (pipe: [ (pipe.fold (acc: n: acc + n) 0) ])
+          ];
+        };
+        appends = delivered {
+          pipes = [
+            (pipe: [ (pipe.append 99) ])
+            (pipe: [ (pipe.append 99) ])
+          ];
+        };
+        # One pipe.for per scope: beside a plain expose, its result still
+        # arrives.
+        forBesidePlain = delivered {
+          pipes = [
+            (_: [ ])
+            (pipe: [ (pipe.for (values: values)) ])
+          ];
+        };
+        anonymous = delivered {
+          inline = [ 7 ];
+          pipes = [
+            (_: [ ])
+            (_: [ ])
+          ];
+        };
+      };
+      expected = {
+        once = [ 22 ];
+        twice = [ 22 ];
+        filters = [
+          5
+          22
+          8080
+        ];
+        equalElements = [
+          22
+          22
+        ];
+        transforms = [
+          23
+          23
+        ];
+        folds = [
+          3
+          3
+        ];
+        appends = [
+          22
+          22
+          99
+          99
+        ];
+        anonymous = [
+          7
+          7
+          22
+        ];
+        forBesidePlain = [
+          22
+          22
+        ];
+      };
+    };
+
     # From a host, collect finds no user scopes (they are children, not
     # siblings); collectAll narrowed to this host's users finds them.
     test-host-pulls-user-values = {
