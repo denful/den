@@ -6,11 +6,16 @@ let
     A host takes its users' quirk values. Each user's values are exposed up to
     the host (pipe.expose), so the host's own pipe decides their shape: with
     pipe.withProvenance there, each carries the user it came from. Declared on
-    the host side only.
+    the host side only. Both arguments are optional: left out, every quirk and
+    every user; `[ ]`, none. `users` names Den users
+    (`den.hosts.<sys>.<host>.users.<name>`, read as `user.name`), not OS login
+    names.
 
-       den.aspects.igloo.includes = [ den.batteries.user-quirks ];
        den.aspects.igloo.includes = [ (den.batteries.user-quirks { quirks = [ "preserveHome" ]; }) ];
-       den.aspects.igloo.includes = [ (den.batteries.user-quirks { users = [ "tux" ]; }) ];
+       den.aspects.igloo.includes = [
+         (den.batteries.user-quirks { quirks = [ "preserveHome" ]; users = [ "tux" ]; })
+       ];
+       den.aspects.igloo.includes = [ den.batteries.user-quirks ];   # every quirk, every user
   '';
 
   # Like user-aspects, the battery reads the host's admits itself: denied, the
