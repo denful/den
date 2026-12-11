@@ -839,14 +839,28 @@ let
                       filters = builtins.filter (st: (st.__pipeStage or "") == "filter") stages;
                       keep = v: builtins.all (f: f.fn v) filters;
                       producer = producerOf scopeEntityClass scopeContexts scopeId;
+                      # An entry whose location doesn't name one emission (none, or
+                      # an anonymous identity) gets no origin, so it's never merged
+                      # with another; dedup only ever drops a proven repeat.
+                      identifies =
+                        e:
+                        e ? __loc
+                        && !(den.lib.aspects.fx.identity.isAnonIdentity (
+                          lib.concatStringsSep "@" (lib.tail (lib.splitString "@" e.__loc))
+                        ));
                       own = lib.concatMap (
                         e:
                         lib.imap0
-                          (i: v: {
-                            __exposedFrom = scopeId;
-                            __exposedValue = v;
-                            __exposedOrigin = "${scopeId}|${e.__loc or "?"}|${toString i}";
-                          })
+                          (
+                            i: v:
+                            {
+                              __exposedFrom = scopeId;
+                              __exposedValue = v;
+                            }
+                            // lib.optionalAttrs (identifies e) {
+                              __exposedOrigin = "${scopeId}|${e.__loc}|${toString i}";
+                            }
+                          )
                           (
                             markConfigThunks scopeCtx producer (
                               builtins.concatMap (resolveLocalParametric scopeCtx) (flattenAndExtract [ e ])
