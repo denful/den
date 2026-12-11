@@ -9,7 +9,7 @@ Every entity resolves in its own **scope**: one for each host (`igloo`), one for
 
 Data crosses scope boundaries in two directions:
 
-- **Content goes up** only through a delivery that names its `receiver`, or when the host opts in with [`den.batteries.mutual-provider`](/reference/batteries/mutual-provider/) or [`den.batteries.user-aspects`](/reference/batteries/user-aspects/).
+- **Content goes up** only through a delivery that names its `receiver`, or when the host opts in with [`den.batteries.mutual-provider`](/reference/batteries/mutual-provider/) or [`den.batteries.user-aspects`](/reference/batteries/user-aspects/). These carry class content; quirk values go up only through `pipe.expose` (see [Quirk values stay where they are emitted](#quirk-values-stay-where-they-are-emitted)).
 - **Context goes down** through `den.lib.policy.resolve`. Child scopes see what their ancestors published.
 
 ```mermaid
@@ -356,6 +356,10 @@ With `{ users = [ "tux" ]; }` and `acknowledged = true`, `tux`'s `nixos` setting
 | A host must refuse `provides.to-hosts` | Exclude `den.batteries.mutual-provider`, and also exclude `den.batteries.user-aspects` whenever it is active (explicitly or through the transition default) |
 
 `mutual-provider` and `user-aspects` are independent: if `mutual-provider` is excluded while `user-aspects` is included, a user's `provides.to-hosts` content still reaches the host through `user-aspects`.
+
+### Quirk values stay where they are emitted
+
+A [quirk](/explanation/quirks-and-pipes/)'s values stay in the scope that emits them. `user-aspects`, `provides.to-hosts` and routes carry class content, not quirk values: with either battery on `igloo`, a `ports` quirk set on `tux` doesn't appear in `igloo`'s own `ports`, and a route whose source or target class is a quirk is an error. To send a user's quirk values to its host, expose them from the user with `pipe.from "ports" [ pipe.expose ]` (see [Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose)). Or read the quirk in the user's own host-class module: under `user-aspects`, `den.aspects.tux.nixos = { ports, ... }: …` reaches `igloo` and sees `tux`'s values.
 
 ## The transition defaults
 
