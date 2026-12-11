@@ -147,9 +147,50 @@ let
         }
       )
     ];
+  # What's changed: a kind names its parent kinds in `inherits`. `parentVia`
+  # is the attribute the kind lists den.schema.conf under.
+  network =
+    parentVia:
+    (evaluate [
+      { den.schema.conf.options.owner = lib.mkOption { default = "ops"; }; }
+      (
+        { den, lib, ... }:
+        {
+          config.den.schema.network = {
+            ${parentVia} = [ den.schema.conf ];
+            options.cidr = lib.mkOption { type = lib.types.str; };
+          };
+          options.den.networks = lib.mkOption {
+            type = lib.types.attrsOf (den.lib.schema.mkInstanceType { } den.schema.network);
+            default = { };
+          };
+          config.den.networks.lan.cidr = "10.0.0.0/24";
+        }
+      )
+    ]).den.networks.lan;
 in
 {
   flake.tests.docs-custom-entity-kinds = {
+    # `inherits = [ den.schema.conf ]` gives the kind conf's options.
+    test-network-inherits-conf = {
+      expr = {
+        inherit (network "inherits") name cidr owner;
+      };
+      expected = {
+        name = "lan";
+        cidr = "10.0.0.0/24";
+        owner = "ops";
+      };
+    };
+    # Listing the parent kind in `imports` is refused with an error that says
+    # to use `inherits`.
+    test-network-imports-conf-refused = {
+      expr = (network "imports").owner;
+      expectedError = {
+        type = "ThrownError";
+        msg = "inherits";
+      };
+    };
     test-kind-and-registry = {
       expr =
         let
