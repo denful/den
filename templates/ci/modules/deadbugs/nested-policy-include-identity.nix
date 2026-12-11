@@ -118,5 +118,40 @@ in
       ];
       deep = false;
     };
+    # One path included twice and an equal leaf name under another parent, all
+    # parametric at depth three: one contribution per full path.
+    test-parametric-depth-three-per-path = denTest (
+      { den, igloo, ... }:
+      let
+        contrib =
+          label:
+          { host, ... }:
+          {
+            nixos.testList = [ label ];
+          };
+      in
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        den.schema.host.includes = [ den.policies.test ];
+        den.policies.test =
+          { host, ... }:
+          map den.lib.policy.include [
+            den.aspects.test.foo.bar
+            den.aspects.test.foo.bar
+            den.aspects.test.other.bar
+          ];
+        den.aspects.test.foo.bar = contrib "foo/bar";
+        den.aspects.test.other.bar = contrib "other/bar";
+        den.aspects.igloo.nixos.options.testList = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+        };
+        expr = lib.sort lib.lessThan igloo.testList;
+        expected = [
+          "foo/bar"
+          "other/bar"
+        ];
+      }
+    );
   };
 }
