@@ -26,9 +26,145 @@ let
     };
 
   mods = igloo: builtins.filter (m: m == "own" || m == "provided") igloo.boot.kernelModules;
+
+  # "Quirk values stay where they are emitted": a quirk `ports`; tux emits
+  # [ 22 ], the host none of its own. `seen` is the host's ports pool;
+  # `userModule` is what tux's own nixos module, reading its own pool, put on
+  # the host.
+  quirkCrossing =
+    extra:
+    let
+      igloo =
+        (evaluate [
+          (sharedSetup { })
+          (
+            { den, lib, ... }:
+            {
+              den.quirks.ports.description = "Ports to open";
+              den.aspects.tux.ports = [ 22 ];
+              den.aspects.tux.nixos =
+                { ports, ... }:
+                {
+                  environment.etc."tux-ports".text = builtins.toJSON ports;
+                };
+              den.aspects.igloo.nixos =
+                { ports, ... }:
+                {
+                  environment.etc."host-ports".text = builtins.toJSON ports;
+                };
+            }
+          )
+          extra
+        ]).flake.nixosConfigurations.igloo.config;
+    in
+    {
+      seen = builtins.fromJSON igloo.environment.etc."host-ports".text;
+      userModule = igloo.environment.etc."tux-ports".text or null;
+    };
 in
 {
   flake.tests.docs-crossing-scopes = {
+    # user-aspects lifts tux's own nixos module (which reads tux's ports) to
+    # the host, but not tux's ports into the host's pool; mutual-provider's
+    # provides.to-hosts doesn't carry them either. expose does.
+    test-quirk-values-stay-in-their-scope = {
+      expr = {
+        none = quirkCrossing { };
+        userAspects = quirkCrossing (
+          { den, ... }:
+          {
+            den.aspects.igloo.includes = [ den.batteries.user-aspects ];
+          }
+        );
+        mutualProvider = quirkCrossing (
+          { den, ... }:
+          {
+            den.aspects.igloo.includes = [ den.batteries.mutual-provider ];
+            den.aspects.tux.provides.to-hosts.ports = [ 8080 ];
+          }
+        );
+        expose = quirkCrossing (
+          { den, ... }:
+          {
+            den.policies.share-ports =
+              { user, ... }:
+              [
+                (den.lib.policy.pipe.from "ports" [ den.lib.policy.pipe.expose ])
+              ];
+            den.schema.user.includes = [ den.policies.share-ports ];
+          }
+        );
+      };
+      expected = {
+        none = {
+          seen = [ ];
+          userModule = null;
+        };
+        userAspects = {
+          seen = [ ];
+          userModule = "[22]";
+        };
+        mutualProvider = {
+          seen = [ ];
+          userModule = null;
+        };
+        expose = {
+          seen = [ 22 ];
+          userModule = null;
+        };
+      };
+    };
+    # A route naming a quirk is refused, for route and for a class-source
+    # deliver. Needs den's quirk-route refusal.
+    test-route-naming-a-quirk-is-an-error = {
+      expr =
+        map
+          (
+            effect:
+            !(builtins.tryEval (
+              builtins.deepSeq
+                (quirkCrossing (
+                  { den, lib, ... }:
+                  {
+                    den.policies.route-ports = { host, user, ... }: [ (effect den host) ];
+                    den.schema.user.includes = [ den.policies.route-ports ];
+                  }
+                )).seen
+                true
+            )).success
+          )
+          [
+            (
+              den: host:
+              den.lib.policy.route {
+                fromClass = "ports";
+                intoClass = "nixos";
+                path = [
+                  "networking"
+                  "firewall"
+                  "allowedTCPPorts"
+                ];
+                receiver = host;
+              }
+            )
+            (
+              den: host:
+              den.lib.policy.deliver {
+                from = "ports";
+                to = "nixos";
+                at = [
+                  "networking"
+                  "firewall"
+                  "allowedTCPPorts"
+                ];
+              }
+            )
+          ];
+      expected = [
+        true
+        true
+      ];
+    };
     # Content stays where it was written: acknowledged vs transition defaults.
     test-content-stays-acknowledged-vs-transition =
       let

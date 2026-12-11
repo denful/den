@@ -5,7 +5,9 @@ description: Send quirk values to a parent, collect from other scopes, or broadc
 
 import { Aside } from '@astrojs/starlight/components';
 
-A quirk value stays in the scope that emitted it by default.
+A quirk value stays in the scope that emitted it by default. `policy.route`
+and the host batteries carry class content, not quirk values, so use the pipes
+on this page to move quirk values.
 Choose a route based on who should decide where the data goes. For each
 recipe, import its module on its own alongside `inputs.den.flakeModule`.
 Supply `nixpkgs` and keep your existing state versions when adapting a

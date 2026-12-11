@@ -122,7 +122,10 @@ policy.exclude den.aspects.unwanted
 
 Deliver collected class content or a new module into class `to`. Set `from`
 to a class name or `{ module = …; }`. The path `at` defaults to `[ ]`. Use
-`route` or `provide` when you need to name a receiving entity.
+`route` or `provide` when you need to name a receiving entity. A route or
+class-source delivery whose source or target class is a registered quirk is an
+error; send quirk values with [`pipe.expose`](/reference/quirks/#pipeexpose)
+instead.
 
 ```nix
 # Partial. Return either effect from a policy with the source class and target option declared.
@@ -166,7 +169,7 @@ condition and argument handling in the module itself.
 
 ### `policy.route spec`
 
-Route class or quirk content from one scope partition into a target class. A
+Route class content from one scope partition into a target class. A
 permanent sugar shim over [`policy.deliver`](#policydeliver-spec) —
 `fromClass`→`from`, `intoClass`→`to`, `path`→`at`, and `reinstantiate = true`→
 `mode = "verbatim"`:
