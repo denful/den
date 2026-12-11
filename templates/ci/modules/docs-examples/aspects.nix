@@ -67,7 +67,8 @@ in
   flake.tests.docs-aspects = {
     # A nested aspect has name, meta.name and meta.aspect-chain from its path,
     # static or parametric (read without calling it); a name or meta key you
-    # write wins; other structural keys appear only when written.
+    # write wins. It also has provides and _; the table's other structural
+    # keys appear only when written.
     test-nested-aspect-name-and-meta =
       let
         den =
@@ -107,6 +108,23 @@ in
             unwritten = den.aspects.foo.bar ? includes;
             written = den.aspects.foo.withIncludes ? includes;
           };
+          keys = lib.genAttrs [ "static" "parametric" ] (
+            kind:
+            let
+              a = if kind == "static" then den.aspects.foo.bar else den.aspects.foo.fn;
+            in
+            lib.genAttrs [
+              "provides"
+              "_"
+              "includes"
+              "excludes"
+              "policies"
+              "admits"
+              "policyEnforcement"
+              "classes"
+              "description"
+            ] (k: a ? ${k})
+          );
         };
         expected = {
           static = {
@@ -145,6 +163,23 @@ in
             unwritten = false;
             written = true;
           };
+          # provides and _ are always there; the rest only when written.
+          keys = lib.genAttrs [ "static" "parametric" ] (
+            _:
+            {
+              provides = true;
+              _ = true;
+            }
+            // lib.genAttrs [
+              "includes"
+              "excludes"
+              "policies"
+              "admits"
+              "policyEnforcement"
+              "classes"
+              "description"
+            ] (_: false)
+          );
         };
       };
 
