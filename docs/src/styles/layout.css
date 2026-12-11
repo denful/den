@@ -166,6 +166,48 @@ h1#_top,
   background-color: var(--sl-color-gray-5);
 }
 
+/* Tabs move onto a second row when they run out of room, so on a phone none
+   of them hide off the edge of a strip that doesn't look scrollable. */
+.sl-markdown-content starlight-tabs [role='tablist'] {
+  flex-wrap: wrap;
+}
+
+.sl-markdown-content starlight-tabs [role='tab'] {
+  white-space: nowrap;
+  padding-inline: 1rem;
+}
+
+@media (max-width: 40rem) {
+  .sl-markdown-content starlight-tabs [role='tab'] {
+    padding-inline: 0.75rem;
+  }
+}
+
+/* The copy button normally sits over the first lines of code, where it hides
+   text on phones. A block with a title bar gets the button in the bar instead.
+   --button-spacing is the bar's height there. */
+.expressive-code :is(.frame.has-title, .frame.is-terminal) .copy {
+  inset-block-start: calc(var(--ec-brdWd) + (var(--button-spacing) - 1.75rem) / 2);
+}
+
+.expressive-code :is(.frame.has-title, .frame.is-terminal) .copy button {
+  width: 1.75rem;
+  height: 1.75rem;
+  background: transparent;
+}
+
+.expressive-code :is(.frame.has-title, .frame.is-terminal) .copy button::after {
+  margin: 0.3rem;
+}
+
+/* Without a title bar, the button stays over the first two lines. Give them
+   room at the end, so a long line can scroll clear of it. */
+.expressive-code .frame:not(.has-title, .is-terminal):has(.copy) .ec-line:nth-child(-n + 2) .code::after {
+  content: '';
+  display: inline-block;
+  width: 2.75rem;
+}
+
 .sl-markdown-content :is(ul, ol):not(:where(.not-content *, .sl-steps)) > li::marker {
   color: var(--sl-color-gray-4);
 }
