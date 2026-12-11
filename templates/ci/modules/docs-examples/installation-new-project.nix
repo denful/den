@@ -13,8 +13,8 @@ let
       ++ extra;
     }).config.flake.nixosConfigurations.igloo.config;
 
-  # "Check it": the groups tux ends up in, sorted as the page sorts them.
-  groups = cfg: builtins.sort builtins.lessThan cfg.users.users.tux.extraGroups;
+  # "Check it": the groups tux ends up in, in the order the page prints them.
+  groups = cfg: cfg.users.users.tux.extraGroups;
 in
 {
   flake.tests.docs-installation-new-project = {
@@ -22,8 +22,8 @@ in
       expr = groups (igloo [ ]);
       expected = [
         "audio"
-        "networkmanager"
         "wheel"
+        "networkmanager"
       ];
     };
 

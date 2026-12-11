@@ -106,9 +106,8 @@ const step2 = `{ den, ... }:
 const step3 = `git add modules/bluetooth.nix
 nix eval \\
   .#nixosConfigurations.igloo.config.hardware.bluetooth.enable
-nix eval \\
-  .#nixosConfigurations.igloo.config.users.users.tux.packages \\
-  --apply 'map (p: p.pname)'`;
+nix eval --json \\
+  .#nixosConfigurations.igloo.config.users.users.tux.packages`;
 
 const step4 = `nix build \\
   .#nixosConfigurations.igloo.config.system.build.toplevel`;
@@ -147,7 +146,7 @@ const step4 = `nix build \\
 						user, <code>tux</code>. The last line moves it to the latest Den.
 					</p>
 				</div>
-				<Code code={step1} lang="sh" title="Terminal" wrap />
+				<Code code={step1} lang="sh" title="Terminal" />
 			</li>
 			<li class="wstep">
 				<div class="wtext">
@@ -166,12 +165,12 @@ const step4 = `nix build \\
 					<span class="wnum">03</span>
 					<h3>Check it</h3>
 					<p>
-						Flakes only see files that Git tracks, so add the new file first. The checks print <code>true</code>{' '}
-						and <code>[ "blueman" ]</code>. Nix also warns that <code>system.stateVersion</code> isn't set, which is
-						fine for this example.
+						Flakes only see files that Git tracks, so add the new file first. The first check prints{' '}
+						<code>true</code>. The second prints a path ending in <code>blueman-</code> and a version. Nix also
+						warns that <code>system.stateVersion</code> isn't set, which is fine for this example.
 					</p>
 				</div>
-				<Code code={step3} lang="sh" title="Terminal" wrap />
+				<Code code={step3} lang="sh" title="Terminal" />
 			</li>
 			<li class="wstep">
 				<div class="wtext">
@@ -179,7 +178,7 @@ const step4 = `nix build \\
 					<h3>Build it</h3>
 					<p>This builds the whole system without switching to it, so your running machine stays as it is.</p>
 				</div>
-				<Code code={step4} lang="sh" title="Terminal" wrap />
+				<Code code={step4} lang="sh" title="Terminal" />
 			</li>
 		</ol>
 		<a class="more" href="/tutorials/minimal/">Read the full guide <Arrow /></a>

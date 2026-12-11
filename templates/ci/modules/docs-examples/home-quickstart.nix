@@ -35,12 +35,16 @@ let
   observe = cfg: {
     bluetooth = cfg.hardware.bluetooth.enable;
     tuxPackages = map (p: p.pname) cfg.users.users.tux.packages;
+    # The page shows the --json output: one store path per package, ending in
+    # the package name and version.
+    tuxPackagePaths = map (p: lib.hasPrefix "blueman-" p.name) cfg.users.users.tux.packages;
     warnings = cfg.warnings;
   };
 
   expected = {
     bluetooth = true;
     tuxPackages = [ "blueman" ];
+    tuxPackagePaths = [ true ];
     warnings = [ ];
   };
 in

@@ -85,15 +85,14 @@ one user, `tux`.
 
    ```sh title="Terminal"
    nix eval --json \
-     .#nixosConfigurations.igloo.config.users.users.tux.extraGroups \
-     --apply 'builtins.sort builtins.lessThan'
+     .#nixosConfigurations.igloo.config.users.users.tux.extraGroups
    ```
 
    You should see the groups below. Nix also warns that `system.stateVersion`
    isn't set, which is fine for this example.
 
-   ```json
-   ["audio","networkmanager","wheel"]
+   ```json nocopy
+   ["audio","wheel","networkmanager"]
    ```
 
 4. **Build it**
