@@ -112,5 +112,71 @@ in
         };
       }
     );
+
+    # A host's `resolve` enrichment is inherited by its users, so a user's value
+    # reading it binds the same value where it's emitted.
+    test-inherited-enrichment = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.q.description = "probe";
+        den.policies.hostnet = { host, ... }: [ (den.lib.policy.resolve { networks = "host-net"; }) ];
+        den.policies.ex = { user, ... }: [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
+        den.schema.host.includes = [ den.policies.hostnet ];
+        den.schema.user.includes = [ den.policies.ex ];
+        den.aspects.tux.q = { networks, config, ... }: "got:${networks}";
+        den.aspects.igloo.nixos = { q, ... }: sees // { config.hostSees = q; };
+        expr = igloo.hostSees;
+        expected = [ "got:host-net" ];
+      }
+    );
+
+    # The emitting scope's own binding wins over the reading scope's.
+    test-emitter-binding-wins = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.q.description = "probe";
+        den.policies.net =
+          {
+            host,
+            user ? null,
+            ...
+          }:
+          [ (den.lib.policy.resolve { networks = if user == null then "host-net" else "user-net"; }) ];
+        den.policies.ex = { user, ... }: [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
+        den.schema.host.includes = [ den.policies.net ];
+        den.schema.user.includes = [
+          den.policies.ex
+          den.policies.net
+        ];
+        den.aspects.tux.q = { networks, config, ... }: "got:${networks}";
+        den.aspects.igloo.nixos = { q, ... }: sees // { config.hostSees = q; };
+        expr = igloo.hostSees;
+        expected = [ "got:user-net" ];
+      }
+    );
+
+    # A quirk value can't take another quirk as an argument: it would get the
+    # reading scope's view of that quirk, not its own.
+    test-quirk-input-refused = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.q.description = "probe";
+        den.quirks.other.description = "probe other";
+        den.policies.ex = { user, ... }: [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
+        den.schema.user.includes = [ den.policies.ex ];
+        den.aspects.tux.other = [ "u" ];
+        den.aspects.igloo.other = [ "h" ];
+        den.aspects.tux.q = { other, config, ... }: "got:${toString other}";
+        den.aspects.igloo.nixos = { q, ... }: sees // { config.hostSees = q; };
+        expr = igloo.hostSees;
+        expectedError = {
+          type = "ThrownError";
+          msg = "quirk 'q' value emitted at .* takes the quirk 'other' as an argument";
+        };
+      }
+    );
   };
 }

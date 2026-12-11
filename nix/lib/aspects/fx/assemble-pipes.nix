@@ -132,7 +132,7 @@ let
   # not the consuming module's. Already-marked values (re-mark on an exposed/
   # inherited path) pass through unchanged, keeping their original producer tag.
   markConfigThunks =
-    scopeCtx: producer: values:
+    where: scopeCtx: producer: values:
     builtins.map (
       v:
       if isConfigDependent scopeCtx v then
@@ -140,6 +140,7 @@ let
           __configThunk = true;
           __fn = v;
           __boundArgs = scopeArgsOf scopeCtx v;
+          __source = where;
           __producerClass = producer.class or null;
           __producerName = producer.name or null;
         }
@@ -827,9 +828,12 @@ let
                 # idempotently via mkCombinedBase, but marking at the source keeps
                 # multi-level expose chains correct without relying on every consumer
                 # to re-mark). Mirrors mkCombinedBase on the local path.
-                resolvedBase = markConfigThunks scopeCtx (producerOf scopeEntityClass scopeContexts scopeId) (
-                  builtins.concatMap (resolveLocalParametric scopeCtx) baseValues
-                );
+                resolvedBase = markConfigThunks "quirk '${pipeName}' value emitted at ${scopeId}" scopeCtx (
+                  producerOf
+                  scopeEntityClass
+                  scopeContexts
+                  scopeId
+                ) (builtins.concatMap (resolveLocalParametric scopeCtx) baseValues);
                 # Child-exposed data is already concrete — each child resolved its
                 # own at its own node — so include it as-is for transform stages.
                 exposedValues = exposedForScope.${pipeName} or [ ];
@@ -1092,9 +1096,13 @@ let
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
                 producer = producerOf scopeEntityClass enrichedScopeContexts scopeId;
-                markedBase = markConfigThunks scopeCtx producer resolvedBase;
+                markedBase =
+                  markConfigThunks "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                    resolvedBase;
                 exposedValues = exposedForScope.${pn} or [ ];
-                markedExposed = markConfigThunks scopeCtx producer exposedValues;
+                markedExposed =
+                  markConfigThunks "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                    exposedValues;
               in
               markedBase ++ markedExposed;
 
