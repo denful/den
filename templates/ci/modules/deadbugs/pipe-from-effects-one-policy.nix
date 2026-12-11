@@ -2,7 +2,8 @@
 # `pipe.from` effects on one pipe from one firing are two effects, and each
 # must deliver. A policy firing at one scope under two entity kinds (here
 # `user` and `sp-kind`, resolved at the user's own scope) is two firings, and
-# each keeps its output, even where the outputs overlap.
+# each keeps its output, even where the outputs overlap; an exposed value no
+# stage changed is the exception, delivered once per origin (#874).
 { denTest, lib, ... }:
 let
   inherit (lib) sort lessThan;
@@ -253,10 +254,12 @@ in
       }
     );
 
-    # Two firings at one scope (`user`, then `sp-kind`), same output. In the
-    # three cells below each item arrives twice: that is the ruled per-firing
-    # behaviour, each firing delivering its own output.
-    test-expose-policy-reached-twice = cell [ "a" "a" "b" "b" ] (
+    # Two firings at one scope (`user`, then `sp-kind`), same output. Exposed
+    # values arrive once per origin (#874); broadcast still delivers per firing.
+    # Ruled (#874, user-quirks): an exposed value no stage changed is delivered
+    # once per origin, so the two firings' shared values arrive once. Broadcast
+    # keeps per-firing delivery.
+    test-expose-policy-reached-twice = cell [ "a" "b" ] (
       { den, ... }@args:
       {
         imports = [ (secondKind args) ];
@@ -266,7 +269,8 @@ in
       }
     );
 
-    test-two-exposes-policy-reached-twice = cell [ "a" "a" "b" "b" ] (
+    # Ruled (#874): once per origin, as above.
+    test-two-exposes-policy-reached-twice = cell [ "a" "b" ] (
       { den, ... }@args:
       {
         imports = [ (secondKind args) ];
@@ -291,10 +295,10 @@ in
     );
 
     # Two firings whose outputs differ: an effect only the `sp-kind` firing
-    # returns, placed first, shifts the indices of the shared one. In the three
-    # cells below the shared item arrives twice: that is the ruled per-firing
-    # behaviour, each firing delivering its own output.
-    test-kind-prefix = cell [ "a" "b" "b" ] (
+    # returns, placed first, shifts the indices of the shared one. Exposed, the
+    # shared item arrives once per origin (#874); broadcast still twice.
+    # Ruled (#874): the shared `b` is one origin, delivered once.
+    test-kind-prefix = cell [ "a" "b" ] (
       { den, ... }@args:
       {
         imports = [ (secondKind args) ];
@@ -318,7 +322,8 @@ in
       }
     );
 
-    test-kind-other-pipe-prefix = cell [ "a" "a" "b" "b" ] (
+    # Ruled (#874): once per origin.
+    test-kind-other-pipe-prefix = cell [ "a" "b" ] (
       { den, ... }@args:
       {
         imports = [ (secondKind args) ];

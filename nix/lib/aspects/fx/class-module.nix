@@ -255,7 +255,7 @@ let
             resolveOne =
               v:
               if v ? __group then
-                v.__post (builtins.concatMap resolveOne v.__group)
+                v.__post (resolveList v.__group)
               else if v ? __pv && v.__pv ? __configThunk then
                 map (r: v // { __pv = r; }) (resolveOne v.__pv)
               else if v ? __configThunk then
@@ -309,8 +309,60 @@ let
                   if builtins.isList result then result else [ result ]
               else
                 [ v ];
+            # An exposed config-dependent value carries its origin. It's expanded
+            # once, and each element is keyed by its position BEFORE any route's
+            # filter, so two routes selecting overlapping elements of one list
+            # each deliver theirs, and an element either selects arrives once.
+            hasOrigin = v: v ? __dedupOrigin || (v ? __pv && builtins.isAttrs v.__pv && v.__pv ? __dedupOrigin);
+            # Each element: its pre-filter ordinal and what it delivers (empty
+            # when the route's filter drops it).
+            elementsOf =
+              v:
+              if v ? __pv && builtins.isAttrs v.__pv && v.__pv ? __dedupOrigin then
+                map (e: e // { out = map (r: v // { __pv = r; }) e.out; }) (elementsOf v.__pv)
+              else if v ? __group then
+                lib.imap0 (i: x: {
+                  inherit i;
+                  out = v.__post [ x ];
+                }) (builtins.concatMap resolveOne v.__group)
+              else
+                lib.imap0 (i: x: {
+                  inherit i;
+                  out = [ x ];
+                }) (resolveOne v);
+            originOf = v: if v ? __dedupOrigin then v.__dedupOrigin else v.__pv.__dedupOrigin;
+            resolveList =
+              vs:
+              (builtins.foldl'
+                (
+                  acc: v:
+                  if !(hasOrigin v) then
+                    acc // { out = acc.out ++ resolveOne v; }
+                  else
+                    builtins.foldl' (
+                      acc': e:
+                      let
+                        k = "${originOf v}#${toString e.i}";
+                      in
+                      if e.out == [ ] || acc'.seen ? ${k} then
+                        acc'
+                      else
+                        {
+                          seen = acc'.seen // {
+                            ${k} = true;
+                          };
+                          out = acc'.out ++ e.out;
+                        }
+                    ) acc (elementsOf v)
+                )
+                {
+                  seen = { };
+                  out = [ ];
+                }
+                vs
+              ).out;
           in
-          builtins.concatMap resolveOne values;
+          resolveList values;
       in
       if effectiveRemainingArgs == { } then
         {

@@ -244,6 +244,31 @@ let
   # for one.
   isExposed = v: builtins.isAttrs v && v ? __exposedFrom;
   unwrapExposed = v: if isExposed v then v.__exposedValue else v;
+  # An exposed value no stage changed is delivered once per origin, however
+  # many exposes carry it; a transformed result has no origin and always delivers.
+  dedupByOrigin =
+    values:
+    (builtins.foldl'
+      (
+        acc: v:
+        let
+          o =
+            if builtins.isAttrs v && !(isDeferred (unwrapExposed v)) then v.__exposedOrigin or null else null;
+        in
+        if o != null && acc.seen ? ${o} then
+          acc
+        else
+          {
+            seen = if o == null then acc.seen else acc.seen // { ${o} = true; };
+            out = acc.out ++ [ v ];
+          }
+      )
+      {
+        seen = { };
+        out = [ ];
+      }
+      values
+    ).out;
   idFunctor = {
     unwrap = v: v;
     rewrap = _old: raw: raw;
@@ -797,6 +822,80 @@ let
                 transformed =
                   if refused != [ ] then
                     throw "den: `pipe.${lib.head refused}` in a pipe that exposes (`${pipeName}`): an exposing pipe sends its own values up to its parent and pulls from no other scope. Collect in the receiving scope instead, e.g. from a host `pipe.collectAll` with a predicate naming its users."
+                  # Only filters: each value keeps the identity of its origin, the
+                  # emitting aspect in its full emitting context, so exposes that
+                  # carry it up unchanged deliver it once (see dedupByOrigin).
+                  else if
+                    builtins.all (
+                      t:
+                      builtins.elem t [
+                        "filter"
+                        "expose"
+                        "withProvenance"
+                      ]
+                    ) stageNames
+                  then
+                    let
+                      filters = builtins.filter (st: (st.__pipeStage or "") == "filter") stages;
+                      keep = v: builtins.all (f: f.fn v) filters;
+                      producer = producerOf scopeEntityClass scopeContexts scopeId;
+                      # An entry whose location doesn't name one emission (none, or
+                      # an anonymous identity) gets no origin, so it's never merged
+                      # with another; dedup only ever drops a proven repeat.
+                      identifies =
+                        e:
+                        e ? __loc
+                        && !(den.lib.aspects.fx.identity.isAnonIdentity (
+                          lib.concatStringsSep "@" (lib.tail (lib.splitString "@" e.__loc))
+                        ));
+                      own = lib.concatMap (
+                        e:
+                        lib.imap0
+                          (
+                            i: v:
+                            {
+                              __exposedFrom = scopeId;
+                              __exposedValue = v;
+                            }
+                            // lib.optionalAttrs (identifies e) {
+                              __exposedOrigin = "${scopeId}|${e.__loc}|${toString i}";
+                            }
+                          )
+                          (
+                            markConfigThunks scopeCtx producer (
+                              builtins.concatMap (resolveLocalParametric scopeCtx) (flattenAndExtract [ e ])
+                            )
+                          )
+                      ) rawEntries;
+                      # A config-dependent value can't be filtered before `config`
+                      # exists: its filter waits with it, the value keeps its tag.
+                      filterTagged =
+                        v:
+                        let
+                          inner = unwrapExposed v;
+                        in
+                        if filters == [ ] then
+                          [ v ]
+                        else if isDeferred inner then
+                          [ (v // { __exposedValue = builtins.head (deferredStage (builtins.filter keep) [ inner ]); }) ]
+                        else
+                          lib.optional (keep inner) v;
+                      # A config-dependent value is resolved where it's consumed, so its
+                      # origin rides on its marker and the resolver dedupes it there,
+                      # after any filter has run.
+                      markOrigin =
+                        v:
+                        if isDeferred (unwrapExposed v) && v ? __exposedOrigin then
+                          v
+                          // {
+                            __exposedValue = v.__exposedValue // {
+                              __dedupOrigin = v.__exposedOrigin;
+                            };
+                          }
+                        else
+                          v;
+                    in
+                    map markOrigin (lib.concatMap filterTagged (own ++ exposedValues))
                   # A config-dependent value is resolved only at the consumer, so its
                   # stages run on bare values. Filter and transform keep each relayed
                   # value's own source, as the provenance path does; a stage that
@@ -847,7 +946,7 @@ let
               in
               acc
               // {
-                ${pipeName} = (acc.${pipeName} or [ ]) ++ transformed;
+                ${pipeName} = dedupByOrigin ((acc.${pipeName} or [ ]) ++ transformed);
               }
             ) { } exposeEffects;
           in
