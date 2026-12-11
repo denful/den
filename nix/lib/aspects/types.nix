@@ -357,6 +357,24 @@ let
             __contentValues = childDefs;
           }
       );
+  # A nested aspect's meta.name and meta.aspect-chain, from its path, as a
+  # top-level aspect has them; the identity code derives the same from
+  # `__aspectChain`. The author's own meta wins, and one that isn't an attrset is
+  # left alone. No top-level `name`: the collision and alias checks read a
+  # nested `name` as explicitly written.
+  pathIdentity =
+    path: own:
+    let
+      ownMeta = own.meta or { };
+    in
+    lib.optionalAttrs (builtins.isAttrs ownMeta) {
+      meta = {
+        name = own.name or (lib.last path);
+        aspect-chain = lib.init path;
+      }
+      // ownMeta;
+    };
+
   # The top-level aspect shape (forwarded provides children, `provides`/`_` as one value), at every depth.
   finishAt =
     path: own:
@@ -365,6 +383,7 @@ let
     in
     u.forwardable
     // own
+    // pathIdentity path own
     // {
       __aspectChain = path;
       __providesForwarded = builtins.filter (k: !(u.isShadowed k)) (builtins.attrNames u.forwardable);
@@ -416,6 +435,7 @@ let
           __aspectChain = childPath;
           __functor = _: v;
         }
+        // pathIdentity childPath { }
       else
         v
     ) attrs;
