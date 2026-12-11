@@ -14,6 +14,8 @@ let
         "a"
         "b"
       ],
+      sorted ? true,
+      extraTux ? { },
     }:
     expected:
     denTest (
@@ -22,17 +24,19 @@ let
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.quirks.q.description = "probe quirk";
         den.aspects = {
-          tux = {
+          tux = extraTux // {
             q = tuxQ;
             includes =
-              lib.optional secondOrigin den.aspects.second ++ lib.optional secondTwice den.aspects.second;
+              (extraTux.includes or [ ])
+              ++ lib.optional secondOrigin den.aspects.second
+              ++ lib.optional secondTwice den.aspects.second;
           };
           second.q = [ "a" ];
           igloo.nixos =
             { q, ... }:
             {
               options.hostSees = lib.mkOption { type = lib.types.raw; };
-              config.hostSees = lib.sort (x: y: x < y) q;
+              config.hostSees = if sorted then lib.sort (x: y: x < y) q else q;
             };
         };
         den.policies = lib.mapAttrs (
@@ -50,6 +54,10 @@ let
   bare = pipe: [ pipe.expose ];
   only = n: pipe: [
     (pipe.filter (v: v == n))
+    pipe.expose
+  ];
+  oneOf = ns: pipe: [
+    (pipe.filter (v: builtins.elem v ns))
     pipe.expose
   ];
   shout = pipe: [
@@ -406,5 +414,170 @@ in
         ];
       }
     );
+
+    # One config-dependent emission that yields a list, split by two routes
+    # that overlap: each element arrives once, whichever route selects it, and
+    # in the order a plain list gives.
+    test-list-two-overlapping-routes =
+      cell
+        {
+          policies = {
+            p = oneOf [
+              "a"
+              "b"
+            ];
+            r = oneOf [
+              "b"
+              "c"
+            ];
+          };
+          tuxQ = [
+            "a"
+            "b"
+            "c"
+          ];
+          sorted = false;
+        }
+        [
+          "a"
+          "b"
+          "c"
+        ];
+    test-list-two-overlapping-routes-reversed =
+      cell
+        {
+          policies = {
+            p = oneOf [
+              "b"
+              "c"
+            ];
+            r = oneOf [
+              "a"
+              "b"
+            ];
+          };
+          tuxQ = [
+            "a"
+            "b"
+            "c"
+          ];
+          sorted = false;
+        }
+        [
+          "b"
+          "c"
+          "a"
+        ];
+    test-config-dependent-list-two-overlapping-routes =
+      cell
+        {
+          policies = {
+            p = oneOf [
+              "a"
+              "b"
+            ];
+            r = oneOf [
+              "b"
+              "c"
+            ];
+          };
+          tuxQ =
+            { config, ... }:
+            [
+              "a"
+              "b"
+              "c"
+            ];
+          sorted = false;
+        }
+        [
+          "a"
+          "b"
+          "c"
+        ];
+    test-config-dependent-list-two-overlapping-routes-reversed =
+      cell
+        {
+          policies = {
+            p = oneOf [
+              "b"
+              "c"
+            ];
+            r = oneOf [
+              "a"
+              "b"
+            ];
+          };
+          tuxQ =
+            { config, ... }:
+            [
+              "a"
+              "b"
+              "c"
+            ];
+          sorted = false;
+        }
+        [
+          "b"
+          "c"
+          "a"
+        ];
+    # Equal values from distinct elements of one list both arrive.
+    test-config-dependent-list-equal-elements =
+      cell
+        {
+          policies = {
+            p = oneOf [ "a" ];
+            r = oneOf [ "a" ];
+          };
+          tuxQ =
+            { config, ... }:
+            [
+              "a"
+              "a"
+            ];
+          sorted = false;
+        }
+        [
+          "a"
+          "a"
+        ];
+
+    # An anonymous inline include has no identity of its own, so its values
+    # carry no origin: they're never merged with another value, even if that
+    # means an unchanged one arrives once per expose.
+    test-anonymous-includes-both-arrive =
+      cell
+        {
+          policies.p = bare;
+          tuxQ = [ ];
+          extraTux.includes = [
+            { q = [ "a" ]; }
+            { q = [ "b" ]; }
+          ];
+        }
+        [
+          "a"
+          "b"
+        ];
+    test-anonymous-includes-not-merged =
+      cell
+        {
+          policies = {
+            p = bare;
+            r = bare;
+          };
+          tuxQ = [ ];
+          extraTux.includes = [
+            { q = [ "a" ]; }
+            { q = [ "b" ]; }
+          ];
+        }
+        [
+          "a"
+          "a"
+          "b"
+          "b"
+        ];
   };
 }
