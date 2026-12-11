@@ -358,9 +358,9 @@ let
           }
       );
   # A nested aspect's meta.name and meta.aspect-chain, from its path, as a
-  # top-level aspect has them; the identity code derives the same from
-  # `__aspectChain`. The author's own meta wins, and one that isn't an attrset is
-  # left alone. No top-level `name`: the collision and alias checks read a
+  # top-level aspect has them (meta.name is the key, whatever `name` says); the
+  # identity code derives the same from `__aspectChain`. The author's own meta
+  # wins, and one that isn't an attrset is left alone. No top-level `name`: the collision and alias checks read a
   # nested `name` as explicitly written.
   pathIdentity =
     path: own:
@@ -369,10 +369,12 @@ let
     in
     lib.optionalAttrs (builtins.isAttrs ownMeta) {
       meta = {
-        name = own.name or (lib.last path);
         aspect-chain = lib.init path;
       }
-      // ownMeta;
+      // ownMeta
+      // {
+        name = lib.last path;
+      };
     };
 
   # The top-level aspect shape (forwarded provides children, `provides`/`_` as one value), at every depth.

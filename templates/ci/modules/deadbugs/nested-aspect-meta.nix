@@ -91,6 +91,7 @@ in
         den.aspects.foo.bar = {
           name = "custom";
           meta.tag = "mine";
+          meta.name = "not-the-key";
         };
         expr = {
           inherit (den.aspects.foo.bar) name;
@@ -101,7 +102,7 @@ in
           name = "custom";
           tag = "mine";
           aspect-chain = [ "foo" ];
-          metaName = "custom";
+          metaName = "bar";
         };
       }
     );
