@@ -4,6 +4,7 @@
 // astro.config.mjs.
 import { defineEcConfig } from '@astrojs/starlight/expressive-code';
 import { wholeTokenTextMarkers } from './src/ec-whole-token-markers.mjs';
+import { noCopyOnOutput } from './src/ec-no-copy.mjs';
 
 // Dark code panels in both page themes.
 const codeThemes = /** @type {const} */ (['dark', 'light']).map((type) => ({
@@ -24,5 +25,12 @@ const codeThemes = /** @type {const} */ (['dark', 'light']).map((type) => ({
 
 export default defineEcConfig({
 	themes: codeThemes,
-	plugins: [wholeTokenTextMarkers()],
+	plugins: [wholeTokenTextMarkers(), noCopyOnOutput()],
+	styleOverrides: {
+		frames: {
+			// The light code theme would draw the dots dark on the dark title bar.
+			terminalTitlebarDotsForeground: '#d6dce8',
+			terminalTitlebarDotsOpacity: '0.4',
+		},
+	},
 });
