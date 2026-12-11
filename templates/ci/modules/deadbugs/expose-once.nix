@@ -1,0 +1,292 @@
+# An exposed value that no stage changed keeps the identity of its origin:
+# the aspect that emitted it and the scope it was emitted in. However many
+# exposes carry it up, it is delivered once, as a named aspect reached twice
+# applies once. A filter only selects, so it keeps identity; a transform,
+# fold, append or for makes a new result, which delivers on its own.
+{ denTest, lib, ... }:
+let
+  cell =
+    {
+      policies,
+      secondOrigin ? false,
+      secondTwice ? false,
+    }:
+    expected:
+    denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.q.description = "probe quirk";
+        den.aspects = {
+          tux = {
+            q = [
+              "a"
+              "b"
+            ];
+            includes =
+              lib.optional secondOrigin den.aspects.second ++ lib.optional secondTwice den.aspects.second;
+          };
+          second.q = [ "a" ];
+          igloo.nixos =
+            { q, ... }:
+            {
+              options.hostSees = lib.mkOption { type = lib.types.raw; };
+              config.hostSees = lib.sort (x: y: x < y) q;
+            };
+        };
+        den.policies = lib.mapAttrs (
+          _: stages:
+          { user, ... }:
+          [
+            (den.lib.policy.pipe.from "q" (stages den.lib.policy.pipe))
+          ]
+        ) policies;
+        den.schema.user.includes = map (n: den.policies.${n}) (builtins.attrNames policies);
+        expr = igloo.hostSees;
+        inherit expected;
+      }
+    );
+  bare = pipe: [ pipe.expose ];
+  only = n: pipe: [
+    (pipe.filter (v: v == n))
+    pipe.expose
+  ];
+  shout = pipe: [
+    (pipe.transform (v: "${v}!"))
+    pipe.expose
+  ];
+  # Two hosts, each with a user named tux; igloo also has pingu. A shared
+  # aspect emits `q`.
+  fleet =
+    { sharedOn, read }:
+    denTest (
+      { den, igloo, ... }:
+      let
+        inherit (den.lib.policy) pipe;
+      in
+      {
+        den.hosts.x86_64-linux = {
+          igloo.users = {
+            tux = { };
+            pingu = { };
+          };
+          iceberg.users.tux = { };
+        };
+        den.quirks.q.description = "probe quirk";
+        den.aspects.shared.q = [ "s" ];
+        den.policies.collect-q =
+          { host, ... }:
+          lib.optional (read == "collectAll") (
+            pipe.from "q" [
+              (pipe.collectAll (if sharedOn == "user" then ({ user, ... }: true) else ({ host, ... }: true)))
+            ]
+          );
+        den.policies.expose-q =
+          { user, ... }: lib.optional (read == "expose") (pipe.from "q" [ pipe.expose ]);
+        den.schema.host.includes = [
+          den.policies.collect-q
+        ]
+        ++ lib.optional (sharedOn == "host") den.aspects.shared;
+        den.schema.user.includes = [
+          den.policies.expose-q
+        ]
+        ++ lib.optional (sharedOn == "user") den.aspects.shared;
+        den.aspects.igloo.nixos =
+          { q, ... }:
+          {
+            options.hostSees = lib.mkOption { type = lib.types.raw; };
+            config.hostSees = q;
+          };
+        expr = igloo.hostSees;
+      }
+    );
+in
+{
+  flake.tests.expose-once = {
+    test-single-expose = cell { policies.p = bare; } [
+      "a"
+      "b"
+    ];
+
+    # The battery beside a user's own expose, and the like: once.
+    test-two-policies-same-origin-once =
+      cell
+        {
+          policies = {
+            p = bare;
+            r = bare;
+          };
+        }
+        [
+          "a"
+          "b"
+        ];
+
+    # A filter selects origin values unchanged: different selections stay
+    # distinct, the same selection twice is still one origin.
+    test-filter-subsets-distinct =
+      cell
+        {
+          policies = {
+            p = only "a";
+            r = only "b";
+          };
+        }
+        [
+          "a"
+          "b"
+        ];
+    test-same-filter-twice-once = cell {
+      policies = {
+        p = only "a";
+        r = only "a";
+      };
+    } [ "a" ];
+
+    # A transform makes a new result, which delivers beside the original.
+    test-transform-delivers-separately =
+      cell
+        {
+          policies = {
+            p = bare;
+            r = shout;
+          };
+        }
+        [
+          "a"
+          "a!"
+          "b"
+          "b!"
+        ];
+    test-two-transforms-both-deliver =
+      cell
+        {
+          policies = {
+            p = shout;
+            r = shout;
+          };
+        }
+        [
+          "a!"
+          "a!"
+          "b!"
+          "b!"
+        ];
+
+    # Dedup is by origin, not by value: equal values from two named aspects
+    # are two origins. (Two ANONYMOUS inline aspects in one scope share an
+    # identity and already lose the second at emission, #868; dedup by origin
+    # adds no loss of its own.)
+    test-equal-values-two-origins =
+      cell
+        {
+          policies.p = bare;
+          secondOrigin = true;
+        }
+        [
+          "a"
+          "a"
+          "b"
+        ];
+
+    # Origin is the emitting aspect in its FULL emitting context (every entity
+    # binding of the scope). The same aspect in two users' scopes on one host:
+    # both values arrive. (Sibling scopes never meet in one dedup join; the
+    # relay cell below is the one a coarser key would break.)
+    test-same-aspect-two-users-one-host =
+      fleet {
+        sharedOn = "user";
+        read = "expose";
+      }
+      // {
+        expected = [
+          "s"
+          "s"
+        ];
+      };
+    # A fleet collector gets one value per host, and one per user, even where
+    # two users share a name on different hosts.
+    test-fleet-one-value-per-host =
+      fleet {
+        sharedOn = "host";
+        read = "collectAll";
+      }
+      // {
+        expected = [
+          "s"
+          "s"
+        ];
+      };
+    test-same-user-name-two-hosts =
+      fleet {
+        sharedOn = "user";
+        read = "collectAll";
+      }
+      // {
+        expected = [
+          "s"
+          "s"
+          "s"
+        ];
+      };
+
+    # The same aspect included twice in one context is one origin.
+    test-same-aspect-twice-one-context =
+      cell
+        {
+          policies.p = bare;
+          secondOrigin = true;
+          secondTwice = true;
+        }
+        [
+          "a"
+          "a"
+          "b"
+        ];
+
+    # The decisive case for context in the key: two pets under tux include the
+    # same aspect and expose to tux, which relays both up. At tux's join they
+    # are two origins (each pet's scope), so the host gets both.
+    test-relay-same-aspect-two-contexts = denTest (
+      { den, igloo, ... }:
+      let
+        inherit (den.lib.policy) pipe resolve;
+      in
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.schema.pet = {
+          isEntity = true;
+          parent = "user";
+        };
+        den.quirks.q.description = "probe quirk";
+        den.aspects.shared.q = [ "s" ];
+        den.policies.tux-pets =
+          { user, ... }:
+          map (n: resolve.to "pet" { pet.name = n; }) [
+            "rex"
+            "fido"
+          ];
+        den.policies.expose-q = _: [ (pipe.from "q" [ pipe.expose ]) ];
+        den.schema.user.includes = [
+          den.policies.tux-pets
+          den.policies.expose-q
+        ];
+        den.schema.pet.includes = [
+          den.policies.expose-q
+          den.aspects.shared
+        ];
+        den.aspects.igloo.nixos =
+          { q, ... }:
+          {
+            options.hostSees = lib.mkOption { type = lib.types.raw; };
+            config.hostSees = q;
+          };
+        expr = igloo.hostSees;
+        expected = [
+          "s"
+          "s"
+        ];
+      }
+    );
+  };
+}
