@@ -345,7 +345,7 @@ let
                       )
                     );
                   in
-                  if builtins.isList result then result else [ result ]
+                  map (v.__check or (x: x)) (if builtins.isList result then result else [ result ])
               else
                 [ v ];
           in
