@@ -175,5 +175,38 @@
         expected = "iceberg-cfg,user-alice";
       }
     );
+
+    # A producer of another class: a darwin host's value, read with its darwin
+    # config in a NixOS host's spawned node.
+    test-darwin-producer-resolves-with-its-config = denTest (
+      { den, tuxHm, ... }:
+      {
+        den.quirks.homeDirs.description = "per-host settings";
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.hosts.aarch64-darwin.apple = { };
+        den.aspects.apple.darwin.networking.hostName = "apple-cfg";
+        den.aspects.apple.homeDirs = { config, ... }: [ config.networking.hostName ];
+        den.policies.collect =
+          {
+            host,
+            user ? null,
+            ...
+          }:
+          lib.optional (user == null && host.name == "igloo") (
+            den.lib.policy.pipe.from "homeDirs" [
+              (den.lib.policy.pipe.collectAll ({ host, ... }: host.name == "apple"))
+            ]
+          );
+        den.schema.host.includes = [ den.policies.collect ];
+        den.aspects.igloo.homeManager =
+          { homeDirs, lib, ... }:
+          {
+            home.sessionVariables.DIRS = lib.concatStringsSep "," homeDirs;
+          };
+        den.aspects.tux.includes = [ den.batteries.host-aspects ];
+        expr = tuxHm.home.sessionVariables.DIRS;
+        expected = "apple-cfg";
+      }
+    );
   };
 }
