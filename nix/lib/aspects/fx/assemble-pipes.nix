@@ -118,10 +118,23 @@ let
   # Values crossing to another scope (collect, broadcast), resolved at their
   # source and type-checked per entry, so each keeps the aspect that emitted it.
   crossResolved =
-    hostConfigs: producerConfigFor: scopeContexts: pipeName: sid: entries:
+    finalSpawn: hostConfigs: producerConfigFor: scopeContexts: pipeName: sid: entries:
     builtins.concatMap (
       e:
-      map (checkValue pipeName "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${sid}") (
+      let
+        source = "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${sid}";
+        # A spawned node's own pass has no host configs, so a value that reads
+        # `config` crosses unresolved and can't be checked with its producer's
+        # config. For a typed quirk that's refused, lazily: only a reader that
+        # demands it fails. Den's peer-config prepass doesn't set finalSpawn.
+        check =
+          v:
+          if finalSpawn && typeOf pipeName != null && builtins.isFunction v then
+            throw "den: quirk '${pipeName}' has a type, but a value that reads `config` collected from ${source} into a spawned node can't be resolved with its producer's config, so it can't be checked."
+          else
+            checkValue pipeName source v;
+      in
+      map check (
         resolveThunks hostConfigs producerConfigFor scopeContexts sid (
           extractChecked pipeName sid (scopeContexts.${sid} or { }) [ e ]
         )
@@ -540,6 +553,7 @@ let
       currentScopeId,
       pipeName,
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     initialValues: stages:
     let
@@ -576,7 +590,9 @@ let
           sid:
           let
             entries = (scopedClassImports.${sid} or { }).${pipeName} or [ ];
-            resolved = crossResolved hostConfigs producerConfigFor scopeContexts pipeName sid entries;
+            resolved =
+              crossResolved finalSpawn hostConfigs producerConfigFor scopeContexts pipeName sid
+                entries;
             # Also collect data that sid's children exposed UP into sid (pipe.expose).
             # collectAllExposed already resolved these at the exposing node, so they
             # cross as concrete data — a peer's collect sees a host's exposed-up
@@ -673,6 +689,7 @@ let
       currentScopeId,
       pipeName,
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     baseValues: stages:
     if
@@ -696,6 +713,7 @@ let
           currentScopeId
           pipeName
           hostConfigs
+          finalSpawn
           ;
       } baseValues stages
     else
@@ -712,6 +730,7 @@ let
       allExposed ? { },
       scopeEntityClass ? { },
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     pipeName: scopeId: baseValues: effects:
     let
@@ -736,6 +755,7 @@ let
           allExposed
           scopeEntityClass
           hostConfigs
+          finalSpawn
           ;
         currentScopeId = scopeId;
         inherit pipeName;
@@ -761,6 +781,7 @@ let
       scopeEntityClass ? { },
       currentScopeId,
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     baseValues: effects:
     let
@@ -778,6 +799,7 @@ let
               scopeEntityClass
               currentScopeId
               hostConfigs
+              finalSpawn
               ;
             pipeName = effect.pipeName;
           } baseValues (effect.stages or [ ]);
@@ -1002,6 +1024,7 @@ let
       scopeEntityKind ? { },
       scopeEntityClass ? { },
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     let
       allScopeIds = builtins.attrNames scopeContexts;
@@ -1032,7 +1055,7 @@ let
             # source-side transform stages (the broadcast routing stage is
             # ignored by applyTransformStages).
             resolvedBase =
-              crossResolved hostConfigs producerConfigFor scopeContexts pipeName sourceId
+              crossResolved finalSpawn hostConfigs producerConfigFor scopeContexts pipeName sourceId
                 rawEntries;
             transformed = applyTransformStages resolvedBase (effect.stages or [ ]);
             receivers = findMatchingAll {
@@ -1069,6 +1092,7 @@ let
       scopeEntityKind ? { },
       scopeEntityClass ? { },
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     let
       # Inherit parent scope contexts recursively
@@ -1113,6 +1137,7 @@ let
             scopeEntityKind
             scopeEntityClass
             hostConfigs
+            finalSpawn
             ;
         };
 
@@ -1215,6 +1240,7 @@ let
                       allExposed
                       scopeEntityClass
                       hostConfigs
+                      finalSpawn
                       ;
                     currentScopeId = scopeId;
                     pipeName = e.pipeName;
@@ -1237,6 +1263,7 @@ let
                         allExposed
                         scopeEntityClass
                         hostConfigs
+                        finalSpawn
                         ;
                     } pipeName scopeId combinedBase untargetedEffects;
 
@@ -1299,6 +1326,7 @@ let
                             allExposed
                             scopeEntityClass
                             hostConfigs
+                            finalSpawn
                             ;
                           currentScopeId = scopeId;
                         } combinedBase targetedEffects;
@@ -1317,6 +1345,7 @@ let
                             allExposed
                             scopeEntityClass
                             hostConfigs
+                            finalSpawn
                             ;
                           currentScopeId = scopeId;
                         } combinedSrc [ (e // { stages = stripAsStage (e.stages or [ ]); }) ];
