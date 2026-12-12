@@ -133,12 +133,48 @@ let
             throw "den: quirk '${pipeName}' has a type, but a value that reads `config` collected from ${source} into a spawned node can't be resolved with its producer's config, so it can't be checked."
           else
             checkValue pipeName source v;
+        values = extractChecked pipeName sid (scopeContexts.${sid} or { }) [ e ];
+        # From a scope that owns no config, a value that reads `config` stays
+        # deferred, flagged, for its reader: the reader supplies module args as
+        # usual, and only reading `config` fails, naming the source.
+        configless = hostConfigs != null && !(producerConfigFor sid).owned;
+        defer =
+          v:
+          # Only a value that takes `config` or a parent config: one taking Den
+          # args alone (`{ cluster, environment, ... }`) resolves as before.
+          if
+            configless
+            && builtins.isFunction v
+            && (
+              let
+                fa = builtins.functionArgs v;
+              in
+              fa ? config || readsParentArg fa
+            )
+          then
+            {
+              __configThunk = true;
+              __fn = v;
+              __boundArgs = scopeArgsOf (scopeContexts.${sid} or { }) v;
+              __source = "quirk '${pipeName}' value from ${source}";
+              __noConfigAt = sid;
+              __producerClass = null;
+              __producerName = null;
+            }
+            // lib.optionalAttrs (typeOf pipeName != null) { __check = checkValue pipeName source; }
+          else
+            v;
       in
-      map check (
-        resolveThunks hostConfigs producerConfigFor scopeContexts sid (
-          extractChecked pipeName sid (scopeContexts.${sid} or { }) [ e ]
-        )
-      )
+      builtins.concatMap (
+        v:
+        let
+          d = defer v;
+        in
+        if builtins.isAttrs d && d ? __noConfigAt then
+          [ d ]
+        else
+          map check (resolveThunks hostConfigs producerConfigFor scopeContexts sid [ v ])
+      ) values
     ) entries;
 
   # The Den args a deferred value names, taken from the scope that emitted it;
@@ -212,6 +248,9 @@ let
   # inherited path) pass through unchanged, keeping their original producer tag.
   markConfigThunks =
     pipeName: where: scopeCtx: producer: values:
+    markConfigThunksAt null pipeName where scopeCtx producer values;
+  markConfigThunksAt =
+    noConfigAt: pipeName: where: scopeCtx: producer: values:
     builtins.map (
       v:
       if isConfigDependent scopeCtx v then
@@ -223,6 +262,7 @@ let
           __producerClass = producer.class or null;
           __producerName = producer.name or null;
         }
+        // lib.optionalAttrs (noConfigAt != null) { __noConfigAt = noConfigAt; }
         // lib.optionalAttrs (typeOf pipeName != null) {
           __check = checkValue pipeName where;
         }
@@ -303,6 +343,9 @@ let
       scopeContexts,
       scopeParent ? { },
       scopeEntityClass ? { },
+      # Scopes that own a config (see resolve.nix ownedScopes); null: unknown,
+      # fall back to the entity configs' keys.
+      ownedScopes ? null,
     }:
     scopeId:
     let
@@ -314,12 +357,14 @@ let
       {
         config = { };
         owner = { };
+        owned = true;
         inherit parentArg;
       }
     else if hostConfigs ? ${scopeId} then
       {
         config = hostConfigs.${scopeId};
         owner = hostConfigs.${scopeId};
+        owned = true;
         inherit parentArg;
       }
     else
@@ -341,11 +386,23 @@ let
         pathFn = classDef.parentPath or null;
         ctx = scopeContexts.${scopeId} or { };
         name = ctx.user.name or ctx.home.name or null;
+        # Owned: under an entity config, or (when known) under any scope
+        # instantiated with an output, a policy-instantiated kind included.
+        ownsUp = sid: sid != null && (builtins.elem sid ownedScopes || ownsUp (scopeParent.${sid} or null));
+        owned = if ownedScopes == null then ownerScope != null else ownsUp scopeId;
+        kind = builtins.head (lib.splitString "=" (lib.last (lib.splitString "," scopeId)));
+        noConfig = throw "den: a quirk value emitted at ${scopeId} reads `config`, but a ${kind} scope has no config of its own and sits under none; only instantiated entities, such as hosts and homes, have one.";
       in
       {
-        config = if pathFn != null && name != null then lib.attrByPath (pathFn name) { } ownerCfg else { };
-        owner = ownerCfg;
-        inherit parentArg;
+        config =
+          if !owned then
+            noConfig
+          else if pathFn != null && name != null then
+            lib.attrByPath (pathFn name) { } ownerCfg
+          else
+            { };
+        owner = if owned then ownerCfg else noConfig;
+        inherit owned parentArg;
       };
 
   # Resolve a config-dependent thunk against the producer's class config.
@@ -600,6 +657,7 @@ let
       pipeName,
       hostConfigs ? null,
       finalSpawn ? false,
+      ownedScopes ? null,
     }:
     initialValues: stages:
     let
@@ -626,6 +684,7 @@ let
           scopeContexts
           scopeParent
           scopeEntityClass
+          ownedScopes
           ;
       };
       # Resolve a list of matching scopes into collected values, each tagged with
@@ -752,6 +811,7 @@ let
       pipeName,
       hostConfigs ? null,
       finalSpawn ? false,
+      ownedScopes ? null,
     }:
     baseValues: stages:
     if
@@ -776,6 +836,7 @@ let
           pipeName
           hostConfigs
           finalSpawn
+          ownedScopes
           ;
       } baseValues stages
     else
@@ -793,6 +854,7 @@ let
       scopeEntityClass ? { },
       hostConfigs ? null,
       finalSpawn ? false,
+      ownedScopes ? null,
     }:
     pipeName: scopeId: baseValues: effects:
     let
@@ -818,6 +880,7 @@ let
           scopeEntityClass
           hostConfigs
           finalSpawn
+          ownedScopes
           ;
         currentScopeId = scopeId;
         inherit pipeName;
@@ -844,6 +907,7 @@ let
       currentScopeId,
       hostConfigs ? null,
       finalSpawn ? false,
+      ownedScopes ? null,
     }:
     baseValues: effects:
     let
@@ -862,6 +926,7 @@ let
               currentScopeId
               hostConfigs
               finalSpawn
+              ownedScopes
               ;
             pipeName = effect.pipeName;
           } baseValues (effect.stages or [ ]);
@@ -1087,6 +1152,7 @@ let
       scopeEntityClass ? { },
       hostConfigs ? null,
       finalSpawn ? false,
+      ownedScopes ? null,
     }:
     let
       allScopeIds = builtins.attrNames scopeContexts;
@@ -1096,6 +1162,7 @@ let
           scopeContexts
           scopeParent
           scopeEntityClass
+          ownedScopes
           ;
       };
       perBroadcaster =
@@ -1149,6 +1216,9 @@ let
     {
       scopeContexts,
       scopedClassImports,
+      # Scopes that own a config (instantiated with an output); null skips the
+      # check below (a pass that doesn't know them).
+      ownedScopes ? null,
       scopedPipeEffects ? { },
       scopeParent ? { },
       scopeEntityKind ? { },
@@ -1157,6 +1227,13 @@ let
       finalSpawn ? false,
     }:
     let
+      # A scope that owns no config, and sits under none (a fleet, an
+      # environment), has nothing for `config` to be. A value deferred there is
+      # tagged; reading its `config` then fails lazily where it's resolved,
+      # naming the quirk and the scope, instead of silently reading the config of
+      # whatever scope it lands in.
+      ownsConfig =
+        sid: sid != null && (builtins.elem sid ownedScopes || ownsConfig (scopeParent.${sid} or null));
       # Inherit parent scope contexts recursively
       enrichedScopeContexts = lib.genAttrs (builtins.attrNames scopeContexts) (
         scopeId:
@@ -1200,6 +1277,7 @@ let
             scopeEntityClass
             hostConfigs
             finalSpawn
+            ownedScopes
             ;
         };
 
@@ -1244,13 +1322,18 @@ let
               pn:
               let
                 rawEntries = scopeImports.${pn} or [ ];
-                resolvedBase = extractResolved pn scopeId scopeCtx rawEntries;
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
                 producer = producerOf scopeEntityClass enrichedScopeContexts scopeId;
-                markedBase =
-                  markConfigThunks pn "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
-                    resolvedBase;
+                # Marked per entry, so a deferred value's source names its aspect.
+                markedBase = builtins.concatMap (
+                  e:
+                  markConfigThunksAt (if ownedScopes != null && !(ownsConfig scopeId) then scopeId else null) pn
+                    "quirk '${pn}' value from ${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${scopeId}"
+                    scopeCtx
+                    producer
+                    (extractResolved pn scopeId scopeCtx [ e ])
+                ) rawEntries;
                 exposedValues = exposedForScope.${pn} or [ ];
                 markedExposed =
                   markConfigThunks pn "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
@@ -1303,6 +1386,7 @@ let
                       scopeEntityClass
                       hostConfigs
                       finalSpawn
+                      ownedScopes
                       ;
                     currentScopeId = scopeId;
                     pipeName = e.pipeName;
@@ -1326,6 +1410,7 @@ let
                         scopeEntityClass
                         hostConfigs
                         finalSpawn
+                        ownedScopes
                         ;
                     } pipeName scopeId combinedBase untargetedEffects;
 
@@ -1389,6 +1474,7 @@ let
                             scopeEntityClass
                             hostConfigs
                             finalSpawn
+                            ownedScopes
                             ;
                           currentScopeId = scopeId;
                         } combinedBase targetedEffects;
@@ -1408,6 +1494,7 @@ let
                             scopeEntityClass
                             hostConfigs
                             finalSpawn
+                            ownedScopes
                             ;
                           currentScopeId = scopeId;
                         } combinedSrc [ (e // { stages = stripAsStage (e.stages or [ ]); }) ];

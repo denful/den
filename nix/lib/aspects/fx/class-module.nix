@@ -341,6 +341,19 @@ let
                             inherit lib;
                           }
                           // (v.__boundArgs or { })
+                          # Emitted at a scope with no config: reading `config` (or
+                          # a parent config) fails here, lazily, naming the scope.
+                          // lib.optionalAttrs (v ? __noConfigAt) (
+                            lib.genAttrs
+                              (builtins.filter (k: thunkArgs ? ${k}) (
+                                [ "config" ]
+                                ++ lib.filter (a: a != null) (map (c: c.parentArg or null) (lib.attrValues (den.classes or { })))
+                              ))
+                              (
+                                k:
+                                throw "den: ${source} reads `${k}`, but a ${builtins.head (lib.splitString "=" (lib.last (lib.splitString "," v.__noConfigAt)))} scope has no config of its own and sits under none; only instantiated entities, such as hosts and homes, have one."
+                              )
+                          )
                         )
                       )
                     );
