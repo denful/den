@@ -349,7 +349,10 @@ in
   };
   options.den.quirks = lib.mkOption {
     description = "Quirk declarations — named data routes for structured quirk flow";
-    type = lib.types.lazyAttrsOf pipeSchemaType;
+    # A bare string is a quirk's description (`den.quirks.persist = "…";`).
+    type = lib.types.lazyAttrsOf (
+      lib.types.coercedTo lib.types.str (description: { inherit description; }) pipeSchemaType
+    );
     default = { };
     apply =
       quirks:
