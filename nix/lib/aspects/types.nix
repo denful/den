@@ -385,11 +385,9 @@ let
     in
     # An alias (a whole aspect from another key) keeps its own `name` untouched,
     # position included, so it stays the aspect it aliases.
-    lib.optionalAttrs (!(own ? name) || writtenName own) {
+    lib.optionalAttrs (own ? name && writtenName own) {
       name =
-        if !(own ? name) then
-          key
-        else if own.name != key then
+        if own.name != key then
           throw (keyNameError "den.aspects.${lib.concatStringsSep "." path}" own.name)
         else
           own.name;
@@ -531,26 +529,7 @@ let
       # provides.user alongside user-class content would silently emit no
       # user class at all.
       aspectName = merged.name or (locName loc);
-      # A registry entry is named by its key. A name written on it that differs
-      # throws; an alias (a whole aspect from another key, carrying its meta.loc)
-      # keeps its declaring name, and a battery or factory value (__functor)
-      # keeps its own. Includes elements (chain = null) aren't registry entries.
-      isRegistry =
-        !(typeCfg ? chain && typeCfg.chain == null)
-        &&
-          (typeCfg.origin or [ ]) != [
-            "den"
-            "batteries"
-          ]
-        && builtins.isString (lib.last loc);
-      checkedName =
-        let
-          bad = builtins.filter (d: writtenName d.value && d.value.name != lib.last loc) defs;
-        in
-        if isRegistry && bad != [ ] then
-          throw (keyNameError (locName loc) (builtins.head bad).value.name)
-        else
-          merged.name;
+
       # __functor hides the synthetic aspect from attrValues while keeping _
       # usable in an includes list: wrapChild sees a zero-arg functor and calls
       # it, so the aspect below is built only when _ is actually included.
@@ -563,7 +542,6 @@ let
     providesChildren
     // merged
     // {
-      name = checkedName;
       __functor = if originalFunctor != null then originalFunctor else resolveAspectWith;
       __providesForwarded = unshadowedProvides;
       provides = underscore.syntheticProvides;
@@ -577,6 +555,27 @@ let
       meta.name = lib.mkForce (locName config.meta.loc);
       meta.file = lib.mkForce (lib.last defs).file;
       meta.loc = lib.mkForce loc;
+      # A registry entry is named by its key. A name written on it that differs
+      # throws; an alias (a whole aspect from another key) keeps its declaring
+      # name, and a battery or factory value (__functor) keeps its own.
+      # Includes elements (chain = null) aren't registry entries. Set through
+      # the option, so the merged `name` keeps no source position: declaration
+      # positions are read from the author's binding, not from here.
+      name =
+        let
+          isRegistry =
+            !(typeCfg ? chain && typeCfg.chain == null)
+            &&
+              (typeCfg.origin or [ ]) != [
+                "den"
+                "batteries"
+              ]
+            && builtins.isString (lib.last loc);
+          bad = builtins.filter (d: writtenName d.value && d.value.name != lib.last loc) defs;
+        in
+        lib.mkIf (isRegistry && bad != [ ]) (
+          lib.mkForce (throw (keyNameError (locName loc) (builtins.head bad).value.name))
+        );
       # mkDefault, not mkForce: a declared aspect (root, or one re-typed by
       # providerType.merge's wrapperToAspect) sets its own chain at NORMAL
       # priority, and that must win here so the chain travels with the
