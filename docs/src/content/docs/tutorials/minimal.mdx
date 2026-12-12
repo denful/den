@@ -1,125 +1,97 @@
 ---
 title: "Template: Minimal"
-description: The smallest possible Den setup — one host, one user, no extra dependencies.
+description: Build one NixOS configuration with Den's minimal flake template.
 ---
-
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside title="Source" icon="github">
-[`templates/minimal`](https://github.com/denful/den/tree/main/templates/minimal)
-</Aside>
+Build a NixOS configuration for `igloo` with one user, `tux`. The template uses nixpkgs and import-tree and evaluates its modules with `lib.evalModules`.
 
-The minimal template demonstrates Den's core with zero extra dependencies beyond nixpkgs.
+Run this tutorial on `x86_64-linux` with Git and Nix. Enable the `nix-command` and `flakes` experimental features.
+
+<Aside type="caution">
+Build the example in a scratch directory. It uses `/dev/null` as a placeholder root device and disables GRUB. Supply your machine's real filesystem and boot settings before trying to activate it.
+</Aside>
 
 ## Initialize
 
+Run these commands from a directory where `my-nix` does not exist.
+
 ```console
-mkdir my-nix && cd my-nix
+mkdir my-nix
+cd my-nix
 nix flake init -t github:denful/den#minimal
-git init && git add -A
+git init
+git add flake.nix flake.lock modules/den.nix modules/nh.nix
 nix flake update den
 ```
 
-## Project Structure
+Git staging makes the files visible to Nix when it reads the Git-backed flake. Updating `den` replaces the old Den entry in `flake.lock`.
 
-```
-flake.nix
-modules/
-  den.nix
-```
-
-## flake.nix
-
-```nix
-{
-  outputs = inputs:
-    (inputs.nixpkgs.lib.evalModules {
-      modules = [ (inputs.import-tree ./modules) ];
-      specialArgs = { inherit inputs; };
-    }).config.flake;
-
-  inputs = {
-    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
-    import-tree.url = "github:denful/import-tree";
-    den.url = "github:denful/den";
-  };
-}
-```
-
-Key points:
-- **No flake-parts** — uses `lib.evalModules` directly
-- **import-tree** — recursively loads all `.nix` files under `modules/`
-- **Results** land in `.config.flake` (nixosConfigurations, etc.)
-
-## modules/den.nix
+The template creates `modules/den.nix` with the host and user configuration. Use the file that the template created.
 
 ```nix
 { inputs, den, ... }:
 {
+  # we can import this flakeModule even if we dont have flake-parts as input!
   imports = [ inputs.den.flakeModule ];
 
-  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.hosts.x86_64-linux.igloo.users.tux = {
+    classes = [ "user" ]; # no homeManager
+  };
 
   den.aspects.igloo = {
-    nixos = { pkgs, ... }: {
-      environment.systemPackages = [ pkgs.hello ];
-      boot.loader.grub.enable = false;  # TODO: remove for real hardware
-      fileSystems."/".device = "/dev/null";
-    };
+    nixos =
+      { pkgs, ... }:
+      {
+        environment.systemPackages = [ pkgs.hello ];
+
+        # USER TODO: remove this
+        boot.loader.grub.enable = false;
+        fileSystems."/".device = "/dev/null";
+        fileSystems."/".fsType = "auto";
+      };
   };
 
   den.aspects.tux = {
     includes = [ den.batteries.primary-user ];
+    user.extraGroups = [ "audio" ];
   };
 }
 ```
 
-### What This Declares
-
-1. **One host** named `igloo` on `x86_64-linux` with **one user** named `tux`
-2. **Host aspect** `den.aspects.igloo` — provides NixOS config (a package + boot/fs stubs)
-3. **User aspect** `den.aspects.tux` — includes the [`primary-user`](/reference/batteries/#denbatteriesprimary-user) battery
-
-### How It Works
-
-```mermaid
-graph TD
-  H["den.hosts.x86_64-linux.igloo"] -->|"host scope"| A["den.aspects.igloo"]
-  H -->|"user scope"| U["den.aspects.tux"]
-  U -->|"includes"| PU["den.batteries.primary-user"]
-  A -->|"resolve nixos"| NixOS["nixosConfigurations.igloo"]
-```
-
-1. Den reads `den.hosts` and creates a **host scope** for `igloo`
-2. The host aspect `igloo` is activated with its NixOS config
-3. For each user, a **user scope** (carrying both host and user) is created
-4. The user aspect `tux` includes `primary-user` (adds wheel/networkmanager groups)
-5. Everything resolves into `nixosConfigurations.igloo`
-
-## Build It
+## Build the configuration
 
 ```console
-nix build .#nixosConfigurations.igloo.config.system.build.toplevel
+nix build --print-out-paths .#nixosConfigurations.igloo.config.system.build.toplevel
 ```
+
+Nix prints the store path of the built NixOS system and creates a `result` symlink to it.
+The template leaves `system.stateVersion` unset, so NixOS may warn that it is using a default. The warning is expected for this example.
+
+Check the groups on `tux` in that configuration.
+
+```console
+nix eval --json .#nixosConfigurations.igloo.config.users.users.tux.extraGroups \
+  --apply 'builtins.sort builtins.lessThan'
+```
+
+Expected output:
+
+```json
+["audio","networkmanager","wheel"]
+```
+
+## How the files work
+
+- `flake.nix` uses import-tree to load the Nix files in `modules/`. It returns `config.flake` as the flake outputs.
+- `modules/den.nix` imports Den's flake module and declares `igloo` and `tux` under `den.hosts.x86_64-linux`. Den uses the names to find their aspects. The host aspect adds the `hello` package. The user aspect sets `audio` through the `user` class and includes the [`primary-user` battery](/reference/batteries/#denbatteriesprimary-user), which adds `networkmanager` and `wheel`.
+- `modules/nh.nix` adds an `igloo` package that wraps `nh` for the host.
+
+See the [template source](https://github.com/denful/den/tree/main/templates/minimal) for the complete files.
 
 ## Customize
 
-To add your own host configuration, edit `den.aspects.igloo.nixos`. To add user packages, add a `homeManager` key to `den.aspects.tux` (requires adding `home-manager` input). Or keep it simple — the minimal template works without Home-Manager.
+Edit `den.aspects.igloo.nixos` in `modules/den.nix` to add host configuration. You can put more aspects in separate `.nix` files under `modules/`. Stage new files before running the build again.
 
-## What It Provides
-
-| Feature | Provided |
-|---------|:--------:|
-| NixOS host configuration | ✓ |
-| User with wheel/networkmanager | ✓ |
-| Home-Manager | ✗ |
-| Darwin support | ✗ |
-| Namespaces | ✗ |
-| VM testing | ✗ |
-
-## Next Steps
-
-- Add more aspects in separate files under `modules/`
-- Graduate to the [Default template](/tutorials/default/) for Home-Manager support
-- Read [Core Principles](/explanation/core-principles/) to understand the context pipeline
+For user packages through Home Manager, start with the [Default template](/tutorials/default/). Read [Core Principles](/explanation/core-principles/) to see how Den combines the host and user aspects.

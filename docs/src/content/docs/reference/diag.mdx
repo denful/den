@@ -1,333 +1,378 @@
 ---
 title: den.lib.capture & den-diagram
-description: Trace capture and diagram rendering for aspect resolution graphs.
+description: Trace capture in Den and graph construction, filters, renderers, themes, and export helpers in den-diagram.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Diagramming is split across two packages:
 
-<Aside title="Source" icon="github">
-Capture: [`nix/lib/diag/capture.nix`](https://github.com/denful/den/blob/main/nix/lib/diag/capture.nix)
-Rendering: [`denful/den-diagram`](https://github.com/denful/den-diagram)
-</Aside>
+- **`den.lib.capture`** (in Den, [`nix/lib/diag/capture.nix`](https://github.com/denful/den/blob/main/nix/lib/diag/capture.nix)) —
+  runs the aspect-resolution effects pipeline with tracing handlers and returns
+  structured trace entries and scope state.
+- **[`den-diagram`](https://github.com/denful/den-diagram)** (`inputs.den-diagram.lib`) —
+  pure graph IR, filters, renderers, themes, and export helpers.
 
-Diagram rendering is split across two packages:
-
-- **`den.lib.capture`** (in den) — runs the fx pipeline with tracing handlers, produces structured trace entries
-- **`den-diagram`** (separate repo) — graph IR, filters, renderers. Pure library, depends only on `nixpkgs.lib`
-
-See [Diagrams explanation](/explanation/diagrams/) for concepts and usage patterns.
+See [Diagrams](/explanation/diagrams/) for how the four stages fit together, and
+[Case Study: Diagrams](/tutorials/case-study-diagrams/) for wired flake examples.
 
 ## Two-step pattern
 
-Capture in den, render in den-diagram:
+Capture in Den, then build and render in `den-diagram`:
 
 ```nix
-diagram = inputs.den-diagram.lib;
-
-# 1. Capture
+# Partial. With `diagram = inputs.den-diagram.lib;`, `den`, and `host` in scope.
 captured = den.lib.capture.captureWithPathsWith {
   classes = [ "nixos" "homeManager" ];
   root = den.lib.resolveEntity "host" { inherit host; };
   ctx = { inherit host; };
 };
 
-# 2. Build graph IR
 g = diagram.context {
-  entries = captured.entries;
-  ctxTrace = captured.ctxTrace;
+  inherit (captured) entries ctxTrace pathsByClass;
   name = host.name;
 };
 
-# 3. Render
 diagram.toMermaid g
 ```
 
+## Trace capture
+
+Capture functions live under `den.lib.capture` and run the effects pipeline with
+tracing handlers.
+
+### `capture class root`
+
+Capture structured trace entries for a single class from `root` (with empty
+initial context `ctx = { }`). Returns a list of trace entries.
+
+### `captureAll classes root`
+
+Capture trace entries across each class in `classes`, concatenated into one
+list.
+
+### `captureWithPaths classes root`
+
+Equivalent to `captureWithPathsWith { inherit classes root; }`. Returns:
+
+```nix
+# Partial. Return shape of captureWithPaths and captureWithPathsWith.
+{ entries, pathsByClass, ctxTrace }
+```
+
+`pathsByClass` maps each class name to the flattened set of aspect path keys
+reached in that class.
+
+### `captureWithPathsWith { classes, root, ctx ?, extraHandlers ? }`
+
+Extended form accepting initial scope context `ctx` (default `{ }`) and extra
+trace handlers `extraHandlers` (default `{ }`). Pass `ctx` when capturing an
+entity with context bindings (such as `{ inherit host; }` or
+`{ inherit host user; }`) so each trace entry's `entityInstance` reflects the
+concrete entity (for example `"user:tux"` instead of `"user:user"`;
+`pathsByClass` is unchanged, and `captureWithPathsWith` does not expose
+`scopeContexts` or a root scope ID). `classes` must be non-empty (an empty list
+fails with `'builtins.head' called on an empty list`).
+
+### `captureFleet { class ?, extraHandlers ? }`
+
+Walks the entire flake scope tree from the `flake` root (`class` defaults to
+`"nixos"`). Returns trace entries together with post-pipeline scope and pipe
+state:
+
+```nix
+# Partial. Return shape of captureFleet.
+{
+  entries,
+  ctxTrace,
+  scopeParent,
+  scopeContexts,
+  scopeEntityKind,
+  scopeSourcePolicy,
+  scopedPipeEffects,
+  scopedClassImports,
+  pipeProducers,
+  pipeConsumers,
+}
+```
+
+Use `captureFleet` for fleet-wide scope, policy, and pipe views, or as the
+single input to `projectScope` for per-entity views.
+
 ## Graph construction
 
-### `graph.build { entries, rootName, ctxTrace?, direction? }`
+Constructors live on `diagram` (`inputs.den-diagram.lib`) and `diagram.graph`.
 
-Core IR builder. Transforms a list of structured trace entries into a graph record containing `nodes`, `edges`, `stages`, `stageEdges`, `rootId`, `rootName`, and `direction`. This is the lowest-level constructor -- `projectScope` and `context` call it internally.
+### `graph.build { entries, rootName, ctxTrace ?, direction ? }`
 
-### `projectScope { fleetCapture, kind, name, direction? }`
+Core Graph IR builder. Converts trace entries into a format-agnostic IR record:
+`{ nodes, edges, entityKinds, entityInstances, entityEdges, rootId, rootName, direction }`.
+`context` and `projectScope` call `graph.build` internally.
 
-The graph as seen from one scope of a `den.lib.capture.captureFleet` result: the scope and all its descendants. `kind` is any entity kind (`host`, `user`, `environment`, …). The usual entry point for per-entity views.
+### `projectScope { fleetCapture, kind, name, direction ? }`
 
-### `context { entries, ctxTrace?, pathsByClass?, name, direction? }`
+Projects a `captureFleet` result onto one scope and all its descendants (`kind`
+is any entity kind, such as `"host"`, `"user"`, or `"environment"`). This is the
+usual entry point because one `captureFleet` serves every view.
 
-Builds a graph from a standalone capture (`captureWithPathsWith` and friends) of a single root.
+### `context { entries, ctxTrace ?, pathsByClass ?, name, direction ? }`
 
-### `graph.ofNamespace { name?, aspects?, direction?, filter? }`
+Builds a Graph IR from a standalone single-root capture (`captureWithPaths` or
+`captureWithPathsWith`) and attaches `pathsByClass`.
 
-Static namespace graph built from `den.aspects` declarations (no host resolution). Walks authored building blocks and their static inclusions. Useful for fleet-level views showing the full aspect catalogue.
+### `graph.ofNamespace { aspects, name ?, direction ?, filter ? }`
+
+Static namespace graph built from `den.aspects` declarations without host
+resolution (`aspects` is required; `name` defaults to `"aspects"`, `direction`
+to `"TD"`, `filter` to `_: true`).
 
 ## Filters
 
-All filters are available on the `graph` attrset (e.g., `diagram.graph.aspectsOnly`). Each takes a graph IR and returns a new graph IR.
+All filters live under `diagram.graph` (for example `diagram.graph.aspectsOnly`)
+and return a new Graph IR unless noted.
 
 ### Predicate filters
 
 | Filter | Signature | Description |
-|---|---|---|
-| `userDeclaredOnly` | `graph -> graph` | User-authored aspects: those with class content, plus aspects that include them (policies excluded) |
-| `pipelineOnly` | `graph -> graph` | Wrapper/plumbing nodes only -- reveals resolution machinery |
-| `crossClassOnly` | `graph -> graph` | Nodes contributing to 2+ classes -- bridge aspects |
-| `orphansAndLeaves` | `graph -> graph` | Nodes with no incoming edges (orphans) or no outgoing edges (leaves) |
+| --- | --- | --- |
+| `userDeclaredOnly` | `graph -> graph` | User-authored aspects with class content plus their including ancestors (policies excluded) |
+| `pipelineOnly` | `graph -> graph` | Wrapper and plumbing nodes only |
+| `crossClassOnly` | `graph -> graph` | Nodes contributing to two or more classes |
+| `orphansAndLeaves` | `graph -> graph` | Nodes with no incoming edges or no outgoing edges |
 
 ### Closure filters
 
 | Filter | Signature | Description |
-|---|---|---|
-| `classSlice` | `string -> graph -> graph` | Ancestor closure from nodes active in the given class |
-| `neighborhoodOf` | `(node -> bool) -> graph -> graph` | Nodes matching predicate plus their direct neighbors |
-| `adaptersOnly` | `graph -> graph` | Nodes with resolution handlers plus neighbors |
+| --- | --- | --- |
+| `classSlice` | `string -> graph -> graph` | Ancestor closure of nodes active in the given class |
+| `neighborhoodOf` | `(node -> bool) -> graph -> graph` | Matching nodes plus direct one-hop neighbors |
+| `adaptersOnly` | `graph -> graph` | Nodes with resolution handlers (`meta.handleWith`) plus neighbors |
 | `parametricOnly` | `graph -> graph` | Parametric aspects (`isParametric = true`) plus neighbors |
 
 ### Reshape filters
 
 | Filter | Signature | Description |
-|---|---|---|
-| `contextOnly` | `graph -> graph` | Context pipeline stages as nodes, aspect content discarded |
-| `aspectsOnly` | `graph -> graph` | User aspects with context wrappers folded out, provider edges dropped |
-| `providersOnly` | `graph -> graph` | Provider hierarchy as a multi-level tree |
+| --- | --- | --- |
+| `contextOnly` | `graph -> graph` | Entity kinds as nodes, aspect content discarded |
+| `aspectsOnly` | `graph -> graph` | User aspects with context wrappers folded out and provider edges dropped |
+| `providersOnly` | `graph -> graph` | Provider hierarchy as a tree |
 | `providersResolved` | `graph -> graph` | Providers alongside their resolved output nodes |
-| `decisionsView` | `graph -> graph` | Structural decisions -- excluded nodes grouped by adapter owner |
+| `decisionsView` | `graph -> graph` | Excluded and substituted nodes grouped by handler owner |
 
 ### Fold filters
 
 | Filter | Signature | Description |
-|---|---|---|
-| `foldWrappers` | `graph -> graph` | Remove wrapper/context nodes, rewire edges to their children |
+| --- | --- | --- |
+| `foldWrappers` | `graph -> graph` | Remove wrapper and context nodes, rewiring edges to their children |
 | `foldProviders` | `graph -> graph` | Collapse provider chains into single edges |
-| `flattenStages` | `graph -> graph` | Remove stage subgraph grouping |
+| `flattenEntityKinds` | `graph -> graph` | Remove entity-kind subgraph grouping |
 
 ### Composite filters
 
 | Filter | Signature | Description |
-|---|---|---|
-| `filterMeaningful` | `graph -> graph` | Drop anonymous and definition-stub nodes |
+| --- | --- | --- |
+| `filterMeaningful` | `graph -> graph` | Drop anonymous and stub nodes |
 | `filterUserAspects` | `graph -> graph` | `foldWrappers` composed with `filterMeaningful` |
-| `simplified` | `graph -> graph` | `foldProviders` + `flattenStages` + `aspectsOnly` |
+| `simplified` | `graph -> graph` | `foldProviders` + `flattenEntityKinds` + `aspectsOnly` |
 
-### Structural
+### Structural helpers
 
 | Function | Signature | Description |
-|---|---|---|
-| `fanMetrics` | `graph -> [{ id, label, fanIn, fanOut, total, ... }]` | Fan-in/fan-out counts per node, sorted by total |
+| --- | --- | --- |
+| `fanMetrics` | `graph -> [{ id, label, fullLabel, entityKind, class, fanIn, fanOut, total }]` | Fan-in and fan-out counts per node, sorted by `total` descending |
 | `diff` | `{ a, b } -> graph` | Merge two graphs with `origin` tags (`"a"`, `"b"`, `"both"`) on each node and edge |
 
 ### Presence filters
 
 | Filter | Signature | Description |
-|---|---|---|
-| `hasAspectPresent` | `{ class } -> graph -> graph` | Nodes answering `hasAspect = true` for the given class (ancestor closure) |
-| `hasAspectForAnyClass` | `[string] -> graph -> graph` | Union of `hasAspectPresent` across multiple classes |
+| --- | --- | --- |
+| `hasAspectPresentWith` | `pathSet -> graph -> graph` | Ancestor closure of nodes present in `pathSet` (for example `captured.pathsByClass.nixos`) |
+| `hasAspectPresent` | `{ class } -> graph -> graph` | Looks up `graph.pathSets.${class}` and calls `hasAspectPresentWith` |
+| `hasAspectForAnyClass` | `[string] -> graph -> graph` | Union of `hasAspectPresent` across the given classes (reads `graph.pathSets`) |
+
+`diagram.context` attaches `pathsByClass` rather than `pathSets`. Pass
+`captured.pathsByClass.${class}` to `hasAspectPresentWith`, or attach
+`pathSets = g.pathsByClass` before calling `hasAspectPresent` or
+`hasAspectForAnyClass`.
 
 ## Renderers
 
-Every renderer has two forms: `toFoo` uses the default theme and `toFooWith { theme?, mermaidConfig? }` accepts explicit options. All take `graph -> string` (or `fleetData -> string` for fleet renderers).
+Every renderer except `toJSON` has two forms: `toFoo` uses `defaultTheme`, and
+`toFooWith` accepts overrides — `{ theme ?, mermaidConfig ? }` for Mermaid
+renderers, and `{ theme ? }` only for GraphViz DOT, PlantUML, and PlantUML C4
+renderers (passing `mermaidConfig` to `toDotWith`, `toPlantUMLWith`, or the
+PlantUML C4 `*With` functions fails with an unexpected-argument error). `toJSON`
+has no `*With` variant.
 
-### Graph renderers
-
-| Renderer | Format | Notes |
-|---|---|---|
-| `toMermaid` / `toMermaidWith` | Mermaid flowchart | Primary renderer; supports ELK layout via `mermaidConfig` |
-| `toDot` / `toDotWith` | Graphviz DOT | No `mermaidConfig` option |
-| `toPlantUML` / `toPlantUMLWith` | PlantUML | No `mermaidConfig` option |
-
-### Sequence renderers
+### Graph renderers (`graph -> string`)
 
 | Renderer | Format | Notes |
-|---|---|---|
-| `toSequenceMermaid` / `toSequenceMermaidWith` | Mermaid sequence | Stage sequence diagram |
+| --- | --- | --- |
+| `toMermaid` / `toMermaidWith` | Mermaid graph | Supports `mermaidConfig` (for example `{ layout = "elk"; }`) |
+| `toDot` / `toDotWith` | GraphViz DOT | No `mermaidConfig` |
+| `toPlantUML` / `toPlantUMLWith` | PlantUML | No `mermaidConfig` |
+| `toJSON` | JSON | Graph IR serialized as JSON (no `*With` variant) |
+
+### Sequence and scope renderers (`graph -> string`)
+
+| Renderer | Format | Notes |
+| --- | --- | --- |
+| `toSequenceMermaid` / `toSequenceMermaidWith` | Mermaid sequence | Scope sequence diagram |
 | `toSequenceMermaidExpanded` / `toSequenceMermaidExpandedWith` | Mermaid sequence | Expanded with per-aspect detail |
-| `toPolicySequenceMermaid` / `toPolicySequenceMermaidWith` | Mermaid sequence | Policy-level sequence |
-| `toStageEdgesMermaid` / `toStageEdgesMermaidWith` | Mermaid | Stage topology edges |
+| `toPolicySequenceMermaid` / `toPolicySequenceMermaidWith` | Mermaid sequence | Policy dispatch sequence |
+| `toScopeEdgesMermaid` / `toScopeEdgesMermaidWith` | Mermaid | Scope topology edges |
 
 ### C4 renderers
 
-| Renderer | Format | Notes |
-|---|---|---|
-| `toC4Component` / `toC4ComponentWith` | PlantUML C4 | Component diagram |
-| `toC4Container` / `toC4ContainerWith` | PlantUML C4 | Container diagram |
-| `toC4Context` / `toC4ContextWith` | PlantUML C4 | Context diagram (fleet-level) |
-| `toC4ComponentMermaid` / `toC4ComponentMermaidWith` | Mermaid C4 | Component diagram |
-| `toC4ContainerMermaid` / `toC4ContainerMermaidWith` | Mermaid C4 | Container diagram |
-| `toC4ContextMermaid` / `toC4ContextMermaidWith` | Mermaid C4 | Context diagram |
+| Renderer | Input | Format | Notes |
+| --- | --- | --- | --- |
+| `toC4Component` / `toC4ComponentWith` | `graph` | PlantUML C4 | No `mermaidConfig` |
+| `toC4Container` / `toC4ContainerWith` | `graph` | PlantUML C4 | No `mermaidConfig` |
+| `toC4Context` / `toC4ContextWith` | `fleetData` | PlantUML C4 | No `mermaidConfig` |
+| `toC4ComponentMermaid` / `toC4ComponentMermaidWith` | `graph` | Mermaid C4 | Supports `mermaidConfig` |
+| `toC4ContainerMermaid` / `toC4ContainerMermaidWith` | `graph` | Mermaid C4 | Supports `mermaidConfig` |
+| `toC4ContextMermaid` / `toC4ContextMermaidWith` | `fleetData` | Mermaid C4 | Supports `mermaidConfig` |
 
-### Flow renderers
+### Flow, hierarchy, and other renderers
 
-| Renderer | Format | Notes |
-|---|---|---|
-| `toSankeyMermaid` / `toSankeyMermaidWith` | Mermaid sankey | Aspect flow |
-| `toFleetSankeyMermaid` / `toFleetSankeyMermaidWith` | Mermaid sankey | Fleet-wide flow |
-| `toFanMetricsSankey` / `toFanMetricsSankeyWith` | Mermaid sankey | Fan-in/fan-out metrics |
+| Renderer | Input | Format | Notes |
+| --- | --- | --- | --- |
+| `toSankeyMermaid` / `toSankeyMermaidWith` | `graph` | Mermaid Sankey | Aspect flow |
+| `toFleetSankeyMermaid` / `toFleetSankeyMermaidWith` | `fleetData` | Mermaid Sankey | Fleet-wide flow |
+| `toFanMetricsSankey` / `toFanMetricsSankeyWith` | `{ rootName, metrics }` | Mermaid Sankey | Pass `metrics = diagram.graph.fanMetrics g`; `toFanMetricsSankeyWith` also accepts `topN` |
+| `toTreemapMermaid` / `toTreemapMermaidWith` | `graph` | Mermaid treemap | Aspect treemap |
+| `toFleetTreemapMermaid` / `toFleetTreemapMermaidWith` | `fleetData` | Mermaid treemap | Fleet-wide treemap |
+| `toFleetProviderMatrix` / `toFleetProviderMatrixWith` | `fleetData` | Mermaid | Provider matrix across hosts |
+| `toMindmapMermaid` / `toMindmapMermaidWith` | `graph` | Mermaid mindmap | Aspect mindmap |
+| `toStateMermaid` / `toStateMermaidWith` | `graph` | Mermaid state | State diagram |
 
-### Hierarchy renderers
+### Fleet-capture renderers
 
-| Renderer | Format | Notes |
-|---|---|---|
-| `toTreemapMermaid` / `toTreemapMermaidWith` | Mermaid | Aspect treemap |
-| `toFleetTreemapMermaid` / `toFleetTreemapMermaidWith` | Mermaid | Fleet-wide treemap |
-| `toFleetProviderMatrix` / `toFleetProviderMatrixWith` | Mermaid | Provider matrix across hosts |
+These render directly from `den.lib.capture.captureFleet { }` output:
 
-### Other renderers
+| Renderer | Input | Format | Description |
+| --- | --- | --- | --- |
+| `toScopeTopologyMermaid` / `toScopeTopologyMermaidWith` | `fleetCapture` | Mermaid | Scope tree across the flake |
+| `toPolicyResolutionMapMermaid` / `toPolicyResolutionMapMermaidWith` | `fleetCapture` | Mermaid | Scope tree from the `flake` root, with each parent-to-child edge labelled by the policy that created the child scope (`captureFleet`'s `scopeSourcePolicy`); an edge with no recorded policy is unlabelled |
+| `toPipeFlowMermaid` / `toPipeFlowMermaidWith` | `fleetCapture` | Mermaid | Quirk producer-to-collector flow |
+| `toPipeSequenceMermaid` / `toPipeSequenceMermaidWith` | `fleetCapture` | Mermaid sequence | Sequence view of pipe emissions and collection |
+| `toAspectMatrixMermaid` / `toAspectMatrixMermaidWith` | `fleetCapture` | Mermaid | Aspect-by-host matrix |
+| `toFleetDagMermaid` / `toFleetDagMermaidWith` | `{ fleetCapture, hostGraphs }` | Mermaid | Combined per-host DAGs with cross-host pipe edges |
 
-| Renderer | Format | Notes |
-|---|---|---|
-| `toMindmapMermaid` / `toMindmapMermaidWith` | Mermaid mindmap | Aspect mindmap |
-| `toStateMermaid` / `toStateMermaidWith` | Mermaid state | State diagram |
-| `toJSON` | JSON | Graph IR serialized to JSON (no theme) |
+### `renderers { theme ?, mermaidConfig ? }`
 
-### `renderers { theme?, mermaidConfig? }`
-
-Factory that returns an attrset of all pre-configured renderers. Each key is a `toFoo` function with the given theme/config baked in. Includes `toJSON`.
+Factory returning all 28 renderers (the 27 `to*` renderers plus `toJSON`)
+pre-bound to `theme` and `mermaidConfig`.
 
 ## Themes
 
-### `defaultTheme`
-
-Hard-coded github-light palette. No `pkgs` required -- the library is usable without running any build-time tools.
-
-### `themeFromBase16 { pkgs, scheme }`
-
-Build a theme from a [base16](https://github.com/tinted-theming/schemes) palette. Converts the YAML scheme to JSON via `yj` at build time.
+- **`defaultTheme`** — pure built-in light palette requiring no `pkgs`.
+- **`themeFromBase16 { pkgs, scheme }`** — converts a `pkgs.base16-schemes` YAML
+  file to JSON with `yj` and maps it to a theme record.
+- **`themeFromPalette palette`** — builds a theme record from a raw
+  `{ base00, ..., base0F }` attrset.
+- **`paletteFromBase16 { pkgs, scheme }`** — returns the normalized
+  `{ base00, ..., base0F }` palette without wrapping it in a theme record.
 
 ```nix
-theme = diagram.themeFromBase16 { inherit pkgs; scheme = "catppuccin-mocha"; };
+# Partial. Requires `diagram = inputs.den-diagram.lib;` and `pkgs` in scope.
+theme = diagram.themeFromBase16 {
+  inherit pkgs;
+  scheme = "catppuccin-mocha";
+};
 ```
 
-### `themeFromPalette palette`
+A theme record contains: `palette`, `background`, `foreground`,
+`mutedForeground`, `nodeBg`, `nodeBorder`, `nodeText`, `clusterBg`,
+`clusterBorder`, `edgeColor`, `edgeText`, `labelBg`, `rootFill`, `rootStroke`,
+`rootText`, `excludedFill`, `excludedStroke`, `excludedText`, `replacedFill`,
+`replacedStroke`, `replacedText`, and `accentPool` (8 accent colors).
 
-Build a theme from a raw palette attrset (`{ base00, base01, ..., base0F }`).
+## Fleet, pipe, and text helpers
 
-### `paletteFromBase16 { pkgs, scheme }`
+### `fleet.of { hosts, flakeName ?, providerSubAspects ? }`
 
-Low-level helper: returns the raw `{ base00, ..., base0F }` palette without wrapping it in a theme record.
+Builds fleet summary data from `den.hosts` (`hosts` is required; `flakeName`
+defaults to `"den flake"`, `providerSubAspects` to `[ ]`). Returns
+`{ flakeName, hosts, users, relations, providerSubAspects }`.
+`fleet.flattenHosts hosts` flattens `den.hosts` into per-host records.
 
-### Theme record fields
+### `fleetGraph.build` and `fleetGraph.toJSON`
 
-A theme record contains: `palette`, `background`, `foreground`, `mutedForeground`, `nodeBg`, `nodeBorder`, `nodeText`, `clusterBg`, `clusterBorder`, `edgeColor`, `edgeText`, `labelBg`, `rootFill`, `rootStroke`, `rootText`, `excludedFill`, `excludedStroke`, `excludedText`, `replacedFill`, `replacedStroke`, `replacedText`, and `accentPool` (list of 8 accent colors used by per-node color hashing).
+Both take `{ fleetCapture, hostGraphs }` (where `hostGraphs` maps each host name
+to its Graph IR) and produce the combined fleet IR (`{ rootName, direction, scopes, entityInstances, nodes, edges, pipes }`) or its JSON string.
 
-## Fleet
+### `pipes.buildFlows fleetCapture`
 
-### `fleet.of { hosts, flakeName? }`
+Extracts `{ environments, flowEdges, orphanHosts }` from a `captureFleet`
+result.
 
-Build fleet-wide data from a host registry. `hosts` is required (pass `den.hosts`); `flakeName` defaults to `"den flake"`.
+### `text.fleetSummary` and `text.hostSummary`
 
-Returns:
+Plain markdown summaries (returning strings, not derivations):
 
-| Field | Type | Description |
-|---|---|---|
-| `flakeName` | `string` | Display name for the fleet |
-| `hosts` | `[{ name, description }]` | Host records (description is the system string) |
-| `users` | `[{ name }]` | Deduplicated user records across all hosts |
-| `relations` | `[{ from, to, label }]` | User-to-host edges labeled with class names |
-| `providerSubAspects` | `[{ provider, subAspect, hostName }]` | Optional — callers pre-compute via `den.lib.capture` and pass in |
+- `text.fleetSummary fleetCapture` — tabular overview of environments, hosts,
+  aspects, pipes, and policies.
+- `text.hostSummary { graph, fleetCapture ? }` — per-host markdown summary.
 
-## Render context
+## Render context and views
 
-### `renderContext { pkgs, theme?, mermaidConfig?, mermaidCli?, renderFonts?, fontFamily? }`
+### `renderContext { pkgs, theme ?, mermaidConfig ?, mermaidCli ?, renderFonts ?, fontFamily ? }`
 
-Factory that builds a record carrying everything needed to render views. Wires up SVG infrastructure and pre-configured renderer sets.
-
-Returns:
+Bundles pre-configured renderers, SVG builders, and standard views into one
+record:
 
 | Field | Description |
-|---|---|
-| `render` | Renderer set with default theme (no `mermaidConfig`) |
-| `renderDense` | Renderer set with `mermaidConfig` applied |
-| `theme` | The resolved theme record |
-| `views` | Pre-built view definition sets (`.core`, `.host`, `.user`, `.home`, `.fleet`, `.classViews`) |
-| `mmdSourceToSvg` | `base -> source -> derivation` -- Mermaid source to SVG |
-| `pumlSourceToSvg` | `base -> source -> derivation` -- PlantUML source to SVG |
+| --- | --- |
+| `render` | Renderer set with `theme` and default `mermaidConfig` |
+| `renderDense` | Renderer set with `theme` and `mermaidConfig` applied |
+| `theme` | Resolved theme record |
+| `views` | Bound view sets: `core`, `host`, `user`, `home`, `fleet`, `classViews` |
+| `mmdSourceToSvg` | `base -> source -> derivation` — Mermaid to SVG |
+| `pumlSourceToSvg` | `base -> source -> derivation` — PlantUML to SVG |
+| `dotSourceToSvg` | `base -> source -> derivation` — GraphViz DOT to SVG |
+| `renderFonts`, `renderFontsConf` | Font packages and fontconfig derivation |
 
 ```nix
-rc = diagram.renderContext { inherit pkgs; mermaidConfig = { layout = "elk"; }; };
-rendered = rc.render.toMermaid myGraph;
+# Partial. Requires `diagram = inputs.den-diagram.lib;`, `pkgs`, and a graph `myGraph`.
+rc = diagram.renderContext {
+  inherit pkgs;
+  mermaidConfig = { layout = "elk"; };
+};
+# rc.renderDense applies mermaidConfig; rc.render uses default mermaidConfig.
+rendered = rc.renderDense.toMermaid myGraph;
 ```
+
+### Standard view sets (`diagram.views`)
+
+Each view record carries `{ view, title, altText, mdLang, svgInfix, svgFn, compute }`
+(or `rawExt` for raw JSON output):
+
+- **`views.core rc`** — `aspects`, `scope-seq`, `scope-seq-full`,
+  `policy-seq`, `providers`, `ir`.
+- **`views.host rc` / `views.user rc` / `views.home rc`** — return
+  `views.core rc`.
+- **`views.extended rc`** — `ctx`, `simple`, `scope-edges`,
+  `providers-resolved`, `adapters`, `decisions`, `declared` (and `diff-classes`).
+- **`views.fleet rc`** — `provider-matrix`.
+- **`views.classViews rc classes`** — one `class-<name>` slice view per class.
 
 ## Export helpers
 
-Utilities for turning view definitions into derivations, packages, and write scripts. Available under `diagram.export`.
+Helpers under `diagram.export` turn view definitions into derivation entries
+(`{ name, view, dir, ext, tool, drv }`), packages, files, galleries, and write
+scripts:
 
-### `entityEntries { pkgs, rc } { entity, name, dir, viewDefs, galleryDrv? }`
-
-Generate all derivation entries (markdown + SVG) for a single entity. `entity` must be a pre-computed graph.
-
-### `fleetEntries { pkgs } { fleetData, viewDefs, galleryDrv? }`
-
-Generate all derivation entries for fleet-level views.
-
-### `entriesToPackages`
-
-`entries -> attrset` -- Convert entry list to a `{ name = derivation; }` attrset suitable for `packages`.
-
-### `entriesToFiles`
-
-`entries -> [{ path_, drv }]` -- Convert entries to file records.
-
-### `mkGallery pkgs { name, dir, title, entries }`
-
-Build a gallery markdown file embedding all SVG views for a directory.
-
-### `mkWriteScript pkgs { entries, galleries?, readmeDrv?, destExpr?, scriptName? }`
-
-Assemble a shell script that copies all entries and galleries to a target directory. Used by diagram templates to produce a `write-diagrams` package.
-
-## Views
-
-View definitions describe what to compute from a graph IR and how to present it. Each is a list of records with fields: `view` (identifier), `title`, `altText`, `mdLang`, `svgInfix`, `svgFn`, and `compute` (`graph -> string`).
-
-### `views.core rc`
-
-Essential views shared by all entity kinds: aspect hierarchy, stage sequence, expanded stage sequence, policy sequence, provider tree, and IR JSON.
-
-### `views.extended rc`
-
-Optional extra views: context hierarchy, simplified, stage topology, providers resolved, adapter impact, structural decisions, and user-declared aspects.
-
-### `views.host rc` / `views.user rc` / `views.home rc`
-
-Entity-specific view sets. Currently all return `views.core rc`.
-
-### `views.fleet rc`
-
-Fleet-wide views: aspect namespace, fleet C4 context (PlantUML), and fleet provider matrix.
-
-### `views.classViews rc classes`
-
-Dynamic per-class views. Generates a class-slice view for each class name in the list.
-
-## Trace capture
-
-Capture functions that run the fx pipeline with tracing handlers. Available at `den.lib.capture`.
-
-### `capture class root`
-
-Capture structured trace entries for a single class. Returns a list of entries.
-
-### `captureAll classes root`
-
-Capture entries for multiple classes, concatenated.
-
-### `captureWithPaths classes root`
-
-Returns `{ entries, pathsByClass, ctxTrace }` -- entries plus per-class path sets needed by presence filters.
-
-### `captureWithPathsWith { classes, root, extraHandlers? }`
-
-Extended form accepting additional trace handlers.
-
-### `captureFleet { class?, extraHandlers? }`
-
-Fleet-level capture: runs the **entire** flake scope tree (flake → fleet →
-host → user) from the flake root, not a single entity. Returns the trace
-entries **plus** post-pipeline scope state for pipe-flow analysis:
-
-```nix
-{ entries, ctxTrace, scopeParent, scopeContexts, scopeEntityKind,
-  scopedPipeEffects, scopedClassImports, pipeProducers, pipeConsumers }
-```
-
-`class` defaults to `"nixos"`. Use this for fleet-wide pipe views (who
-produces what, who consumes it) rather than per-host captures.
+- **`entityEntries { pkgs, rc } { entity, name, dir, viewDefs, galleryDrv ? }`**
+  — builds markdown and SVG entries for one pre-computed graph (`entity`) plus a
+  DAG view and optional gallery.
+- **`fleetEntries { pkgs } { fleetData, viewDefs, galleryDrv ? }`** — builds
+  entries for fleet-level views.
+- **`entriesToPackages entries`** — converts entries into a `{ <pkgName> = drv; }`
+  attrset for `packages`.
+- **`entriesToFiles entries`** — converts entries into `[{ path, drv }]`
+  records.
+- **`mkGallery pkgs { name, dir, title, entries }`** — builds a gallery markdown
+  file embedding all SVG views in `dir`.
+- **`mkWriteScript pkgs { entries, galleries ?, readmeDrv ?, destExpr ?, scriptName ? }`**
+  — builds a shell script package (default name `"write-diagrams"`) that removes
+  `$dest/diagrams` (`rm -rf "$dest/diagrams"`) before copying entries,
+  galleries, and an optional `README.md` into `destExpr`.

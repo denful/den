@@ -1,0 +1,1 @@
+{ extraGroups = [ "audio" ]; }

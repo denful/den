@@ -1,257 +1,97 @@
 ---
-title: "ABC on Den Effects"
-description: "Den's small guide into Algebraic Effects with Handlers"
+title: Den Effects
+description: How Den uses requests and handlers to resolve aspects, bind context, and collect configuration.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Den uses algebraic effects to give an aspect the context it asks for and to
+collect the modules it contributes. An effect is a request made during
+resolution. A handler supplies the answer and can update the state
+passed to later requests. This happens inside Nix evaluation.
 
+If you know [`callPackage`](https://nix.dev/tutorials/callpackage),
+you have seen a function declare what it needs by naming its arguments.
+`callPackage` looks up values in an attribute set. An effects computation
+can make several requests in sequence, using each answer to decide what
+to do next. Handlers decide how to answer those requests.
 
-This is Den's small guide into Algebraic Effects with Handlers.
+## Requests and handlers
 
-Fear not, this guide does not require any scary math nor learning category theory, we limit fancy words to the previous line and that is only for search engines.
+This example runs one greeting computation using two sets of handler
+answers. Evaluate the function below with the `den` and `nixpkgs` inputs
+from your flake. It uses Den’s default [`den.lib.fx`](/reference/lib/#denlibfx)
+implementation directly, so it needs no host configuration.
 
-The purpose of this guide is to be an approachable introduction to effects. Showing that **You already know effects** and that **You already use them in Nix**, even without using Den.
+Save it as `effects-example.nix` at your flake root and run:
 
-<Aside>
-From a user perspective, Den's declarative syntax isn't changing. This guide is just here to help you understand the magic happening under the hood, which is mostly useful for contributors or people squashing bugs.
-</Aside>
-
-## You already know effects
-
-Suppose you are writing a standard Nix package. It usually looks something like this:
+```sh
+nix eval --impure --json --expr 'import ./effects-example.nix { inherit ((builtins.getFlake (toString ./.)).inputs) den nixpkgs; }'
+```
 
 ```nix
-myPackage = { stdenv, jq }: stdenv.mkDerivation { 
-  name = "my-awesome-script";
-  # ...
-};
-```
+{ den, nixpkgs }:
+let
+  inherit (nixpkgs) lib;
+  inherit (den.lib { inherit lib; config.den = { }; inputs = { }; }) fx;
 
-`myPackage` is a pure function, but it cannot actually *do* its job until `stdenv` and `jq` are given to it from the outside world. 
+  greeting = { hostName, prefix }: "${prefix} ${hostName}";
+  explicit = fx.bind (fx.send "hostName" null) (hostName:
+    fx.bind (fx.send "prefix" null) (prefix:
+      fx.pure (greeting { inherit hostName prefix; })));
 
-This is the exact essence of what effects are about: 
-
-<Aside type="tip" title="An Effectful Computation is">
-**A function that asks something from the outside before it can give you a result**. 
-</Aside>
-
-No scary math. Just: "I need a compiler and `jq` to give you this derivation."
-
-Nix itself works exactly like this. When you write that function, you are declaring a dependency. You are describing *what* you need. Somewhere up the chain, `callPackage` acts as the **handler**—it digs through `nixpkgs`, finds the right `stdenv` and the right `jq`, and injects them into your function.
-
-<Aside type="tip" title="A Handler is">
-**A function interacting with the external world.**
-
-A handler takes _effect-requests_ from computations and decides how and when to perform operations, potentially _mutating_ state or other _side-effects_.
-</Aside>
-
-Let's look at how Den brings this concept out of `nixpkgs` and directly into your configurations.
-
-## Try `den.lib.fx` right now
-
-All examples from this guide can be run on a Nix REPL.
-
-Try them in the Den CI REPL:
-
-```shell
-nix repl "github:denful/den?dir=templates/ci"
-```
-
-Once at the REPL, you can access the `nix-effects` API via `den.lib.fx`.
-
-```nix
-# Access lib from nixpkgs
-:a import <nixpkgs> {}
-
-# Add all names from den.lib into scope:
-:a den.lib
-
-# Your first effect depends on nothing: Any constant is pure.
-fx.handle { handlers = {}; } (fx.pure 22)
-# => { state = null; value = 22; }
-```
-
-You just ran your first effect! `fx.pure 22` already has its answer. Pure values do not depend on the external world, so they need no handlers.
-
-<Aside title="Explore nix-effects">
-If you want to explore all that `nix-effects` has to offer—beware of scary words, but an awesome open world of future-Nix possibilities—take a look at the [docs website](https://docs.kleisli.io/nix-effects).
-</Aside>
-
-## Computations and _Effect Requests_
-
-Things become more interesting than `fx.pure` when our computations actually need to ask something from the outside world. 
-
-Effects can represent *any* external dependency. Let's imagine we are building a system configuration and we need to know the target hostname. 
-
-We describe this dependency using an **Effect Request**: 
-
-```nix "fx.send"
-fx.send "hostName" null
-```
-
-Requests are like ordering food. You say what you want, the cook (handler) makes it, you get something delicious to eat.
-
-## _Handlers_ answer Effect Requests
-
-Our previous `send "hostName"` does nothing by its own, it just describes a dependency from the external world. And if we tried to evaluate that effect, it will just crash, because there's no one that knows **how to** answer.
-
-For things to actually work we need someone (a **Handler**) for the `hostName` kind of requests:
-
-```nix
-fx.handle {
-  handlers.hostName = { param, state }: {
-    resume = "igloo"; # The handler decides the host is 'igloo'
-    inherit state;
-  };
-  state = {};
-} (fx.send "hostName" null)
-# => { value = "igloo"; ... }
-```
-
-A handler gets `{ param, state }`, and returns `{ resume, state }`.
-
-`param` is what you sent as payload of the request, `resume` is the answer payload. 
-
-## Chaining Effects: The Hard Way
-
-Effects aren't just for strings; they are heavily used for injecting massive system variables like `pkgs`. If a configuration needs multiple dependencies—like `pkgs` and `hostName` to write a file—`fx.bind` chains computations, so the result of one feeds the next:
-
-```nix
-fx.handle {
-  handlers = {
-    pkgs = { param, state }: { resume = import <nixpkgs> {}; inherit state; };
-    hostName = { param, state }: { resume = "igloo"; inherit state; };
-  };
-  state = {};
-} (fx.bind (fx.send "pkgs" null) 
-    (pkgs:
-      fx.bind (fx.send "hostName" null) 
-        (hostName: fx.pure (pkgs.writeText "motd" "Welcome to ${hostName}"))))
-# => { state = {}; value = «derivation /nix/store/...-motd»; }
-```
-
-If you have used Promises or Futures this is starting to look familiar. But writing deeply nested code like this in Nix would be miserable. Hold on a bit on `fx.bind`'s nested nature for now.
-
-
-## The magic: `fx.bind.fn`
-
-Remember our initial `myPackage = { stdenv, jq }: ...` function? And how `callPackage` magically figures out what arguments it needs?
-
-We can turn *any* pure-Nix function into an effectful Computation automatically by using `fx.bind.fn`. 
-
-It works like this: 
-- it takes a plain Nix function
-- uses each argument name to generate effect-requests automatically (e.g., `fx.send "hostName"`)
-- binds all handler responses into a single attrset
-- invokes the original Nix function when all handlers have replied
-- and wraps the result in `fx.pure`.
-
-Let's apply this to a function that generates an actual `/nix/store` derivation for a server banner (`motd`):
-
-```nix
-myMotd = { pkgs, hostName }: pkgs.writeText "motd" ''
-  =======================================
-     Welcome to the ${hostName} server!
-  =======================================
-'';
-
-fx.handle {
-  handlers = {
-    pkgs = { param, state }: { resume = import <nixpkgs> {}; inherit state; };
-    hostName = { param, state }: { resume = "igloo"; inherit state; };
-  };
-  state = {};
-} (fx.bind.fn {} myMotd)
-# => { state = {}; value = «derivation /nix/store/y3p...-motd»; }
-```
-
-Look at that return value. `bind.fn` inspected `{ pkgs, hostName }`, sent the requests, the handlers injected a real `nixpkgs` instance and the string `"igloo"`, and the pure function materialized an actual derivation in your Nix store. 
-
-**Your plain nix functions are already effectful.** They just need a handler to provide their arguments.
-
-## Using the same computation with different handlers
-
-Separating the request from the handler allows you to reuse the exact same function everywhere without hardcoding paths. This is incredibly powerful for testing configurations without accidentally pulling in your heavy system dependencies.
-
-Let's test our `myMotd` function, but instead of handing it a massive `nixpkgs` instance, we will give it a mocked `pkgs` object just to verify the string output:
-
-```nix
-# local unit testing with a mock 'pkgs'
-fx.handle {
-  handlers = {
-    pkgs = { param, state }: { 
-      resume = { writeText = name: text: "MOCKED DIR: ${name} -> ${text}"; }; 
-      inherit state; 
-    };
-    hostName = { param, state }: { resume = "test-runner"; inherit state; };
-  };
-  state = {};
-} (fx.bind.fn {} myMotd)   
-# => { value = "MOCKED DIR: motd -> \n=======================================\n   Welcome to the test-runner server!\n=======================================\n"; ... }
-```
-
-Same computation. Totally different behaviour. We successfully unit-tested a Nix function that normally produces derivations, completely bypassing the Nix store by just swapping the handler.
-
-## The Payoff: How Den aspects uses effects
-
-When you write a Den aspect:
-
-```nix
-{ host, user }: {
-  nixos.networking.hostName = host;
-  homeManager.programs.git.userName = user;
+  fromArguments = fx.bind.fn { } greeting;
+  run = machine: computation: fx.handle {
+    state = 0;
+    handlers.hostName = { state, ... }: { resume = machine; state = state + 1; };
+    handlers.prefix = { state, ... }: { resume = "Welcome to"; state = state + 1; };
+  } computation;
+in
+{
+  constant = fx.handle { handlers = { }; } (fx.pure 22);
+  manual = run "igloo" explicit;
+  automatic = run "igloo" fromArguments;
+  testRunner = run "test-runner" fromArguments;
 }
 ```
 
-Den uses `bind.fn` under the hood. Each argument automatically becomes an effect request.
+`constant` returns `{ value = 22; state = null; }`. A computation made
+with `fx.pure` already has its result. It makes no requests.
 
-> "Hey, I need a `host` to configure `nixos`"
+The explicit computation uses `fx.send` to name a request and pass a
+payload. A handler receives `{ param, state }`, with the payload in
+`param`, and returns `{ resume, state }`. `fx.bind` passes the answer
+in `resume` into the next step. Here each handler also increments the
+state. If
+`fx.handle` encounters `hostName` with no matching handler, it raises
+`nix-effects: unhandled effect 'hostName'`.
 
-and
+`fx.bind.fn { } greeting` derives requests from the function’s named
+arguments. Both `manual` and `automatic` yield
+`{ value = "Welcome to igloo"; state = 2; }`. The same computation in
+`testRunner` yields `{ value = "Welcome to test-runner"; state = 2; }`.
+Changing the handler’s answer lets you test the computation with a
+different input.
 
-> "I need `user` to configure `homeManager`".
+## Effects in Den’s resolution pipeline
 
-Den's pipeline acts as the handler, responding with the right values for each machine and person. Your aspect is just a pure function; effects wire the dependencies (dependency-injection).
+A [parametric aspect](/explanation/parametric/) can ask for a `host`
+or `user` record. For named function arguments the pipeline uses
+`fx.bind.fn` and supplies handlers for the available scope bindings.
+When the aspect returns class content, an emission handler records the
+modules for that class and scope. See
+[Resolution Pipeline](/explanation/context-pipeline/) for how Den walks
+aspects and assembles the collected modules.
 
-Besides that, aspects also contribute `nixos` and `homeManager` classes via effect requests:
+Policies use effect descriptions such as `resolve`, `include`, and
+`provide`. The pipeline interprets those descriptions as it resolves
+more scopes or delivers content. Pipes use that same process to
+register how quirk data should be assembled. See
+[Policies](/explanation/policies/) for the effect model,
+[Policy effects](/reference/policies/#policy-effects) for constructors,
+and [Quirks & Pipes](/explanation/quirks-and-pipes/) for data flow.
 
-> "Hey, I'd like to produce this `nixos` class module, here is it!"
-
-A centralized handler is responsible for keeping track of what is provided and from where, enabling advanced deduplication, feature detection, aspect replacement, etc. Using effects, Den aspects can even communicate between each other via a higher level message handler.
-
-And we are just scratching the surface of what is possible using effects in Den.
-
----
-
-## Appendix: Under the Hood
-
-*For contributors and those squashing bugs:*
-
-Den's resolution pipeline is built on `nix-effects`, a formal algebraic effects library for Nix. This replaced an earlier internal effects system with proper handler composition, scoped effects, and trampoline-based evaluation.
-
-<Aside type="tip" title="Den is about UX">
-**Our goal is not Den machinery but the _experience_ we can provide to Den users.**
-</Aside>
-
-Den will be using `denful/nix-effects`, based on `denful/nfx`, based on `denful/fx-rs` based on `denful/fx.go`.
-
-## FAQ
-
-### Why not just use `callPackage`?
-
-**Q**: If `callPackage` is already a dependency injection system, why introduce a dedicated library like `nix-effects`?
-
-**A**: It’s an insightful question—Nix users are naturally cautious about adding complexity to their evaluation graph.
-
-##### 1. Beyond the NixOS Domain
-`callPackage` is a brilliant "one-shot" pattern, but it’s purpose-built for the `nixpkgs` ecosystem and finding package derivations. Den is exploring Nix’s capabilities *outside* of standard package builds. We need a system that isn't hardcoded to look for `stdenv` or `lib`, but can handle arbitrary communication between different parts of a system—including advanced error reporting (Common Lisp-style conditions) and complex cross-aspect coordination.
-
-##### 2. Footprint and Maintenance
-While `nix-effects` is an external dependency, its impact on the project is measured:
-* **The "Core" is minimal:** The actual logic driving the effects is remarkably small. The repository appears larger because it includes extensive inline testing and documentation.
-* **A Structural Swap:** The formalized effects library replaced internal ad-hoc code in Den’s core with a professional, ability-based system.
-
-##### 3. Provenance and Design
-The library’s design is deeply rooted in functional programming research. It was hand-crafted to explore "freer monads" and "ability-based" programming within the Nix language. While the high-level type theory in the documentation can look dense, it’s there to provide a foundation for reliability that standard `lib` patterns don't natively expose. 
-
-**In short:** We use it because it moves the "magic" of Den’s dependency injection into a formal, transparent, and tested system rather than keeping it buried in the framework's internals.
+Den runs this machinery with the
+[nix-effects library](https://docs.kleisli.io/nix-effects/). The library
+combines handlers, carries state through each request, and uses an
+[iterative evaluator](https://docs.kleisli.io/nix-effects/internals/trampoline)
+to run effect chains. Den’s aspect and policy syntax lets you work with
+the pipeline through the higher-level operations above.

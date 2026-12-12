@@ -1,87 +1,83 @@
 ---
 title: Documentation Overview
-description: Find your way through Den's documentation — pick a path based on your background and goals.
+description: Find the right Den documentation page for your starting point or task.
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Den is an aspect-oriented Nix framework: you write features, not host files. A pure algebraic effects pipeline resolves aspects into NixOS, Darwin, and home-manager configurations automatically. Read more about [why Den exists](/motivation/).
+Den lets you configure NixOS, nix-darwin, Home Manager, hjem, nix-maid, and
+custom Nix module systems by feature instead of by host. You write a
+feature once as an aspect, then include it on the hosts, users, or
+standalone homes that need it. Pick the section below that matches what you
+are doing now.
 
-## Where to start
-
-<CardGrid>
-  <Card title="I'm new to Den" icon="rocket">
-    Walk through a complete setup from scratch.\
-    [From Zero to Den](/guides/from-zero-to-den/) | [From Flake to Den](/guides/from-flake-to-den/)
-  </Card>
-  <Card title="I'm coming from NixOS / HM / flake-parts" icon="puzzle">
-    See how Den maps to patterns you already know.\
-    [Coming from...](/explanation/coming-from/)
-  </Card>
-  <Card title="I want to understand the architecture" icon="open-book">
-    Start with principles, then work through the four concerns.\
-    [Core Principles](/explanation/core-principles/) | [Four Concerns](#understand)
-  </Card>
-  <Card title="I learn by example" icon="laptop">
-    Runnable templates covering common setups.\
-    [Templates Overview](/tutorials/overview/) | [CI Tests as Examples](/tutorials/ci/)
-  </Card>
-</CardGrid>
-
-## Understand
-
-<Card title="The Four Concerns" icon="list-format">
-Den separates configuration into four orthogonal concerns.\
-[Entities](/explanation/entities/) | [Aspects](/explanation/aspects/) | [Policies](/explanation/policies/) | [Quirks & Pipes](/explanation/quirks-and-pipes/)
-</Card>
+## I'm new
 
 <CardGrid>
-  <LinkCard title="Core Principles" href="/explanation/core-principles/" description="Features over hosts, aspects over modules, composition over duplication." />
-  <LinkCard title="Resolution Pipeline" href="/explanation/context-pipeline/" description="How entities resolve into NixOS/Darwin/HM configurations." />
-  <LinkCard title="Fleets & Multi-Host" href="/explanation/fleet/" description="Cross-host data flow and fleet topology." />
-  <LinkCard title="Deep Dives" href="/explanation/effects/" description="Algebraic effects, diagrams, scope partitioning." />
+  <LinkCard title="Build your first host (Minimal)" href="/tutorials/minimal/" description="Build one NixOS host and user from a fresh flake template." />
+  <LinkCard title="Bring your /etc/nixos config" href="/guides/from-zero-to-den/" description="Move an existing non-flake NixOS installation to Den, stage by stage." />
+  <LinkCard title="Templates & Examples" href="/tutorials/overview/" description="Pick a starter template, repository demo, or architecture case study." />
+  <LinkCard title="Why Den?" href="/motivation/" description="Read why Den exists and what problem aspects solve." />
 </CardGrid>
 
-## Build
-
-<Card title="Guides" icon="pencil">
-Task-oriented guides for working with Den day to day.
-</Card>
+## I'm migrating or upgrading
 
 <CardGrid>
-  <LinkCard title="Declare Hosts & Users" href="/guides/declare-hosts/" description="den.hosts, den.homes, users, and schema options." />
-  <LinkCard title="Configure Aspects" href="/guides/configure-aspects/" description="Owned configs, includes, provides, and defaults." />
-  <LinkCard title="Homes Integration" href="/guides/home-manager/" description="Home Manager, hjem, and nix-maid setup." />
-  <LinkCard title="Use Batteries" href="/guides/batteries/" description="den.batteries.* built-in aspects." />
-  <LinkCard title="Host/User Mutual Config" href="/guides/mutual/" description="Bidirectional config between hosts and users." />
-  <LinkCard title="Share with Namespaces" href="/guides/namespaces/" description="Publish and consume aspect libraries across flakes." />
-  <LinkCard title="Custom Nix Classes" href="/guides/custom-classes/" description="Create new classes via den.batteries.forward." />
-  <LinkCard title="Angle Brackets Syntax" href="/guides/angle-brackets/" description="<aspect/path> shorthand via __findFile." />
-  <LinkCard title="Troubleshooting" href="/guides/debug/" description="REPL inspection, tracing, and common pitfalls." />
+  <LinkCard title="Coming from..." href="/explanation/coming-from/" description="How Den fits with NixOS, Home Manager, and flake-parts in an existing configuration." />
+  <LinkCard title="From Flake to Den" href="/guides/from-flake-to-den/" description="Adopt Den one host at a time while keeping your existing flake and modules." />
+  <LinkCard title="Migrating from den.ctx" href="/guides/migrate-ctx/" description="Upgrade a pre-0.17 configuration that uses den.ctx." />
+  <LinkCard title="What's Changed in Den" href="/whats-changed/" description="See what changed in each release and how to upgrade." />
 </CardGrid>
 
-## Reference
-
-<Card title="API Documentation" icon="document">
-Option namespaces and library functions.
-</Card>
+## I'm looking something up
 
 <CardGrid>
-  <LinkCard title="den.schema" href="/reference/schema/" description="Host, user, and home schema options." />
-  <LinkCard title="den.aspects" href="/reference/aspects/" description="Aspect type, resolution, class configs." />
-  <LinkCard title="den.batteries" href="/reference/batteries/" description="Built-in batteries reference." />
-  <LinkCard title="den.quirks" href="/reference/quirks/" description="Quirk declarations and pipe builder API." />
-  <LinkCard title="den.policies" href="/reference/policies/" description="Policy effects, combinators, and built-in policies." />
-  <LinkCard title="den.ctx (compat)" href="/explanation/context-system/" description="Legacy compatibility shim." />
-  <LinkCard title="den.lib" href="/reference/lib/" description="Core library: aspect resolution, __findFile, policy constructors, nh wrappers." />
-  <LinkCard title="den.lib.capture" href="/reference/diag/" description="Trace capture for diagram rendering (see den-diagram)." />
-  <LinkCard title="flake.*" href="/reference/output/" description="Output generation and instantiation." />
-  <LinkCard title="Glossary" href="/reference/glossary/" description="Definitions for Den-specific terms." />
+  <LinkCard title="Reference overview" href="/reference/" description="Every option namespace, battery, den.lib function, and flake output." />
+  <LinkCard title="Glossary" href="/reference/glossary/" description="Den terms A–Z, each linked to its canonical page." />
 </CardGrid>
 
-## Community
+## I want to do a task
 
-<Card title="Get Involved" icon="heart">
-Questions, ideas, or real-world examples — find other Den users and contributors.\
-[Community](/community/) | [Contributors Guide](/contributing/)
-</Card>
+<CardGrid>
+  <LinkCard title="Build Guides" href="/guides/" description="Every task guide: hosts, users, homes, aspects, quirks, outputs, and troubleshooting." />
+  <LinkCard title="Choosing a Mechanism" href="/explanation/choosing-a-mechanism/" description="Pick the right mechanism (includes, policies, provides, quirks, or a custom class) first." />
+</CardGrid>
+
+## I want to understand how it works
+
+These are the ideas the rest of the documentation builds on:
+
+- **[Entities](/explanation/entities/)** are what you declare, such as
+  hosts, users, standalone homes, or instances of kinds you define. Each
+  kind's schema defines the data its entities carry.
+- **[Aspects](/explanation/aspects/)** hold the configuration for one
+  feature. An aspect can carry class modules and include other aspects.
+- **[Classes](/explanation/class-modules/)** name where a module goes, such
+  as `nixos`, `darwin`, or `homeManager`, so one aspect can configure
+  several module systems.
+- **[Context](/explanation/parametric/)** is the set of named values, such
+  as `host` and `user`, available while Den resolves a configuration. Den
+  passes it to aspects, class modules, and policies written as functions.
+- **[Policies](/explanation/policies/)** read context and return effects:
+  what Den resolves next, and where content goes.
+- **[Quirks and pipes](/explanation/quirks-and-pipes/)** share named data
+  between aspects. Pipes filter, transform, or move that data between
+  scopes.
+- **[Namespaces](/guides/namespaces/)** group aspects under
+  `den.ful.<name>`, so a flake can publish them and another can import them.
+
+The [Glossary](/reference/glossary/) defines each term.
+
+<CardGrid>
+  <LinkCard title="Core Principles" href="/explanation/core-principles/" description="Configure a feature once and choose which hosts, users, and homes receive it, with a runnable example." />
+  <LinkCard title="Understand Den" href="/explanation/" description="Every conceptual explanation, grouped by the question it answers." />
+  <LinkCard title="Diagrams" href="/explanation/diagrams/" description="Capture and render resolution graphs to see what lands where." />
+</CardGrid>
+
+## Project
+
+- [Versioning](/releases/) — `main` versus `latest`, and versioned manuals.
+- [Community](/community/) — where to get help, ask questions, and browse real configurations.
+- [Contributors Guide](/contributing/) — how to send a change, write docs, or report a bug.
+- [Maintainers Guide](/maintainers/) — how changes are reviewed, merged, and released.
+- [Future: den on gen](/future/) — the roadmap toward Den on gen.

@@ -1,76 +1,122 @@
 ---
 title: den.aspects
-description: Aspect type system, resolution, class configuration, and includes dispatch.
+description: Define aspect content, defaults, namespaces and class argument rules.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
 <Aside title="Source" icon="github">
-[`modules/aspects.nix`](https://github.com/denful/den/blob/main/modules/aspects.nix) --
-[`modules/aspects/definition.nix`](https://github.com/denful/den/blob/main/modules/aspects/definition.nix) --
-[`modules/aspects/batteries.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries.nix)
+[`Aspect option types`](https://github.com/denful/den/blob/main/nix/lib/aspects/types.nix) ·
+[`Generated aspects`](https://github.com/denful/den/blob/main/modules/aspects/definition.nix) ·
+[`Default aspect`](https://github.com/denful/den/blob/main/modules/aspects/defaults.nix) ·
+[`Docs examples`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/aspects.nix)
 </Aside>
 
 ## `den.aspects`
 
-An attribute set of aspects. Each aspect key names an aspect; its value is
-an aspect set containing per-class deferred modules and optional `includes` and nested aspects:
+`den.aspects` maps names to aspects. An aspect can contain class modules, `includes`, and nested aspects. The option starts with an empty attribute set and receives generated and user-defined entries.
 
 ```nix
+# Partial module body. Define dns-common as an aspect to include.
 den.aspects = {
   dns = {
     nixos.services.resolved.enable = true;
     darwin.networking.dns = [ "1.1.1.1" ];
-    includes = [ ./dns ];
+    includes = [ den.aspects.dns-common ];
   };
 };
 ```
 
+An entity that selects `dns` gets systemd-resolved on NixOS or the configured DNS server on Darwin, plus the matching content from `dns-common`.
+
 ### Auto-generation
 
-Den auto-generates `den.aspects` entries from `den.hosts`, `den.homes`,
-and the users declared under each host's `users`. For every declared
-host/home/user, an aspect is created with the appropriate class
-configurations. You do not need to declare `den.aspects` manually unless
-adding shared aspects.
+Den contributes an empty class module to the named aspect of each declared host, standalone home, and user listed on a host. For example, a NixOS host named `igloo` contributes an empty `nixos` module to `den.aspects.igloo`. A host user contributes a module for each of that user’s `classes`. A `den.users` entry with no host user or home of that name does not create an aspect by itself.
+
+Add a definition at the same aspect name to supply configuration. Den merges it with the generated class stubs.
+
+### Candidate lookup
+
+| Entity | Default aspect candidates |
+| --- | --- |
+| Host | `den.aspects.<name>` |
+| Host user | `den.aspects."<name>@<host>"`, `den.aspects.<name>`, and a nested aspect at `den.aspects.<host>.<name>` when that key is not an alias exposed from `provides` |
+| Standalone home | `den.aspects.<name>` and `den.aspects.<userName>`. For `tux@igloo`, those are `den.aspects."tux@igloo"` and `den.aspects.tux` |
+
+Existing candidates combine. For example, a host user can receive the bare, qualified, and nested definitions. A standalone home can receive the bare and qualified definitions and does not pull in the nested host-user aspect through lookup. See [Host-qualified aspects](/explanation/entities/#host-qualified-aspects) for examples.
+
+## `den.default`
+
+The shared aspect. Den adds it to the `host`, `user`, and `home` schemas. Put shared class modules or `includes` here when they should be available in those scopes. Custom kinds can include `den.default` explicitly.
 
 ## `den.ful`
 
-Type: `attrsOf namespaceType` *(internal)*
+Type: `attrsOf namespaceType`. Default: `{ }`.
 
 Namespaced aspect collections. Each key is a namespace name, each value is
 a namespace container whose freeform keys are aspects (it also carries
-`schema`, `classes`, and `_`). Populated by `den.namespace` or by merging
+`schema`, `classes`, and `_`). Populated by `inputs.den.namespace` or by merging
 upstream `denful` flake outputs.
 
 ```nix
+# Partial module body. Define or import the namespace named myns.
 den.ful.myns = {
-  some-aspect = { nixos.services.foo.enable = true; };
+  some-aspect.nixos.environment.etc.demo.text = "yes";
 };
 ```
 
+The namespace now exposes `myns.some-aspect`. Selecting it on NixOS creates `/etc/demo` containing `yes`.
+
 ## `flake.denful`
 
-Type: `attrsOf raw`
+Type: `attrsOf raw`. Default: `{ }`.
 
-Raw flake output for publishing namespaces. Set automatically by
-`den.namespace`; consumed by downstream flakes that import your aspects.
+The flake output for published namespaces. `inputs.den.namespace "demo" true` exports `flake.denful.demo`. A local namespace created with `false` stays available under `den.ful` without a corresponding export. See [Share with Namespaces](/guides/namespaces/).
 
 ## Aspect structure
 
-An aspect is an attribute set. Keys are either *class keys* (matching a
-registered class), *nested aspect keys*, or one of these structural keys:
+An aspect can hold class keys, quirk keys, nested aspects, and the structural keys below.
 
 | Key | Type | Purpose |
 |-----|------|---------|
-| `<class>` | module / config | Config merged into entities of that class |
-| `includes` | `listOf provider` | Providers (aspects, sub-aspects, functions) pulled into this aspect |
-| `excludes` | `listOf provider` | Aspects or policies excluded from this subtree. On a host's own aspect (`den.aspects.<host>`), from all of the host's content, its users' included. Refused in a host's `provides.<user>` or `provides.to-users`, which is delivered too late to apply it |
-| `provides` / `_` | submodule | Legacy sub-aspect namespace (`_` is an alias); `<aspect>.provides.<name>` is also reachable as `<aspect>.<name>`. Still required for the cross-entity keys `to-users`, `to-hosts`, and `<host>` on a user aspect. Included as a value, `<aspect>._` includes every depth-1 child aspect |
-| `policies` | policy registry | Named policy functions, activated by placing in `includes` |
-| `meta` | submodule | Attached metadata (`handleWith`, `aspect-chain`, `collisionPolicy`; `guard`/`aspects` for conditional aspects) |
-| `classes` | `lazyAttrsOf raw` | Class schemas declared by this aspect, merged into `den.classes` |
-| `name` / `description` | `str` | Aspect name and description |
+| `<class>` | module or config | Modules collected for that class in the current scope |
+| `<quirk>` | quirk data or producer | Values collected for a registered [quirk](/reference/quirks/) |
+| `includes` | `listOf provider` | Aspects, functions, or policy references to include. Default `[ ]` |
+| `excludes` | `listOf provider` | Aspects or policies excluded from this subtree. An exclude on the host’s own aspect also reaches the host’s users. Den rejects excludes in a host’s `provides.<user>` or `provides.to-users` because the delivery arrives after the user’s includes have resolved. Default `[ ]` |
+| `provides` / `_` | submodule | Legacy sub-aspect namespace (`_` is an alias); `<aspect>.provides.<name>` is also reachable as `<aspect>.<name>`. Still required for the cross-entity keys `to-users`, `to-hosts`, and `<host>` on a user aspect. Including `<aspect>._` or `<aspect>.provides` as a value selects direct children defined at `den.aspects.<aspect>.<child>`. Deeper descendants and children defined only under `provides` or `_` are outside that collection |
+| `policies` | policy registry | Named policies. Include a policy to activate it. Default `{ }` |
+| `admits` | `{ default, allow, deny }` | Receiver rules for this entity’s own aspect. The `default` field accepts `null`, `"allow"`, or `"deny"` and defaults to `null`. The `allow` and `deny` lists default to `[ ]`. See [Receiving Content](/explanation/receiving-content/) |
+| `policyEnforcement` | `null` or `"strict"`, `"per-policy"`, `"lenient"` | Controls who can exclude policies registered by this aspect’s entity. Default `null`. See [Schema](/reference/schema/#admits-and-policyenforcement) |
+| `meta` | submodule | Attached metadata, including `handleWith`, `aspect-chain`, `collisionPolicy`, and conditional `guard`/`aspects`. Default `{ }` |
+| `classes` | `lazyAttrsOf raw` | Class schemas declared by this aspect, merged into `den.classes`. Default `{ }` |
+| `name` / `description` | `str` | Name defaults to the entry key. Description defaults to `"Aspect <name>"` |
+
+Common built-in class and output keys are:
+
+| Key | Purpose |
+|-----|---------|
+| `nixos`, `darwin` | NixOS and nix-darwin host configuration |
+| `os` | Shared content forwarded to the host’s `nixos` or `darwin` class |
+| `user` | User account settings forwarded to the host’s `users.users.<userName>` |
+| `homeManager`, `hjem`, `maid` | Home Manager, hjem, and nix-maid user environments. Add the corresponding class to the host’s `users.<name>.classes` and supply the integration module as described in [Batteries](/reference/batteries/) |
+| `wsl` | WSL settings forwarded to `wsl` on a NixOS host with WSL enabled and the NixOS-WSL module available |
+| `packages`, `apps`, `checks`, `devShells`, `legacyPackages` | Per-system flake output classes, collected through the flake-output policies described in [Per-system outputs](/reference/output/#per-system-outputs-packages-checks-) |
+
+This is not a closed list: `den.classes` can register additional evaluation domains, including project-specific classes. Den’s default policies collect per-system output content when the aspect is
+included in a scope they walk, such as through
+`den.schema.flake-system.includes`. flake-parts declares the five output
+options. Without flake-parts, import the matching
+`inputs.den.flakeOutputs.<name>` module for each output you use.
+
+A nested aspect (`den.aspects.foo.bar`, at any depth) always has `meta.name`,
+its key (`"bar"`), and `meta.aspect-chain`, the path above it (`[ "foo" ]`), so
+you can read them as you would on a top-level aspect. A parametric nested
+aspect has them too, without being called. Other `meta` keys you write are
+kept; `meta.name` is always the key. A nested aspect has no `name` unless you
+write one: Den reads a nested `name` as an explicit name when it checks for
+collisions. Nested aspects also expose `provides` and `_` for selecting
+children. Unlike on a top-level aspect, `includes` and the table's other keys
+are absent unless you write them.
 
 The pipeline also attaches internal `__`-prefixed fields (e.g. `__args` on
 parametric aspects, `__functor` to make merged aspects callable). These are
@@ -78,26 +124,19 @@ implementation details, not authoring surface.
 
 ### Reserved keys
 
-Keys on an aspect that match a registered class, quirk, or nested-aspect
-shape are dispatched by the pipeline. Anything else is treated as a class
-key of an unregistered class (backwards compat). To keep your own metadata
-keys out of dispatch entirely, reserve them globally:
+`den.reservedKeys` is a list of strings. It defaults to `[ ]`. Reserve a metadata name to keep it out of class, quirk and nested-aspect dispatch:
 
 ```nix
+# Partial module body. Reserve keys before using them on an aspect.
 den.reservedKeys = [ "settings" "tags" ];
 ```
 
-Reserved keys are structural: the pipeline ignores them, so you can carry
-arbitrary metadata on any aspect without it being interpreted as class
-content.
+Den keeps `settings` and `tags` as metadata and leaves them out of the
+direct-child collection.
 
 ### Static vs parametric includes
 
-A plain module function in `includes` (module-system signature) is
-**static** -- emitted once during aspect resolution. A function requesting
-scope context arguments (`{ host }`, `{ user }`, `{ home }`, etc.) is
-**parametric** -- deferred and re-resolved per context as scope widens. See
-[Parametric aspects](/explanation/parametric/).
+An aspect value or a function taking only module-system arguments can enter the static path. A parametric aspect requests context arguments such as `host`, `user` or `home`. It contributes when Den can bind its required arguments. See [Parametric Aspects](/explanation/parametric/).
 
 ### `meta.handleWith`
 
@@ -116,11 +155,11 @@ longer exists.
 
 ### `meta.aspect-chain`
 
-Type: `listOf str` or `null` (internal, read-only). No default -- a declared
-aspect sets its own chain.
+Type: `listOf str` or `null`. The option default is `null`, and named aspects carry their derived chain.
 
-Tracks the structural origin of an aspect as a path. A top-level aspect has
-`meta.aspect-chain = []`. An aspect provided by `foo` (via `foo.provides.bar`
+Tracks the structural origin of an aspect as a path. A top-level `den.aspects` entry has
+`meta.aspect-chain = []`. A top-level entry in `den.ful.<namespace>` has
+`meta.aspect-chain = [ "<namespace>" ]`. An aspect provided by `foo` (via `foo.provides.bar`
 or its alias `foo._.bar`) has `meta.aspect-chain = ["foo"]`. Deeply nested
 providers accumulate: `foo._.bar._.baz` has
 `meta.aspect-chain = ["foo" "bar"]`.
@@ -149,12 +188,15 @@ You almost never write these fields by hand -- the user-facing entry point is
 aspect** (or a `policy.include` effect):
 
 ```nix
+# Partial module body. Declare igloo and define the git aspect.
 den.aspects.igloo.includes = [
   (den.lib.policy.when ({ host, ... }: host.hasAspect den.aspects.git) {
     nixos.environment.variables.GIT_ENABLED = "true";
   })
 ];
 ```
+
+The NixOS config has `environment.variables.GIT_ENABLED = "true"` when the host includes `git`. Otherwise this snippet leaves that option entry unset.
 
 `when` wraps the inline aspect into a conditional
 (`meta.guard = predicate; meta.aspects = [ … ]`). Key semantics:
@@ -177,39 +219,46 @@ den.aspects.igloo.includes = [
 
 ## Class module collision policy
 
-A collision occurs when a flat-form class module declares an arg (e.g.
-`host`) that the module system also provides — via `specialArgs` or
-`_module.args`. The collision policy selects what happens. See
-[Class Modules](/explanation/class-modules/) for the flat-form mechanism.
+A flat-form class module can request the same argument from Den and from the
+module system. See [Class Modules](/explanation/class-modules/) for how Den
+passes those arguments.
+
+Den adds a validator when the class module also requests an argument from
+the module system, such as `config`. The validator checks
+`options._module.args` when the target evaluates its warnings. Building a
+NixOS configuration evaluates the warnings. Reading an individual config
+option can leave the validator unevaluated.
 
 ### Resolution levels
 
-The policy is resolved from four levels, first non-null match wins:
+A class module takes the first applicable policy below. An entity inherits the value set in its schema through Nix module priorities. Set a schema value with `lib.mkDefault` if an individual entity should override it normally.
 
 | Level | Where to set | Type / default | Scope |
 |-------|--------------|----------------|-------|
 | Aspect | `meta.collisionPolicy` on the aspect | `nullOr (enum)`, default `null` | All class modules in that aspect |
 | Entity | `collisionPolicy` on a single entity (e.g. `den.hosts.<sys>.<name>.collisionPolicy`) | `nullOr (enum)`, default `null` | That entity's class modules |
-| Kind | `collisionPolicy` on the entity schema (`den.schema.<kind>`) | `nullOr (enum)`, default `null` | All entities of that kind |
 | Global | `den.config.classModuleCollisionPolicy` | `enum`, default `"error"` | Entire flake |
 
-A `null` at any of the first three levels falls through to the next.
-The global level supplies the effective default of `"error"`.
+A `null` aspect or entity value falls through. `den.config.classModuleCollisionPolicy` has type `enum` and defaults to `"error"`.
 
 ### Strategy values
 
 The enum is the same at every level: `"error"`, `"class-wins"`,
 `"den-wins"`.
 
-| Value | Behavior |
-|-------|----------|
-| `"error"` | Throw an eval error (effective default) |
-| `"den-wins"` | Den value takes precedence; a warning is emitted |
-| `"class-wins"` | Module-system value takes precedence; a warning is emitted |
+| Value | Duplicate in `_module.args`, when validated | Duplicate in `specialArgs` only |
+|-------|-----------------------------------------------|----------------------------------|
+| `"error"` | Evaluation throws | Den supplies the value |
+| `"den-wins"` | Den supplies the value and reports a warning | Den supplies the value |
+| `"class-wins"` | The module system supplies the value and Den reports a warning | The module system supplies the value |
+
+A duplicate supplied only by `specialArgs` produces no collision warning
+under any strategy.
 
 ### Setting collision policy
 
 ```nix
+# Partial module body. These are example settings at each level.
 # Aspect level — meta.collisionPolicy
 den.aspects.my-aspect.meta.collisionPolicy = "den-wins";
 
@@ -217,11 +266,13 @@ den.aspects.my-aspect.meta.collisionPolicy = "den-wins";
 den.hosts.x86_64-linux.igloo.collisionPolicy = "class-wins";
 
 # Kind level -- den.schema.<kind>.collisionPolicy (all hosts)
-den.schema.host.collisionPolicy = "den-wins";
+den.schema.host.collisionPolicy = lib.mkDefault "den-wins";
 
 # Global — den.config.classModuleCollisionPolicy
 den.config.classModuleCollisionPolicy = "den-wins";
 ```
+
+These settings let class arguments win for `igloo`, while the aspect override lets Den arguments win for `my-aspect` even on that host.
 
 ## `den.batteries` (aliased as `den.provides` and `den._`)
 
@@ -237,15 +288,15 @@ by their context pipeline. Forwards can use this to pull configuration
 from one entity into another without manually wiring context calls.
 
 When `den.batteries.forward` is called without `fromAspect`, it defaults to
-`item.resolved`, resolving the source entity through its own context
-pipeline:
+`item.resolved` when present and otherwise uses the item itself. This partial example assumes a registered `ssh-host-key` class and source hosts that contribute to it:
 
 ```nix
+# Partial module body. Declare source hosts and their ssh-host-key modules.
 # Collect SSH host keys from all other hosts
 den.aspects.iceberg.includes = [
   ({ host }:
     den.batteries.forward {
-      each = lib.filter (h: h != host) (lib.attrValues den.hosts.${host.system});
+      each = lib.filter (h: h.name != host.name) (lib.attrValues den.hosts.${host.system});
       fromClass = _: "ssh-host-key";
       intoClass = _: host.class; # "nixos" or "darwin"
       intoPath = _: [ ];
@@ -261,13 +312,13 @@ context type.
 
 ## Class resolution
 
-Resolution is handled internally by the fx pipeline. `den.lib.aspects.resolve` still exists but is not a public API — call it directly only if you are building custom pipeline stages.
+`den.lib.aspects.resolve class aspect` is a public function. It returns a module for the selected class. See [den.lib.aspects](/reference/lib/#denlibaspects) for the function signatures and return values.
 
 When the pipeline resolves aspects for an entity, it:
 
 1. Collects all aspects referenced by the entity
 2. Compiles each aspect into an effectful computation (`fx.send "resolve"`)
 3. Evaluates static includes and defers parametric includes until context widens
-4. Walks the policy graph to fan out into derived stages
+4. Walks the policy graph to fan out into derived scopes, such as a user scope for each host user
 5. Extracts the class-specific config (e.g., `nixos` for NixOS hosts)
 6. Merges everything into the entity's `evalModules` call

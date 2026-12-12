@@ -75,6 +75,7 @@ class doesn't.
 2. **Write the class on an aspect.**
 
     ```nix
+    # Partial. A module body: put it in `{ den, ... }: { … }`.
     den.aspects.tools = {
       packages = { pkgs, ... }: {
         inherit (pkgs) hello;
@@ -91,6 +92,7 @@ class doesn't.
 3. **Put the aspect where den collects outputs.**
 
     ```nix
+    # Partial. A module body, next to the aspect above.
     den.schema.flake-system.includes = [ den.aspects.tools ];
     ```
 
@@ -118,7 +120,7 @@ flowchart LR
   R -->|"only if flake.&lt;output&gt;<br/>is a declared option"| O["flake.&lt;output&gt;.&lt;system&gt;"]
   P -->|"packages-to-flake-parts"| PS["perSystem.packages"]
   PS --> O
-  F & S & H & U -->|flake class| T["flake.*"]
+  F & S -->|flake class| T["flake.*"]
 ```
 
 So an output class is exported when the aspect carrying it is reached from:
@@ -141,12 +143,13 @@ An output class is **not** exported from:
 ### "My package isn't exported"
 
 An aspect defined under `den.aspects` does nothing until something includes it.
-This is the whole story behind
-[#586](https://github.com/denful/den/issues/586): the package only showed up
-while a host happened to include the aspect. Earlier docs pointed at
-`den.schema.flake-packages`, which isn't a real schema kind. `den.schema` is
-freeform, so the wrong kind was accepted without any error. The registered
-flake kinds are `flake`, `flake-system`, `flake-parts` and `default`.
+A package that shows up only while some host happens to include its aspect
+has this cause ([#586](https://github.com/denful/den/issues/586)). The flake
+scopes den walks are the root `flake` scope, one `flake-system` scope per
+system, and `flake-parts` under flake-parts. `den.schema.default` is a
+registered key, not a walked scope: a package in
+`den.schema.default.includes` produces nothing. `den.schema` accepts any key,
+so a misspelled kind is not an error; it is simply never walked.
 
 When an output is missing, work through this list:
 
@@ -164,13 +167,16 @@ Output classes are ordinary modules evaluated per system. Their arguments are
 `pkgs`, `lib`, `config` and `options`. `pkgs` is
 `inputs.nixpkgs.legacyPackages.<system>`: it has no overlays and no
 `config.allowUnfree`. If you need a different package set, build it in the
-module, e.g. `import inputs.nixpkgs { inherit system; overlays = ...; }`.
+module, e.g.
+`import inputs.nixpkgs { system = pkgs.stdenv.hostPlatform.system; overlays = ...; }`.
 Reach `inputs` through the closure of the file that defines the aspect.
 
 To depend on the entity, wrap the module in a parametric function. The outer
 function receives scope context, and the inner one is the module:
 
 ```nix
+# Partial. A module body; include nh-tool on hosts with
+# den.schema.host.includes = [ den.aspects.nh-tool ];
 den.aspects.nh-tool.packages =
   { host }:
   { pkgs, ... }:
@@ -211,35 +217,15 @@ side by side.
 
 ### A top-level attribute per host (`deploy`, `images`)
 
-The `flake` class works from the root, `flake-system`, host and user scopes,
-and a parametric `{ host }` form gets one definition per host
-([#181](https://github.com/denful/den/discussions/181)):
+The `flake` class is collected from the `flake` and `flake-system` scopes
+only. A `flake` key on a host or user aspect, plain or as a `{ host }`
+function, contributes nothing. To build a per-host top-level attribute
+([#181](https://github.com/denful/den/discussions/181)), map over `den.hosts`
+in one aspect at the root:
 
 ```nix
-{ den, config, ... }:
-{
-  den.aspects.deploy-node.flake =
-    { host }:
-    {
-      flake.deployNodes.${host.name}.hostname =
-        config.flake.nixosConfigurations.${host.name}.config.networking.hostName;
-    };
-  den.schema.host.includes = [ den.aspects.deploy-node ];
-}
-```
-
-<Aside type="caution">
-The `flake` class merges **one level deep**. Two aspects that write
-`flake.images.a` and `flake.images.b` merge fine. Two aspects that write
-`flake.deploy.nodes.a` and `flake.deploy.nodes.b` don't: the second `nodes`
-replaces the first **with no error**. Declaring the attribute through
-`den.schema.flake.options` doesn't change this. If a nested per-host
-attribute has to merge, keep the per-host key at the first level
-(`flake.deployNodes.<host>`), or build the attribute in **one** place from
-`den.hosts`:
-
-```nix
-{ den, lib, config, ... }:
+# Assumes hosts under den.hosts.x86_64-linux.
+{ den, lib, ... }:
 {
   den.aspects.deploy.flake.flake.deploy.nodes = lib.mapAttrs (name: host: {
     hostname = host.name;
@@ -247,6 +233,16 @@ attribute has to merge, keep the per-host key at the first level
   den.schema.flake.includes = [ den.aspects.deploy ];
 }
 ```
+
+With hosts `igloo` and `iceberg`, `flake.deploy.nodes` has an entry for each.
+
+<Aside type="caution">
+The `flake` class merges **one level deep**. Two aspects that write
+`flake.images.a` and `flake.images.b` merge fine. Two aspects that write
+`flake.deploy.nodes.a` and `flake.deploy.nodes.b` don't: the second `nodes`
+replaces the first **with no error**. Declaring the attribute through
+`den.schema.flake.options` doesn't change this. Build a nested attribute in
+**one** aspect, as above.
 </Aside>
 
 ### `den.schema.flake`
@@ -261,6 +257,9 @@ attribute has to merge, keep the per-host key at the first level
   is absent. It's where you set a type for your own attributes, or turn on
   strict mode (`den.schema.flake = den.lib.strict;` rejects undeclared
   attributes, see [`strict.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c4-den-surface/strict.nix)).
+  A strict `flake` also closes den's own outputs: import the matching
+  `inputs.den.flakeOutputs.<name>` (for example `nixosConfigurations`, or
+  `all`), or evaluation fails.
   With flake-parts, flake-parts owns the `flake` option instead.
 
 ## With flake-parts
@@ -313,22 +312,37 @@ way:
 
 Two things to know about this path:
 
-- **Hosts aren't below the `flake-parts` scope.** Once `packages-to-flake`
-  is excluded, a host's or user's `packages` are dropped unless you also
-  resolve the hosts from the `flake-parts` scope. The template does that in
-  [`perSystem-from-hosts.nix`](https://github.com/denful/den/blob/main/templates/flake-parts-modules/modules/perSystem-from-hosts.nix):
-
-    ```nix
-    den.policies.flake-parts-to-host = _:
-      map (host: den.lib.policy.resolve.to "host" { inherit host; })
-        (builtins.concatMap builtins.attrValues (builtins.attrValues den.hosts));
-    den.schema.flake-parts.includes = [ den.policies.flake-parts-to-host ];
-    ```
-
-- **Keep both paths and you get duplicate names.** If the direct route stays
-  on while hosts also feed `perSystem`, the same package arrives twice and
+- **Host and user packages reach `perSystem` when a policy resolves the hosts
+  from the `flake-parts` scope.** The template's
+  [`perSystem-from-hosts.nix`](https://github.com/denful/den/blob/main/templates/flake-parts-modules/modules/perSystem-from-hosts.nix)
+  is that policy; without it, the `packages-to-flake-parts` route has no hosts
+  or users to collect packages from. Keep
+  `packages-to-flake` excluded when sending the same packages through
+  `perSystem`.
+- **An aspect on both routes collides.** If one aspect reaches both the
+  direct route and the `perSystem` route, its packages arrive twice and
   flake-parts stops with ``The option `flake.packages.x86_64-linux.<name>' is
   defined multiple times while it's expected to be unique``.
+  `system-to-flake-parts` makes the `flake-parts` scope a child of each
+  `flake-system` scope, inside the subtree `packages-to-flake` collects.
+
+To keep host and user packages on the direct route and still send
+flake-parts-scope aspects through `perSystem`, leave `system-to-flake-parts`
+out. flake-parts' `perSystem` then resolves `den.schema.flake-parts` on its
+own:
+
+```nix
+{ den, ... }:
+{
+  den.schema.flake-parts.includes = [
+    den.policies.packages-to-flake-parts
+    den.aspects.foo
+  ];
+}
+```
+
+With a host package `from-host`, a user package `from-user` and
+`den.aspects.foo` producing `foo`, `flake.packages.<system>` has all three.
 
 Den ships a `perSystem` route for `packages` only. For `devShells`,
 [numtide/devshell](https://github.com/numtide/devshell), treefmt and other
@@ -353,27 +367,17 @@ it resolves a custom class into a package from a `flake-system` aspect.
 | Two aspects, same name, different values | ``den: the option `<name>' has conflicting definitions from multiple aspects`` |
 | Same package from the direct route and `perSystem` (flake-parts) | flake-parts' "defined multiple times" error, see above |
 | Several hosts or homes | Merged. `nixosConfigurations` of many hosts don't collide |
+| Two hosts with the same `intoAttr` | Den warns ``den: multiple instantiate specs target flake.nixosConfigurations.<name> on <system>; keeping last`` and publishes the last one |
 | `flake`-class attribute two or more levels deep from two aspects | Last one wins, no error (see the caution above) |
 
-The "defined multiple times while it's expected to be unique" reports in
-[#317](https://github.com/denful/den/discussions/317) came from flake outputs
-without merge semantics. Den now builds the whole `flake` attribute set in one
-evaluation and hands it over as a single definition, so several hosts or homes
-no longer collide. You'll still see that message if **your own** module
-defines an attribute that den also produces, such as a hand-written
-`flake.nixosConfigurations.x` or a `perSystem` package with the same name as
-an aspect's. In that case, import the matching `inputs.den.flakeOutputs.<name>`
-or declare the option yourself:
-
-```nix
-{ lib, ... }:
-{
-  options.flake.deploy = lib.mkOption {
-    type = lib.types.lazyAttrsOf lib.types.raw;
-    default = { };
-  };
-}
-```
+Den builds the whole `flake` attribute set in one evaluation, so several hosts
+or homes never collide ([#317](https://github.com/denful/den/discussions/317)),
+and a top-level attribute from your own module, such as a hand-written
+`flake.nixosConfigurations.other`, sits beside den's hosts. Without
+flake-parts, import `inputs.den.flakeOutputs.<name>` only for the outputs you
+want den to route. With flake-parts, don't import them: flake-parts already
+declares those options, and the import fails with
+``The option `flake.nixosConfigurations' … is already declared``.
 
 ## See also
 

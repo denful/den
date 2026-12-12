@@ -1,184 +1,151 @@
 ---
 title: Policies
-description: How den.policies declare entity topology, enrichment, and data routing.
+description: How policies connect entities, supply context, and deliver configuration across scopes.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+[Entities](/explanation/entities/) describe what exists. [Aspects](/explanation/aspects/)
+supply configuration for those entities. Policies tell Den which entities
+to resolve, what context to pass on, and where to send the resulting content.
 
-<Aside title="Source" icon="github">
-[`nix/lib/policy-effects.nix`](https://github.com/denful/den/blob/main/nix/lib/policy-effects.nix) --
-[`modules/policies/core.nix`](https://github.com/denful/den/blob/main/modules/policies/core.nix) --
-[`modules/policies/flake.nix`](https://github.com/denful/den/blob/main/modules/policies/flake.nix)
-</Aside>
-
-Policies are one of Den's core concerns.
-Where [entities](/explanation/entities/) declare *what things are* and
-[aspects](/explanation/aspects/) declare *what behavior applies*,
-**policies** declare *how entities relate* — the directed edges
-that connect entity kinds, enrich context, route content, and drive
-structured data flow.
-
-## What is a policy?
-
-A policy is a function from context to a list of effects. The pipeline
-calls it when all required context args are present:
-
-```nix
-let inherit (den.lib) policy; in
-den.policies.host-to-users = { host, ... }:
-  map (user: policy.resolve.to "user" { inherit host user; })
-    (lib.attrValues host.users);
-```
-
-Policies are **first-class values** — they live in `den.policies` as a
-registry, and are **activated** by including them in `includes` lists.
+A policy reads the current context and returns effects. For example,
+`{ host, ... }:` asks for a host record. Den calls the function when the
+policy is active and that binding is available. A policy can return an
+empty list to contribute nothing in that context.
 
 ## The policy graph
+
+This is the built-in traversal for a flake with hosts and standalone homes.
+Each arrow names the policy that resolves the next scope.
 
 ```mermaid
 flowchart TD
   flake["flake"] -->|flake-to-systems| system["flake-system"]
   system -->|system-to-os-outputs| host["host"]
-  system -->|system-to-hm-outputs| home["home"]
-  host -->|host-to-users| user["user"]
-  host -->|host-to-hm-users| hmuser["home-manager users"]
+  system -->|system-to-hm-outputs| home["standalone home"]
+  host -->|host-to-users| user["hosted user"]
 ```
 
-Each arrow is a policy. The pipeline walks this graph at evaluation time:
-starting from the root, it fires every active policy whose required args
-match the current context, dispatches the returned effects, and recurses
-into resolved targets.
+`flake-to-systems` creates a scope per system. Each system’s policies
+resolve hosts and standalone homes that have output paths, then arrange
+for their configurations to appear at those paths. An external host with
+an empty output path is
+skipped. Within a host, `host-to-users` resolves each member of
+`host.users`. A hosted user’s Home Manager configuration is delivered
+into its OS configuration by the class integration. A standalone home
+has its own flake output.
 
-## Writing a policy
+This graph comes from the effects of active policies. Den activates its
+built-in policies through its own schema includes. A custom kind can
+add a level, such as an environment that groups hosts. See [Define Your Own Entity Kind](/guides/custom-entity-kinds/).
 
-A policy is a bare function that destructures the current context and
-returns a list of [policy effects](/reference/policies/):
+## Enrichment vs entity resolution
+
+`policy.resolve` can publish a value or resolve an entity. A binding for a
+schema entity kind, such as `user`, asks Den to resolve that entity in a
+scope. You can also name the kind explicitly with `resolve.to`. A binding
+like `siteLabel`, with no entity kind by that name, enriches the current
+context. That makes the value available to other policies and aspects.
+
+Try the following module by itself in a flake that imports
+`inputs.den.flakeModule` and has a `nixpkgs` input. The policy supplies a
+value on one host, and the same dependent aspect is included on both:
 
 ```nix
-den.policies.my-enrichment = { host, ... }:
-  let inherit (den.lib.policy) resolve; in
-  [ (resolve { myFlag = true; }) ];
+{ den, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.hosts.x86_64-linux.iceberg = { };
+
+  den.policies.label-site = { host, ... }: [
+    (den.lib.policy.resolve { siteLabel = "site-${host.name}"; })
+  ];
+  den.aspects.site = { siteLabel, ... }: {
+    nixos.environment.etc.site.text = siteLabel;
+  };
+
+  den.aspects.igloo.includes = [ den.policies.label-site den.aspects.site ];
+  den.aspects.iceberg.includes = [ den.aspects.site ];
+}
 ```
 
-Policy effect constructors live under `den.lib.policy` — use
-`let inherit (den.lib.policy) resolve; in` or access them directly as
-`den.lib.policy.resolve`, `den.lib.policy.include`, etc.
+The `igloo` configuration has `environment.etc.site.text = "site-igloo"`.
+The `iceberg` configuration has no `environment.etc.site` entry because
+the aspect never gets its required argument. The value was published in
+`igloo`’s existing scope. Compare that to `host-to-users`, which adds
+one scope per user.
 
-The `{ host, ... }:` pattern means this policy fires only when `host` is
-in context. Den introspects the function args and checks satisfaction
-automatically.
+## `policy.include` vs `policy.provide`
 
-### Effects, conceptually
+An `include` gives Den an aspect to walk, so it can follow that aspect’s
+includes and apply constraints. A `provide` gives Den a class module to
+deliver directly. A `route` reuses modules collected from a source class
+and delivers them into a target class. For deliveries between entities,
+see [Crossing Scopes](/explanation/crossing-scopes/).
 
-Effects are the vocabulary a policy speaks. A few families cover most uses:
-`resolve` (enrich the current scope or fan out a child entity), `include`
-(inject an aspect to walk through the tree), `route` (move class content
-between scopes), and `provide` (deliver a module straight to a class). There
-are more — `exclude`, `instantiate`, `spawn`, and the `pipe` builder for
-[quirks](/explanation/quirks-and-pipes/).
-
-For the complete effect catalog — every constructor, variant, and its
-`spec` shape — see the [policy effects reference](/reference/policies/#policy-effects).
-
-### Enrichment vs entity resolution
-
-`policy.resolve` behaves differently depending on what's in the bindings:
-
-- **Entity keys** (keys matching `den.schema` kinds like `host`, `user`):
-  creates a **child scope** and resolves a new entity. This is how
-  `host-to-users` fans out — each user becomes a separate scope.
-- **Non-entity keys**: **enriches** the current scope by merging new
-  bindings into the context. No new scope is created. Deferred aspects
-  that needed the new bindings are drained.
+Try this module instead of the previous example. Its policy publishes
+a named aspect and a direct NixOS module:
 
 ```nix
-let inherit (den.lib) policy; in
-# Enrichment — adds myFlag to current context, no new scope
-policy.resolve { myFlag = true; }
+{ den, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
 
-# Entity resolution — creates a child "user" scope
-policy.resolve.to "user" { inherit host user; }
+  den.aspects.banner = {
+    nixos.environment.etc.banner.text = "managed";
+    includes = [ den.aspects.banner-details ];
+  };
+  den.aspects.banner-details.nixos.environment.etc.details.text = "from an include";
+
+  den.policies.publish = { host, ... }: [
+    (den.lib.policy.include den.aspects.banner)
+    (den.lib.policy.provide {
+      class = "nixos";
+      module.environment.etc.notice.text = "from a module";
+    })
+  ];
+  den.aspects.igloo.includes = [ den.policies.publish ];
+}
 ```
 
-This distinction matters: enrichment widens what aspects can resolve
-in the current scope, while entity resolution creates an isolated
-child scope with its own emissions.
+The host gets `banner`, `details`, and `notice` in `environment.etc`. Add
+`den.aspects.igloo.excludes = [ den.aspects.banner ];` to the same module.
+That removes `banner` and its `details` include. The direct module still
+supplies `notice`.
 
-### `policy.include` vs `policy.provide`
+Den deduplicates named included aspects by identity within a scope,
+including nested aspects with their own path identities.
+For direct provides from a named policy, the key includes the policy
+name, class, path, and position among that firing’s provides. A provide
+with a receiver also keys on the source entity and target scope. Den
+can set the receiver when a policy fires below its registrant and
+provides into the registrant’s class. For example, a policy included
+in `den.default` can fire for each user and deliver one contribution
+per user to the host. Provides at different positions in the same
+firing can also contribute to the same destination.
 
-Both inject configuration, but through different paths:
+Other effects include `exclude` to suppress an aspect or policy,
+`instantiate` to produce a flake output, `spawn` to defer a projection,
+and `pipe` to shape [quirk data](/explanation/quirks-and-pipes/). See [Policy effects](/reference/policies/#policy-effects)
+for the constructors and their arguments.
 
-| | `policy.include` | `policy.provide` |
-|---|---|---|
-| **Path** | Walks through the aspect tree | Bypasses the tree entirely |
-| **Dedup** | Subject to include dedup | Deduped by policy/class/path |
-| **Use when** | Injecting aspects that should participate in the full resolution (constraints, nested includes, parametric dispatch) | Delivering raw modules directly to a class when you don't need tree processing |
+## Activation and conditions
 
-```nix
-# include: the aspect is resolved through the tree
-policy.include den.aspects.monitoring
-
-# provide: the module goes straight to the class
-policy.provide { class = "nixos"; module = { services.foo.enable = true; }; }
-```
-
-## Activation, in brief
-
-Declaring a policy in `den.policies` only **registers** it. A policy fires
-only once it appears in an `includes` list — globally
-(`den.default.includes`), per entity kind (`den.schema.host.includes`), or
-on a single aspect's subtree (`den.aspects.igloo.includes`). Symmetrically,
-`excludes` prevents a policy from firing in a subtree, and parent excludes
-are authoritative over child includes. The `policy.for` and `policy.when`
-combinators gate a policy on a specific entity or a context predicate.
-
-```nix
-# register, then activate for all hosts
-den.policies.my-enrichment = { host, ... }: [ /* effects */ ];
-den.schema.host.includes = [ den.policies.my-enrichment ];
-```
-
-<Aside>
-Built-in core policies are always active — they're activated via
-`den.schema.*.includes` in `modules/policies/core.nix` and
-`modules/policies/flake.nix`.
-</Aside>
+A registry entry makes a policy available by name. An include activates
+it in a scope, and an exclude can suppress it subject to the registrant’s
+rules. See [Policy Activation](/explanation/policy-activation/) for where
+policies are offered, when their arguments check, and how exclude timing
+affects a walk.
 
 ### Conditional policies
 
-Two combinators gate *when* a policy fires, each preserving the inner
-policy's identity (so `excludes` still matches the wrapped policy):
+Wrap a policy with `policy.for` to match a bound entity or `policy.when`
+to check a predicate over context. Use `when` with a named aspect, an inline aspect, or a plain
+`policy.include` effect to make that inclusion conditional. Den evaluates that guard against the in-flight
+aspect tree, so it can use a predicate such as
+`host.hasAspect den.aspects.git` to check what the host has selected.
 
-- `policy.for entity` — fire only when a specific entity is in context.
-- `policy.when predicate` — fire only when a context predicate is true.
-
-```nix
-den.schema.host.includes = [
-  (den.lib.policy.when ({ host, ... }: host.wsl.enable)
-    den.policies.wsl-support)
-];
-```
-
-<Aside type="note" title="`when` over inline aspects is different">
-`when` applied to an **inline aspect** (not a registered policy) does not
-gate policy dispatch — it compiles the aspect into a **conditional aspect**
-(`meta.guard`) whose guard is evaluated against the in-flight tree with a
-structural, exclude-aware `hasAspect`. That is what makes predicates like
-`host.hasAspect den.aspects.git` safe to write. See
-[Conditional aspects](/reference/aspects/#metaguard--metaaspects--conditional-aspects).
-</Aside>
-
-This page covers the *concept*. For the full activation model — the
-registry/value distinction, cascading across scopes, authoritative
-exclude semantics, the `for`/`when` combinators, and the dispatch
-fixed-point loop — see the
-[Policy Activation Deep Dive](/explanation/policy-activation/).
-
-## Relation to other concerns
-
-1. **Data** ([Entities](/explanation/entities/)) defines what an entity *is*.
-2. **Policies** (this page) define how entities *relate*, enrich context, and route data.
-3. **Behavior** ([Aspects](/explanation/aspects/)) defines *how* entities resolve into configuration.
-
-For the full API reference, see [den.policies reference](/reference/policies/).
-For the complete activation/deactivation model, see [Policy Activation Deep Dive](/explanation/policy-activation/).
+See [Conditional aspects](/reference/aspects/#metaguard--metaaspects--conditional-aspects)
+for guard behavior and [Receiving Content](/explanation/receiving-content/)
+for receiver rules and policy identity.

@@ -1,0 +1,520 @@
+{ inputs, lib, ... }:
+let
+  runtimeInputs = { inherit (inputs) den nixpkgs home-manager; };
+  evaluate =
+    deps: modules:
+    (lib.evalModules {
+      specialArgs.inputs = deps;
+      modules = [ inputs.den.flakeModule ] ++ modules;
+    }).config;
+  editor =
+    { den, lib, ... }:
+    {
+      den.default.includes = [ den.batteries.define-user ];
+      den.default.homeManager.home.stateVersion = "25.11";
+      den.homes.x86_64-linux.tux = { };
+
+      den.quirks.editor-extensions.description = "Language extension packages";
+      den.quirks.editor-settings.description = "Editor settings by feature";
+
+      den.aspects.lang-go = {
+        homeManager =
+          { pkgs, ... }:
+          {
+            programs.go.enable = true;
+            home.packages = [ pkgs.gopls ];
+          };
+        editor-extensions = { pkgs, ... }: [ pkgs.vscode-extensions.golang.go ];
+        editor-settings = {
+          "go.useLanguageServer" = true;
+        };
+      };
+
+      den.aspects.lang-nix = {
+        homeManager =
+          { pkgs, ... }:
+          {
+            home.packages = [
+              pkgs.nixd
+              pkgs.nixfmt
+            ];
+          };
+        editor-extensions = { pkgs, ... }: [ pkgs.vscode-extensions.jnoortheen.nix-ide ];
+        editor-settings = {
+          "nix.enableLanguageServer" = true;
+        };
+      };
+
+      den.aspects.editor-core.editor-settings = {
+        "editor.rulers" = [
+          80
+          120
+        ];
+      };
+      den.aspects.codium.homeManager =
+        { editor-settings, editor-extensions, ... }:
+        {
+          programs.vscodium = {
+            enable = true;
+            profiles.default = {
+              userSettings = lib.mkMerge editor-settings;
+              extensions = lib.unique editor-extensions;
+            };
+          };
+        };
+
+      den.aspects.tux.includes = [
+        den.aspects.lang-go
+        den.aspects.lang-nix
+        den.aspects.editor-core
+        den.aspects.codium
+      ];
+    };
+  persistence =
+    {
+      den,
+      inputs,
+      lib,
+      ...
+    }:
+    {
+      den.default.includes = [ den.batteries.define-user ];
+      den.default.nixos.system.stateVersion = "25.11";
+      den.default.homeManager.home.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
+
+      den.quirks.persist.description = "System paths to keep";
+      den.quirks.persistHome.description = "User paths to keep";
+
+      den.aspects.docker = {
+        nixos.virtualisation.docker.enable = true;
+        persist.directories = [ "/var/lib/docker" ];
+      };
+      den.aspects.ssh = {
+        nixos.services.openssh.enable = true;
+        persist = {
+          directories = [ "/etc/ssh" ];
+          files = [ "/etc/machine-id" ];
+        };
+      };
+      den.aspects.editor.persistHome.directories = [
+        ".config/VSCodium"
+        ".vscode-oss"
+      ];
+
+      den.aspects.system-persistence.persist.directories = [ "/var/lib/nixos" ];
+      den.aspects.system-persistence.nixos =
+        { persist, ... }:
+        {
+          imports = [ inputs.impermanence.nixosModules.impermanence ];
+          environment.persistence."/persist" = {
+            directories = lib.unique (lib.concatMap (entry: entry.directories or [ ]) persist);
+            files = lib.unique (lib.concatMap (entry: entry.files or [ ]) persist);
+          };
+        };
+      den.aspects.home-persistence.homeManager =
+        { persistHome, ... }:
+        {
+          home.persistence."/persist".directories = lib.unique (
+            lib.concatMap (entry: entry.directories or [ ]) persistHome
+          );
+        };
+
+      den.aspects.igloo.includes = [
+        den.aspects.docker
+        den.aspects.ssh
+        den.aspects.system-persistence
+      ];
+      den.aspects.tux.includes = [
+        den.aspects.editor
+        den.aspects.home-persistence
+      ];
+    };
+  overlays =
+    { den, lib, ... }:
+    let
+      overlay = _final: prev: {
+        recipe-demo = prev.writeText "recipe-demo" "from the contributor";
+      };
+    in
+    {
+      den.default.includes = [ den.batteries.define-user ];
+      den.default.nixos.system.stateVersion = "25.11";
+      den.default.homeManager.home.stateVersion = "25.11";
+      den.schema.user.classes = [ "homeManager" ];
+      den.schema.host.options.shareHomePkgs = lib.mkEnableOption "share the host package set";
+      den.hosts.x86_64-linux.igloo = {
+        shareHomePkgs = true;
+        users.tux = { };
+      };
+      den.hosts.x86_64-linux.iceberg.users.tux = { };
+
+      den.quirks.nixpkgs-overlays.description = "Overlays requested by included features";
+      den.aspects.tux.nixpkgs-overlays = _: [ overlay ];
+      den.policies.expose-overlays =
+        { host, user, ... }:
+        lib.optionals host.shareHomePkgs [
+          (den.lib.policy.pipe.from "nixpkgs-overlays" [ den.lib.policy.pipe.expose ])
+        ];
+
+      den.aspects.host-overlays.nixos =
+        {
+          host,
+          pkgs,
+          nixpkgs-overlays,
+          ...
+        }:
+        {
+          home-manager.useGlobalPkgs = host.shareHomePkgs;
+          nixpkgs.overlays = nixpkgs-overlays;
+          environment.etc.overlay-check.text = if pkgs ? recipe-demo then "present" else "absent";
+        };
+      den.aspects.home-overlays.homeManager =
+        {
+          host,
+          pkgs,
+          nixpkgs-overlays,
+          ...
+        }:
+        {
+          nixpkgs.overlays = lib.mkIf (!host.shareHomePkgs) nixpkgs-overlays;
+          home.sessionVariables.OVERLAY_PACKAGE = pkgs.recipe-demo.name;
+        };
+
+      den.schema.host.includes = [ den.aspects.host-overlays ];
+      den.schema.user.includes = [
+        den.aspects.home-overlays
+        den.policies.expose-overlays
+      ];
+    };
+  # Model the path-list options in CI; use upstream impermanence for its assertions and warnings.
+  persistenceInput.nixosModules.impermanence =
+    { lib, ... }:
+    let
+      pathLists = lib.types.attrsOf (
+        lib.types.submodule {
+          options.directories = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+          };
+          options.files = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+          };
+        }
+      );
+    in
+    {
+      options.environment.persistence = lib.mkOption { type = pathLists; };
+      config.home-manager.sharedModules = [
+        { options.home.persistence = lib.mkOption { type = pathLists; }; }
+      ];
+    };
+  editorResults =
+    additional:
+    let
+      cfg = (evaluate runtimeInputs ([ editor ] ++ additional)).flake.homeConfigurations.tux.config;
+      profile = cfg.programs.vscodium.profiles.default;
+    in
+    {
+      inherit (profile) userSettings;
+      extensions = lib.sort builtins.lessThan (
+        map (extension: extension.vscodeExtUniqueId) profile.extensions
+      );
+      go = cfg.programs.go.enable;
+      tools = lib.sort builtins.lessThan (
+        builtins.filter (
+          name:
+          builtins.elem name [
+            "gopls"
+            "nixd"
+            "nixfmt"
+          ]
+        ) (map lib.getName cfg.home.packages)
+      );
+    };
+  os = cfg: name: cfg.flake.nixosConfigurations.${name}.config;
+  persistenceResults =
+    additional:
+    let
+      cfg = os (evaluate (runtimeInputs // { impermanence = persistenceInput; }) (
+        [ persistence ] ++ additional
+      )) "igloo";
+      inherit (cfg.environment.persistence."/persist") directories files;
+    in
+    {
+      system = lib.sort builtins.lessThan directories;
+      inherit files;
+      home =
+        lib.sort builtins.lessThan
+          cfg.home-manager.users.tux.home.persistence."/persist".directories;
+    };
+  # "Per-user paths in a host option", on the real Preservation module, pinned
+  # by rev and evaluated only (nothing boots). Den user tux logs in as alice
+  # (userName), so a key taken from Den's `name` would land on a missing
+  # account. pingu contributes nothing.
+  preservationSrc = builtins.fetchTree {
+    type = "github";
+    owner = "nix-community";
+    repo = "preservation";
+    rev = "00be7f7dd1a11ae0605386f2272288de7cf33abe";
+    narHash = "sha256-s/A2rSO2Ndf8Y5yiouesnI/3Zkn9pmVGF2NxFxOUvx8=";
+  };
+  perUserPaths =
+    {
+      form ? "provenance",
+    }:
+    { den, lib, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+      # "provenance": the documented form. "tag": the user writes its login into
+      # each entry, which works before provenance survives expose.
+      userStages = {
+        provenance = [ pipe.expose ];
+        tag = [ ];
+        none = [ ];
+        battery = [ ];
+      };
+    in
+    {
+      den.default.includes = [ den.batteries.define-user ];
+      den.default.nixos = {
+        system.stateVersion = "25.11";
+        imports = [ "${preservationSrc}/module.nix" ];
+      };
+      den.hosts.x86_64-linux.igloo.users = {
+        tux.userName = "alice";
+        pingu = { };
+      };
+      den.quirks.preserveHome.description = "Home paths each user keeps";
+      den.aspects.tux.preserveHome = {
+        directories = [ ".ssh" ];
+        files = [ ".bash_history" ];
+      };
+      den.policies.share-preserve-home =
+        { user, ... }:
+        [
+          (pipe.from "preserveHome" (
+            if form == "tag" then
+              [
+                (pipe.transform (entry: entry // { login = user.userName; }))
+                pipe.expose
+              ]
+            else
+              userStages.${form}
+          ))
+        ];
+      # "battery": den.batteries.user-quirks on the host replaces the sharing policy.
+      den.schema.user.includes = lib.optional (
+        form != "none" && form != "battery"
+      ) den.policies.share-preserve-home;
+      den.policies.read-preserve-home =
+        { host, ... }:
+        [
+          (pipe.from "preserveHome" [ pipe.withProvenance ])
+        ];
+      den.aspects.igloo.includes =
+        lib.optional (form != "tag") den.policies.read-preserve-home
+        ++ lib.optional (form == "battery") (den.batteries.user-quirks { quirks = [ "preserveHome" ]; });
+      den.aspects.igloo.nixos =
+        { preserveHome, ... }:
+        let
+          byLogin =
+            if form == "tag" then
+              lib.mapAttrs (_: map (lib.flip removeAttrs [ "login" ])) (lib.groupBy (e: e.login) preserveHome)
+            else
+              lib.mapAttrs (_: map (e: e.value)) (lib.groupBy (e: e.source.user.userName) preserveHome);
+        in
+        {
+          preservation.preserveAt."/persist".users = lib.mapAttrs (_: entries: {
+            directories = lib.concatMap (e: e.directories or [ ]) entries;
+            files = lib.concatMap (e: e.files or [ ]) entries;
+          }) byLogin;
+        };
+    };
+  # What Preservation derives for each user: paths made absolute against
+  # config.users.users.<login>.home.
+  preservedUsers =
+    modules:
+    let
+      config = (evaluate runtimeInputs modules).flake.nixosConfigurations.igloo.config;
+    in
+    {
+      users = lib.mapAttrs (_: u: {
+        directories = map (d: d.directory) u.directories;
+        files = map (f: f.file) u.files;
+      }) config.preservation.preserveAt."/persist".users;
+      aliceHome = config.users.users.alice.home or null;
+    };
+in
+{
+  flake.tests.docs-quirk-recipes = {
+    # Runs on main: the user tags each entry with its login (user.userName),
+    # and the host groups by it. Only alice gets an entry, and Preservation
+    # resolves her paths against alice's home.
+    test-per-user-paths-real-module-tagged = {
+      expr = preservedUsers [ (perUserPaths { form = "tag"; }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users.alice = {
+          directories = [ "/home/alice/.ssh" ];
+          files = [ "/home/alice/.bash_history" ];
+        };
+      };
+    };
+    # The documented form, grouping by entry.source.user.userName, gives the
+    # same. Needs den's expose-provenance fix.
+    test-per-user-paths-by-provenance = {
+      expr = preservedUsers [ (perUserPaths { }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users.alice = {
+          directories = [ "/home/alice/.ssh" ];
+          files = [ "/home/alice/.bash_history" ];
+        };
+      };
+    };
+    # Without the sharing policy, the host's pool is empty.
+    # den.batteries.user-quirks in place of the sharing policy: the same
+    # result. Needs den.batteries.user-quirks (#879).
+    test-per-user-paths-with-user-quirks = {
+      expr = preservedUsers [ (perUserPaths { form = "battery"; }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users.alice = {
+          directories = [ "/home/alice/.ssh" ];
+          files = [ "/home/alice/.bash_history" ];
+        };
+      };
+    };
+    test-per-user-paths-stay-with-user = {
+      expr = preservedUsers [ (perUserPaths { form = "none"; }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users = { };
+      };
+    };
+    test-editor-consumes-language-contributions = {
+      expr = editorResults [ ];
+      expected = {
+        userSettings = {
+          "editor.rulers" = [
+            80
+            120
+          ];
+          "go.useLanguageServer" = true;
+          "nix.enableLanguageServer" = true;
+        };
+        extensions = [
+          "golang.Go"
+          "jnoortheen.nix-ide"
+        ];
+        go = true;
+        tools = [
+          "gopls"
+          "nixd"
+          "nixfmt"
+        ];
+      };
+    };
+    test-editor-without-go = {
+      expr = editorResults [
+        (
+          { den, ... }:
+          {
+            den.aspects.tux.includes = lib.mkForce [
+              den.aspects.lang-nix
+              den.aspects.editor-core
+              den.aspects.codium
+            ];
+          }
+        )
+      ];
+      expected = {
+        userSettings = {
+          "editor.rulers" = [
+            80
+            120
+          ];
+          "nix.enableLanguageServer" = true;
+        };
+        extensions = [ "jnoortheen.nix-ide" ];
+        go = false;
+        tools = [
+          "nixd"
+          "nixfmt"
+        ];
+      };
+    };
+    test-persistence-per-scope = {
+      expr = persistenceResults [ ];
+      expected = {
+        system = [
+          "/etc/ssh"
+          "/var/lib/docker"
+          "/var/lib/nixos"
+        ];
+        files = [ "/etc/machine-id" ];
+        home = [
+          ".config/VSCodium"
+          ".vscode-oss"
+        ];
+      };
+    };
+    test-persistence-without-docker = {
+      expr = persistenceResults [
+        (
+          { den, ... }:
+          {
+            den.aspects.igloo.includes = lib.mkForce [
+              den.aspects.ssh
+              den.aspects.system-persistence
+            ];
+          }
+        )
+      ];
+      expected = {
+        system = [
+          "/etc/ssh"
+          "/var/lib/nixos"
+        ];
+        files = [ "/etc/machine-id" ];
+        home = [
+          ".config/VSCodium"
+          ".vscode-oss"
+        ];
+      };
+    };
+    test-overlays-at-package-set-owner = {
+      expr =
+        let
+          cfg = evaluate runtimeInputs [ overlays ];
+        in
+        map
+          (
+            name:
+            let
+              host = os cfg name;
+            in
+            {
+              system = host.environment.etc.overlay-check.text;
+              inherit (host.home-manager.users.tux.home.sessionVariables) OVERLAY_PACKAGE;
+            }
+          )
+          [
+            "igloo"
+            "iceberg"
+          ];
+      expected = [
+        {
+          system = "present";
+          OVERLAY_PACKAGE = "recipe-demo";
+        }
+        {
+          system = "absent";
+          OVERLAY_PACKAGE = "recipe-demo";
+        }
+      ];
+    };
+  };
+}

@@ -1,87 +1,110 @@
 ---
 title: Crossing Scopes
-description: Content stays with the entity that wrote it. How a user, guest or other nested entity delivers content to its host, how context flows down to child scopes, and the transition defaults that keep the old behaviour until 2027-01-01.
+description: Content stays with the entity that wrote it. How a user, guest, or other nested entity delivers content to its host, how context flows down to child scopes, and the transition defaults that keep pre-0.20 behaviour until 2027-01-01.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Every entity resolves in its own scope: one for the host `igloo`, one for each
-user on it (`tux`, `pingu`), one for each guest or VM a policy resolves under
-it. This page covers how content and context move between those scopes.
+Every entity resolves in its own **scope**: one for each host (`igloo`), one for each user on it (`tux`, `pingu`), and one for each guest or VM a policy resolves under it. Content stays in the entity that wrote it unless an explicit delivery moves it.
 
-There are two directions:
+Data crosses scope boundaries in two directions:
 
-- **Content goes up** only through a delivery that names its receiver.
-- **Context goes down** through `policy.resolve`. Child scopes see what their
-  ancestors published.
+- **Content goes up** only through a delivery that names its `receiver`, or when the host opts in with [`den.batteries.mutual-provider`](/reference/batteries/mutual-provider/) or [`den.batteries.user-aspects`](/reference/batteries/user-aspects/). These carry class content; quirk values go up only through `pipe.expose` (see [Quirk values stay where they are emitted](#quirk-values-stay-where-they-are-emitted)).
+- **Context goes down** through `den.lib.policy.resolve`. Child scopes see what their ancestors published.
+
+```mermaid
+flowchart TB
+  H["host scope: igloo"]
+  U["user scope: igloo / tux"]
+  H -- "context down: policy.resolve { site = ... }" --> U
+  U -- "built-in channels: user, homeManager (receiver = host)" --> H
+  U -- "custom delivery: provide / route / forward (receiver = host)" --> H
+  U -. "provides.to-hosts / provides.igloo (with mutual-provider)" .-> H
+  U -. "own nixos / darwin / os (with user-aspects)" .-> H
+```
+
+For which classes each scope delivers, see [Where Does My Config Land?](/explanation/where-config-lands/). For how a receiving host allows or denies deliveries with `admits`, see [Receiving Content](/explanation/receiving-content/).
+
+## Shared setup for examples
+
+The partial snippets below assume a Den flake with `nixpkgs` and `home-manager` inputs and this base setup:
+
+```nix
+# Partial. Base setup shared by the examples on this page.
+{ den, lib, ... }:
+{
+  den.migrations.user-host-content.acknowledged = true;
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+}
+```
+
+Examples showing transition-default behaviour omit `acknowledged = true` (leaving Den's default `acknowledged = false`). Examples using Home Manager add `"homeManager"` to `user.classes` (Den's default is `[ "user" ]`).
 
 ## Content stays where it was written
 
-An entity's class content belongs to that entity. A user that sits on a host
-does not give the host its `nixos`, `darwin` or `os` content just by sitting
-there.
+An entity's class content belongs to that entity. A user on a host does not change the host's `nixos`, `darwin`, or `os` configuration just by declaring those keys:
 
 ```nix
+# Partial. Adds to the shared setup above.
 den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
 
 den.aspects.tux = {
-  homeManager.programs.git.enable = true;     # tux's home
+  homeManager.programs.git.enable = true;     # tux's Home Manager config
   user.extraGroups = [ "wheel" ];             # users.users.tux on igloo
-  nixos.services.openssh.enable = true;       # stays in tux, does not reach igloo
+  nixos.services.openssh.enable = true;       # stays in tux; does not reach igloo
 };
 ```
 
-The `homeManager` and `user` lines reach their targets because den's own
-channels deliver them. The `nixos` line has no delivery. It stays in tux's
-scope. While the [transition defaults](#the-transition-defaults) are on, one
-of them still carries it to the host, with a warning.
+With `acknowledged = true`, `igloo`'s Home Manager enables `programs.git` for `tux`, `igloo.users.users.tux.extraGroups` includes `"wheel"`, and `igloo.services.openssh.enable` stays `false`. The `homeManager` and `user` lines reach `igloo` because Den's built-in channels deliver them with `receiver = host` (see [Home Environments](/guides/home-manager/)). The `nixos` line has no delivery, so it stays in `tux`'s scope. While the [transition defaults](#the-transition-defaults) are active (`acknowledged = false`), the `user-aspects` default still carries `services.openssh.enable = true` to `igloo` and emits a warning listing it.
 
-The same holds for anything tux includes and for a parametric
-`den.aspects.tux = { user, ... }: { nixos = …; }`. Those run in tux's scope.
+The same rule holds for anything `tux` includes and for a parametric `den.aspects.tux = { user, ... }: { nixos = …; }`. Those resolve in `tux`'s scope.
 
-Three things do not change:
+Three host-side cases always land on the host without any extra battery:
 
-- Content written on the host (`den.aspects.igloo`, its includes,
-  `den.schema.host.includes`) lands on the host.
-- `den.default` is every entity's include, so it is also the host's. A
-  `{ host, ... }` function there fires in every user scope too, and its
-  content lands on the host once, from the host scope. A
-  `{ host, user, ... }` function there that writes `nixos` lands on the host
-  as well: the host registered it, and a policy applies to the entity it is
-  registered on, below.
+- Content written on the host (`den.aspects.igloo`, its `includes`, and `den.schema.host.includes`).
+- Static content in `den.default` (walked in every host, user, and home scope; static host-class modules emit once). A parametric `{ host, ... }` function in `den.default.includes` runs in the host scope and again in each user scope: with `acknowledged = true` and no `user-aspects`, only the host-scope copy lands on the host; while the host accepts user-scope OS content (including under transition defaults), each user scope's copy also contributes and fails unique options like `boot.kernelPackages` (see [Global Defaults](/guides/configure-aspects/#global-defaults)). A `{ host, user, ... }` function in `den.default.includes` that writes `nixos` lands on the host even with `acknowledged = true`, because the host registered `den.default`.
 - A policy registered on the host applies to the host, wherever it fires.
 
 ### Where a policy applies
 
-A policy applies to the entity it is registered on, its *registrant*: the
-host for `den.aspects.igloo.includes` or `den.schema.host.includes`, the user
-for `den.aspects.tux.includes`. Fired at a user below its host, a host's
-`{ host, user, ... }` policy still puts its host-class part on the host and
-the rest on the user.
+A policy applies to the entity it is registered on — its **registrant**: the host for `den.aspects.igloo.includes` or `den.schema.host.includes`, and the user for `den.aspects.tux.includes`. When a host-registered `{ host, user, ... }` policy fires at a user scope below its host, Den delivers its host-class part (`nixos`, `darwin`, or `os`) back to the host and leaves its other classes (such as `homeManager`) in the user scope.
 
-The registrant is matched by the binding, not by tree position. A policy
-registered at an entity applies wherever a scope binds that entity for its
-kind, by `id_hash`, or by value for a record without one. So a policy
-registered on an environment reaches a guest that binds `environment = dev`
-even though the guest sits under a `prod` host, and a guest that rebinds
-`environment` to another one stops getting the first environment's
-policies. One entity resolved at two places (igloo under `dev` and under
-`prod`) is two placements: a policy registered at one applies only there.
+```nix
+# Partial. Adds to the shared setup above with "homeManager" in tux's classes.
+den.policies.host-and-user =
+  { host, user, ... }:
+  [
+    (den.lib.policy.include {
+      nixos.environment.etc."host-${user.name}".text = host.name;
+      homeManager.home.sessionVariables.FROM_HOST_POL = user.name;
+    })
+  ];
+
+den.schema.host.includes = [ den.policies.host-and-user ];
+```
+
+With `acknowledged = true`, `igloo.environment.etc."host-tux".text` is `"igloo"`, and `tux`'s Home Manager gets `FROM_HOST_POL = "tux"`.
+
+Den matches the registrant by entity binding, not tree position: by `id_hash`, or by value for a record without one. A policy registered on an environment therefore reaches a guest that binds `environment = dev` even under a `prod` host, and a guest that rebinds `environment` stops getting the first environment's policies. One entity resolved at two placements is treated as two separate placements.
 
 ## Crossing up: name the receiver
 
-To move content from a scope to an ancestor, a delivery names the entity that
-receives it: `receiver = host`. Three delivery forms take `receiver`:
-`den.lib.policy.provide`, `den.lib.policy.route` and
-`den.batteries.forward`. Without `receiver` a delivery stays in its source
-scope.
+To move content from a nested scope to an ancestor, name the receiving entity record with `receiver = host`. Three delivery primitives accept `receiver`:
+
+- `den.lib.policy.provide`
+- `den.lib.policy.route`
+- [`den.batteries.forward`](/reference/batteries/forward/)
+
+Without `receiver`, a `provide` or `route` from a **user-registered** policy stays in its source scope (and reaches the host only if `user-aspects` or a transition default lifts that scope). A receiver-less host-class (`nixos`, `darwin`, or `os`) `provide` or `route` from a **host-registered** policy firing below that host is automatically aimed at its host registrant (see [Where a policy applies](#where-a-policy-applies)).
 
 ### `policy.provide`: a module for the host
 
-Each user adds a message to igloo's `/etc`. The policy fires once per user
-scope, and each user's module lands on the host.
+Use `den.lib.policy.provide` when a policy builds a module directly for the host. Here each user writes its own file under `/etc/motd.d/`:
 
 ```nix
+# Partial. Adds to the shared setup above with users tux and pingu on igloo.
 den.policies.user-motd =
   { host, user, ... }:
   [
@@ -95,17 +118,14 @@ den.policies.user-motd =
 den.schema.user.includes = [ den.policies.user-motd ];
 ```
 
-`igloo.environment.etc."motd.d/tux".text` is `"Hello, tux"`. Two users get two
-separate entries. A provide from one policy at several user scopes is kept
-once per user, not once in total.
+With `acknowledged = true` (and with transition defaults active), `igloo.environment.etc."motd.d/tux".text` is `"Hello, tux"` and `igloo.environment.etc."motd.d/pingu".text` is `"Hello, pingu"`. Removing `receiver = host` leaves both entries out of `igloo` once `acknowledged = true`.
 
 ### `policy.route`: a class that lands on the host
 
-A custom `firewall` class lets a user say which ports it needs. A route moves
-the user's `firewall` content into the host's `networking.firewall`. This is
-the same shape den's own `user` class uses.
+Use `den.lib.policy.route` to move a whole class from a user scope to an option path on the host. This custom `firewall` class uses the same shape as Den's built-in [`user` class](/reference/batteries/user-class/):
 
 ```nix
+# Partial. Adds to the shared setup above.
 den.classes.firewall.description = "Firewall ports a user needs on its host";
 
 den.policies.firewall-to-host =
@@ -124,22 +144,20 @@ den.policies.firewall-to-host =
     }
   );
 
-den.schema.user.includes = [ den.policies.firewall-to-host ];
-
+den.aspects.tux.includes = [ den.policies.firewall-to-host ];
 den.aspects.tux.firewall.allowedTCPPorts = [ 8080 ];
 ```
 
-The guard `host ? class && home == null` keeps the route inert for a
-standalone home. A standalone home binds a `host` that is not its ancestor, so
-`receiver = host` would fail there (see [below](#how-the-receiver-is-found)).
-Den's own batteries carry the same guard.
+`igloo.networking.firewall.allowedTCPPorts` includes `8080`. Removing `receiver = host` leaves `allowedTCPPorts` empty once `acknowledged = true`.
+
+Because `den.aspects.tux` (like `den.default.includes`) also runs on a standalone home named `tux@igloo`, the guard `host ? class && home == null` keeps the route inert on `den.homes.x86_64-linux."tux@igloo"`. Without that guard, evaluating `tux@igloo` throws `den: delivery receiver 'igloo' is not an entity on the chain of scope 'home=tux@igloo,system=x86_64-linux'` (and a plain `tux` home has no `host.class`). A policy placed only in `den.schema.user.includes` does not run on standalone homes, so it is unaffected there. Den's built-in `user-to-host` policy sits in `den.default.includes` and carries the same guard.
 
 ### `den.batteries.forward`: the same class, as a forward
 
-`forward` takes `receiver` as one of its arguments. This forward moves a
-user's `account` class into `users.users.<name>` on the host:
+`den.batteries.forward` accepts `receiver` directly. This forward moves a user's `account` class into `users.users.<userName>` on the host:
 
 ```nix
+# Partial. Adds to the shared setup above.
 den.classes.account.description = "Settings for the user's account on its host";
 
 den.schema.user.includes = [
@@ -158,31 +176,25 @@ den.schema.user.includes = [
 den.aspects.tux.account.description = "Tux";
 ```
 
-`igloo.users.users.tux.description` is `"Tux"`. Den's Home Manager, hjem and
-maid integrations are forwards of this kind, each with `receiver = host`.
+`igloo.users.users.tux.description` is `"Tux"`. Removing `receiver = host` leaves `description` empty once `acknowledged = true`. Den's [`homeManager`](/reference/batteries/home-manager-class/), [`hjem`](/reference/batteries/hjem-class/), and [`maid`](/reference/batteries/maid-class/) integrations use forwards of this kind with `receiver = host`.
 
 <Aside type="note">
-A forward places the source module at `intoPath` as-is. That works when the
-option at `intoPath` is a submodule, like `users.users.<name>`. For a plain
-attribute set of options, like `networking.firewall`, add `adaptArgs = lib.id`
-so the forward evaluates the source first, or use `policy.route` as above.
+`forward` places the source module at `intoPath` as-is. That works when `intoPath` is a submodule option such as `users.users.<name>`. For a plain attribute set of options such as `networking.firewall`, pass `adaptArgs = lib.id` so `forward` evaluates the source first, or use `den.lib.policy.route` as above.
 </Aside>
 
 ## How the receiver is found
 
-`receiver` is an entity record: `host`, `user`, or any record your schema
-declares. Den looks for that record on the source scope's chain of ancestors,
-starting at the source itself. The first scope whose own entity is that record
-receives the delivery.
+`receiver` takes an entity record (`host`, `user`, or a custom schema record). Den walks up the source scope's ancestor chain, starting at the source scope itself. The first scope whose own entity matches `receiver` receives the delivery.
 
-A record is matched by its identity, not by its name or kind. A copy of a
-record made with `//` keeps the original's identity, so it delivers to the
-original's scope.
+Den matches entity records by `id_hash` when available, or by value when both the scope's own entity and `receiver` lack an `id_hash` (a record without an `id_hash` never matches a scope whose own entity has one). A copy made with `host // { extra = 1; }` keeps the original `id_hash` and delivers to `host`'s scope.
 
-A receiver that is not on the chain is an error. A user on igloo cannot
-deliver to iceberg:
+Two outcomes apply when `receiver` is not on the source scope's ancestor chain:
+
+- **Outer bound entity**: when a nested entity is resolved rooted at itself while carrying an enclosing entity in its root context (such as a parent `host` that this rooted resolution does not build), Den skips the delivery instead of throwing.
+- **Off-chain entity**: naming any other entity — such as a user on `igloo` naming sibling host `iceberg` — throws an error:
 
 ```nix
+# Partial. Inside a user policy on igloo when iceberg is another host.
 receiver = config.den.hosts.x86_64-linux.iceberg;
 ```
 
@@ -191,73 +203,80 @@ den: delivery receiver 'iceberg' is not an entity on the chain of scope '…' �
 `receiver` must name the source entity or one of its ancestors
 ```
 
-A value without an identity (not an entity record) is also an error. To reach
-an entity that is not an ancestor, deliver from a scope that has it as an
-ancestor, or let a [pipe](/guides/quirks-cross-scope/) carry data across.
+Invalid values also throw:
+
+- Passing a non-attrset (such as `receiver = "igloo"`) throws `den: delivery receiver at scope '…' is not an entity record`.
+- Passing a plain attribute set with a non-matching name (such as `receiver = { name = "elsewhere"; }`) throws `den: delivery receiver 'elsewhere' is not an entity on the chain of scope '…'`.
+- Passing a plain attribute set that shares the name of an entity carrying an `id_hash` (such as `receiver = { name = "igloo"; }`) throws a name-collision error (`two host records … share a name but only one carries an id_hash`).
+
+To share data across entities that are not ancestors, deliver from a common ancestor or use a [cross-scope pipe](/guides/quirks-cross-scope/).
 
 ### Scopes without their own entity
 
-Some scopes bind `host` without being a host. The microvm template resolves a
-`microvm-guest` scope under each host, and binds `host` to the real host
-there. That scope has no entity of its own, so the search passes over it. A
-`receiver = host` delivery from a microvm guest lands on the real host.
+Some scopes bind `host` without owning an entity of their own. For example, a routing scope resolved under a host binds `host` to that enclosing host and has no own entity, so the ancestor walk passes over it and `receiver = host` lands on the enclosing host.
 
 ### Guests that rebind `host`
 
-A guest kind can bind `host` to the guest itself, so that host batteries and
-policies treat the guest as a host. Inside that scope, `host` is the guest,
-and `receiver = host` delivers into the guest, not into its parent.
+A guest kind can rebind `host` to the guest itself so host batteries and policies treat the guest like a host. Inside that guest scope, `host` refers to the guest, so `receiver = host` delivers into the guest instead of its parent host.
 
-The guest's delivery must name the parent record. Capture it in the policy
-that resolves the guest, where `host` is still the parent:
+To deliver the guest's configuration into its parent host, capture the parent `host` record in the policy that resolves the guest:
 
 ```nix
-den.schema.guest = {
-  isEntity = true;
-  parent = "host";
-};
+# Partial. Module extending the shared setup above; assumes igloo declares
+# `options.microvm.vms.cuda.config` as `lib.types.deferredModule` (and `den.aspects.cuda.nixos`).
+{ den, lib, ... }:
+let
+  cuda = {
+    name = "cuda";
+    class = "nixos";
+    id_hash = "guest:cuda";
+    aspect = den.aspects.cuda;
+  };
 
-deliverGuest =
-  parent:
-  den.lib.policy.mkPolicy "deliver-guest" (
-    { ... }@args:
-    lib.optionals (!(args ? user) && !(args ? home)) [
-      (den.lib.policy.route {
-        fromClass = "nixos";
-        intoClass = "nixos";
-        collectSubtree = true;
-        reinstantiate = true;
-        path = [ "microvm" "vms" "cuda" "config" ];
-        receiver = parent;   # igloo, not the guest
+  deliverGuest =
+    parent:
+    den.lib.policy.mkPolicy "deliver-guest" (
+      { ... }@args:
+      lib.optionals (!(args ? user) && !(args ? home)) [
+        (den.lib.policy.route {
+          fromClass = "nixos";
+          intoClass = "nixos";
+          collectSubtree = true;
+          reinstantiate = true;
+          path = [ "microvm" "vms" "cuda" "config" ];
+          receiver = parent;   # igloo, not the guest
+        })
+      ]
+    );
+in
+{
+  den.schema.guest = {
+    isEntity = true;
+    parent = "host";
+  };
+
+  den.policies.resolve-guests =
+    { host, ... }:
+    lib.optionals (host.name == "igloo") [
+      (den.lib.policy.resolve.to.withIncludes "guest" [ (deliverGuest host) ] {
+        guest = cuda;
+        host = cuda;
       })
-    ]
-  );
+    ];
 
-den.policies.resolve-guests =
-  { host, ... }:
-  lib.optionals (host.name == "igloo") [
-    (den.lib.policy.resolve.to.withIncludes "guest" [ (deliverGuest host) ] {
-      guest = cuda;
-      host = cuda;
-    })
-  ];
-
-den.schema.host.includes = [ den.policies.resolve-guests ];
+  den.schema.host.includes = [ den.policies.resolve-guests ];
+}
 ```
 
-Here `cuda` is the guest's record. The guest's `nixos` lands at
-`igloo.microvm.vms.cuda.config`, and none of it reaches igloo's own config.
-Users inside the guest see `host = cuda`, so their `user` class and Home
-Manager config reach the guest, and the guest's delivery carries them on to
-igloo's `microvm.vms.cuda`.
+`cuda`'s `nixos` modules land in `igloo.microvm.vms.cuda.config`, while `igloo`'s own NixOS options stay untouched. Any user resolved under `cuda` sees `host = cuda`, so that user's `user` and Home Manager modules deliver into `cuda` first and then travel with `cuda` to `igloo.microvm.vms.cuda.config`.
 
 ## Crossing down: context through `policy.resolve`
 
-Context flows the other way. `policy.resolve` with keys that are not entity
-kinds adds those keys to the current scope's context. Every child scope sees
-them too.
+Context flows downward. Calling `den.lib.policy.resolve` with non-entity keys adds those keys to the current scope's context, and every descendant scope inherits them:
 
 ```nix
+# Partial. Adds to the shared setup above with hosts igloo and iceberg,
+# user tux on both, and "homeManager" in tux's classes.
 den.policies.office-site =
   { host, ... }:
   lib.optional (host.name == "igloo") (den.lib.policy.resolve { site = "office"; });
@@ -269,64 +288,34 @@ den.aspects.tux.includes = [
 ];
 ```
 
-tux on igloo gets `SITE=office`. An aspect that takes `site` only runs where
-`site` is bound, so tux on a host without the policy skips it. This publishes
-data, not modules. It moves no class content. See
-[Enrichment vs entity resolution](/explanation/policies/#enrichment-vs-entity-resolution).
+`tux` on `igloo` gets `SITE = "office"`. `tux` on `iceberg` does not bind `site`, so the include is skipped there. `policy.resolve` publishes context values only — it moves no class modules. See [Enrichment vs entity resolution](/explanation/policies/#enrichment-vs-entity-resolution).
 
-The two batteries below use this. Each is a host-side policy that publishes
-"this host accepts its users' content" as context. `mutual-provider`'s
-delivery, at each user scope, reads it and delivers with `receiver = host` if
-the user's own host published it. For `user-aspects`, den reads it when it
-assembles the host: an accepted user's scope is not a boundary, so its content
-merges into the host as before. The published value is tied to the host's
-identity. A guest nested under an accepting host inherits the context, but its
-users see `host = guest`, which did not publish it, so nothing is delivered
-into a guest that did not opt in.
+`den.batteries.mutual-provider` and `den.batteries.user-aspects` both use this mechanism. Each is a host-side policy that publishes acceptance keyed by the host's `id_hash`. Descendant user scopes read that key: `mutual-provider` emits a `receiver = host` route for provided host-class content, and `user-aspects` lifts accepted user scopes into the host's assembly boundary. Because the key includes the host's `id_hash`, a nested guest that rebinds `host` to itself does not inherit its parent's acceptance.
 
-## mutual-provider and user-aspects
+## `mutual-provider` and `user-aspects`
 
-Two batteries deliver a user's host-class content to its hosts. They differ in
-what they carry and in who chooses.
+Two opt-in batteries let a host accept host-class content (`nixos`, `darwin`, `os`) from its users. They differ in how explicit the user must be and how much the host accepts. Both respect receiver admission rules (`admits`): on a host with `admits.default = "deny"`, place the bare battery record in `admits.allow`, and placing it in `admits.deny` withholds delivery (see [Receiving Content](/explanation/receiving-content/)).
 
 ### `den.batteries.mutual-provider`
 
-Delivers what a user explicitly provides to its hosts:
-`provides.to-hosts` (every host the user is on) and `provides.<host>` (one
-host).
+[`den.batteries.mutual-provider`](/reference/batteries/mutual-provider/) delivers only what a user explicitly writes under `provides.to-hosts` (every host the user is on) or `provides.<host>` (one named host):
 
 ```nix
-den.aspects.tux.provides.to-hosts.nixos.services.openssh.enable = true;
-den.aspects.tux.provides.igloo.nixos.programs.emacs.enable = true;
-```
-
-Only the host-class part (`nixos` on igloo) crosses to the host. Other classes
-in the provided aspect, such as `homeManager`, stay with the user and reach
-the user's home as before. Host to user (`provides.to-users`,
-`provides.<user>`) needs no battery.
-
-Include it on the hosts that should receive what their users provide:
-
-```nix
+# Partial. Adds to the shared setup above.
 den.schema.host.includes = [ den.batteries.mutual-provider ];
+
+den.aspects.tux.provides.to-hosts.nixos.services.openssh.enable = true;
+den.aspects.tux.provides.igloo.nixos.programs.neovim.enable = true;
 ```
 
-While the [transition defaults](#the-transition-defaults) are on, it is also
-on by default. To opt out on one host or on every host, exclude it; the
-exclude covers its default too:
+With `acknowledged = true`, `igloo` enables both `services.openssh` and `programs.neovim`. Without `den.batteries.mutual-provider` (and with `acknowledged = true`), both remain `false`.
+
+Only the host-class part (`nixos` on `igloo`, `darwin` on a Darwin host) crosses to the host. Non-host classes inside `provides.<host>` or `provides.to-hosts` (such as `homeManager`) stay in the user scope and need no battery. Host-to-user provides (`provides.to-users`, `provides.<user>`) also need no battery.
+
+While the [transition defaults](#the-transition-defaults) are active (`acknowledged = false`), `mutual-provider` is enabled by default. Excluding the battery covers its transition default too. However, while the transition defaults are active, `user-aspects`'s transition default still lifts a user's whole host-class output (`provides.to-hosts` included), so excluding `mutual-provider` alone leaves `provides.to-hosts` arriving until you also exclude `user-aspects` or set `acknowledged = true`:
 
 ```nix
-den.aspects.igloo.excludes = [ den.batteries.mutual-provider ];   # one host
-den.schema.host.excludes = [ den.batteries.mutual-provider ];     # every host
-```
-
-Once the transition defaults are off (acknowledged, or after they are
-removed), an excluded host no longer receives `to-hosts` content. While they
-are on, `user-aspects`' default form still lifts the user's whole host-class
-output, `to-hosts` content included, so excluding `mutual-provider` alone
-leaves it arriving. Exclude both to stop it during the transition:
-
-```nix
+# Partial. Stops user provides from reaching igloo even while transition defaults are active.
 den.aspects.igloo.excludes = [
   den.batteries.mutual-provider
   den.batteries.user-aspects
@@ -335,55 +324,50 @@ den.aspects.igloo.excludes = [
 
 ### `den.batteries.user-aspects`
 
-Lets a host accept everything its users produce for it, as before #694. While
-the [transition defaults](#the-transition-defaults) are on, it is on by
-default; include it explicitly to keep it. It carries their
-own `nixos`, `darwin` and `os`, what they include, custom classes they route or
-forward into the host's class, what their policies provide in their own scope,
-and a host-rooted `den.lib.aspects.resolve`. It is opt-in and declared on the
-host side only. A user excluded by `den.schema.user.isolated` stays isolated.
+[`den.batteries.user-aspects`](/reference/batteries/user-aspects/) lets a host accept all host-class output from its users — their own `nixos`, `darwin`, and `os` modules, anything they include, custom classes they route or forward into the host's class, and host-rooted `den.lib.aspects.resolve`. Declare it on a host (for all users or selected users) or on `den.schema.host` (for every host):
 
 ```nix
-den.aspects.igloo.includes = [ den.batteries.user-aspects ];                          # every user on igloo
-den.aspects.igloo.includes = [ (den.batteries.user-aspects { users = [ "tux" ]; }) ]; # only tux
-den.schema.host.includes   = [ den.batteries.user-aspects ];                          # every host, every user
+# Partial. Adds to the shared setup above: igloo accepts every user on igloo.
+den.aspects.igloo.includes = [ den.batteries.user-aspects ];
 ```
 
-With `{ users = [ "tux" ]; }`, pingu's host-class content is not accepted. Including the battery twice, or
-with the same list twice, accepts once. Including it on a user
-(`den.aspects.tux.includes`) or in `den.schema.user.includes` does nothing:
-a user cannot opt itself into a host.
+```nix
+# Partial. Adds to the shared setup above: igloo accepts tux only.
+den.aspects.igloo.includes = [ (den.batteries.user-aspects { users = [ "tux" ]; }) ];
+```
+
+```nix
+# Partial. Adds to the shared setup above: every host accepts every user.
+den.schema.host.includes = [ den.batteries.user-aspects ];
+```
+
+With `{ users = [ "tux" ]; }` and `acknowledged = true`, `tux`'s `nixos` settings reach `igloo` while `pingu`'s stay out. Including `den.batteries.user-aspects` on a user (`den.aspects.tux.includes` or `den.schema.user.includes`) does nothing: a user cannot grant itself access to a host. A user whose kind sets the deprecated `den.schema.user.isolated = true` is not lifted by `user-aspects`.
 
 ### Which one
 
 | Situation | Use |
-|---|---|
-| A user aspect states what it adds to hosts | `mutual-provider` on the host, with `provides.to-hosts` / `provides.<host>` |
-| The host trusts its users' `nixos` / `darwin` / `os` as written | `user-aspects` on the host |
-| Only some users may change the host | `user-aspects { users = [ … ]; }` |
-| A fleet wants the old behaviour everywhere while migrating | `den.schema.host.includes = [ den.batteries.user-aspects ]` |
-| The setting is about the user's own account | the `user` class, no battery |
-| One policy computes a setting per user | `policy.provide { receiver = host; }`, no battery |
-| A host must not take `to-hosts` content | exclude `mutual-provider` on that host |
+| --- | --- |
+| A user explicitly states what to add to hosts | `den.batteries.mutual-provider` on the host with `provides.to-hosts` / `provides.<host>` |
+| The host trusts its users' `nixos` / `darwin` / `os` as written | `den.batteries.user-aspects` on the host |
+| Only selected users may change the host | `den.batteries.user-aspects { users = [ … ]; }` on the host |
+| A fleet keeps pre-0.20 behaviour while migrating | `den.schema.host.includes = [ den.batteries.user-aspects ]` |
+| The setting is for the user's own account | The `user` class (no battery needed) |
+| One policy computes a host setting per user | `den.lib.policy.provide { receiver = host; … }` (no battery needed) |
+| A host must refuse `provides.to-hosts` | Exclude `den.batteries.mutual-provider`, and also exclude `den.batteries.user-aspects` whenever it is active (explicitly or through the transition default) |
 
-The two are independent. With `mutual-provider` excluded and `user-aspects`
-included, a user's `to-hosts` content still arrives through `user-aspects`.
+`mutual-provider` and `user-aspects` are independent: if `mutual-provider` is excluded while `user-aspects` is included, a user's `provides.to-hosts` content still reaches the host through `user-aspects`.
+
+### Quirk values stay where they are emitted
+
+A [quirk](/explanation/quirks-and-pipes/)'s values stay in the scope that emits them. `user-aspects`, `provides.to-hosts` and routes carry class content, not quirk values: with either battery on `igloo`, a `ports` quirk set on `tux` doesn't appear in `igloo`'s own `ports`, and a route whose source or target class is a quirk is an error. To send a user's quirk values to its host, expose them from the user with `pipe.from "ports" [ pipe.expose ]` (see [Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose)). Or read the quirk in the user's own host-class module: under `user-aspects`, `den.aspects.tux.nixos = { ports, ... }: …` reaches `igloo` and sees `tux`'s values.
 
 ## The transition defaults
 
-Content an aspect placed on a user writes to its host's class (`nixos`,
-`darwin`, `os`) stays with the user. That is by design: an aspect can carry
-host-class content for when it is placed on a host, and a home part for when it
-is placed on a user.
+In Den's end state, host-class content (`nixos`, `darwin`, `os`) written on a user aspect stays with the user. That lets one aspect carry both host-class modules (when placed on a host) and home-class modules (when placed on a user) without leaking across scopes.
 
-To give configs time to move, den keeps two transition defaults on every host (and on any nested kind with its own class, such as a
-guest): `den.batteries.user-aspects` and
-`den.batteries.mutual-provider`, each through a default form of its own. With
-them a config behaves as before #694. They stay on until you acknowledge the
-migration (below), or until a den release planned for 2027-01-01 removes
-them. The date names that release; nothing in den reads the clock, so
-updating den is what changes behaviour. A host warns once, listing the
-host-class content that reaches it only through a default:
+To give existing configurations time to migrate, Den keeps two transition defaults active on every host (and any nested entity kind with its own class) until a release planned for **2027-01-01**: a transition-default form of `den.batteries.user-aspects` and a transition-default form of `den.batteries.mutual-provider`. Nothing in Den reads the wall clock; updating to the release that removes them is what changes behaviour.
+
+While the transition defaults are active (`acknowledged = false`), a host evaluates with pre-0.20 behaviour and prints one warning listing every piece of host-class content that reaches it only through a transition default:
 
 ```
 den: igloo receives nixos content only through den's transition default, which ends 2027-01-01:
@@ -392,109 +376,101 @@ den: igloo receives nixos content only through den's transition default, which e
 If the host should have it, include the aspect on the host or add the battery explicitly: `den.schema.host.includes = [ den.batteries.user-aspects ];` for a user's own content, `den.schema.host.includes = [ den.batteries.mutual-provider ];` for `provides.to-hosts`. If it's meant to stay with the user, set `den.migrations.user-host-content.acknowledged = true;` to adopt the new behaviour now. See https://github.com/denful/den/discussions/750.
 ```
 
-Each entry names the nested entity (usually a user) and the aspect that wrote
-the content. The warning covers the host's class only: content in another
-class, such as a custom class a host route collects, changes without an entry
-when the defaults go. Content a
-host also receives another way, such as a `{ host, ... }` function in
-`den.default` that runs at the host scope too, is not listed. Neither is the
-content of a nested entity with its own class, such as a guest that is its own
-host.
+Each line names the nested entity and the aspect that wrote the content. The warning covers the host's own class only; content a host also receives another way (such as a `{ host, ... }` function in `den.default` that runs at host scope too) and content owned by a nested guest with its own class are not listed.
 
 ### Adopting the end state
 
-When every entry is meant to stay with the user, or the host now receives what
-it needs another way, set the migration flag once:
+When every warned item should stay with its user — or you have included `user-aspects` / `mutual-provider` explicitly wherever the host needs it — set the migration flag once:
 
 ```nix
+# Partial. Turns both transition defaults off across the flake.
 den.migrations.user-host-content.acknowledged = true;
 ```
 
-It turns both transition defaults off. Batteries included explicitly still
-apply, and the warning stops. The release that removes the defaults also
-removes the warning and the flag; setting the flag after that release is an
-error that asks you to remove it.
+Setting `acknowledged = true` turns off both transition defaults and stops the warning. Explicitly included batteries continue to apply. The release that removes the transition defaults will also remove the flag (turning it into an error asking you to delete the line).
 
 ### A migration that works both ways
 
-Include the batteries the host should keep, explicitly. That gives the same
-result with the defaults on and after acknowledging, and the host gives no
-warning for that content:
+Include the batteries you want to keep explicitly:
 
 ```nix
+# Partial. Adds to the shared setup above; works with acknowledged = false or true.
 den.schema.host.includes = [
   den.batteries.user-aspects
   den.batteries.mutual-provider
 ];
+
 den.aspects.tux = {
   nixos.boot.kernelModules = [ "own" ];
   provides.to-hosts.nixos.boot.kernelModules = [ "provided" ];
 };
 ```
 
-Both modules reach igloo either way. Then set the acknowledgement; nothing
-changes for that content.
+Both `"own"` and `"provided"` appear in `igloo.boot.kernelModules` with `acknowledged = false` (no transition warning) and with `acknowledged = true`.
 
 ### When the host needs it
 
-1. **Include `den.batteries.user-aspects` on the host**, optionally with
-   `{ users = [ … ]; }`. This keeps the content as written and makes the
-   host's acceptance explicit.
-2. **Use `provides.to-hosts`** or `provides.<host>`, with
-   `den.batteries.mutual-provider` included on the host.
-3. **Move account settings to the `user` class.** `nixos.users.users.tux.*`
-   on tux becomes `user.*`:
-   ```nix
-   den.aspects.tux.user.extraGroups = [ "wheel" ];
-   ```
-4. **Deliver host-wide settings** with `policy.provide { receiver = host; }`
-   ([above](#policyprovide-a-module-for-the-host)), or move them to the host's
-   own aspect (`den.aspects.igloo`).
+Choose one of four ways to keep user-originated host settings after acknowledging:
+
+1. **Accept the user's host-class content explicitly** with `den.batteries.user-aspects` (or `den.batteries.user-aspects { users = [ … ]; }`) on the host.
+2. **Declare explicit host provides** (`provides.to-hosts` or `provides.<host>`) on the user and include `den.batteries.mutual-provider` on the host.
+3. **Move account settings to the `user` class** — `nixos.users.users.tux.*` on `tux` becomes `den.aspects.tux.user.extraGroups = [ "wheel" ];`.
+4. **Deliver computed host settings** with `den.lib.policy.provide { receiver = host; … }` ([above](#policyprovide-a-module-for-the-host)), or move host-wide settings directly onto `den.aspects.igloo`.
 
 ### A user's `policies.to-hosts`
 
-A common older pattern is a user policy that includes host content from the
-user's scope:
+An older pattern wrote a user policy calling `den.lib.policy.include` with `nixos` settings:
 
 ```nix
+# Partial. Adds to the shared setup above.
 den.aspects.tux.policies.to-hosts =
   { host, user, ... }:
   [ (den.lib.policy.include { nixos.services.openssh.enable = true; }) ];
 den.aspects.tux.includes = [ den.aspects.tux.policies.to-hosts ];
 ```
 
-`policy.include` adds the aspect to the scope the policy fires in, which is
-tux's. Its `nixos` stays with tux. Write it as a provide instead, which
-`mutual-provider` delivers when the host includes it:
+`policy.include` adds the aspect in the scope where the policy fires (`tux`'s scope). With `acknowledged = true`, `services.openssh.enable` stays `false` on `igloo` (while with `acknowledged = false` it lands via the transition default with a warning). Replace it with `provides.to-hosts` plus `den.batteries.mutual-provider` on the host:
 
 ```nix
+# Partial. Adds to the shared setup above.
+den.schema.host.includes = [ den.batteries.mutual-provider ];
 den.aspects.tux.provides.to-hosts.nixos.services.openssh.enable = true;
 ```
 
-Or include `den.batteries.user-aspects` on the host.
+Or include `den.batteries.user-aspects` on `igloo`.
 
 ### Known limits
 
-- **A `policy.exclude` from a policy another policy delivers removes
-  nothing.** The exclude effect of a policy that is itself delivered by
-  another policy's `include` is registered when that policy dispatches,
-  after the includes it names were gated, so it takes effect too late. It
-  is the same on releases before #694. Write the exclude on the aspect that
-  includes what it removes (`excludes = [ … ]`), or return it from a policy
-  listed directly in that aspect's `includes`. A later den release fixes it.
+A `den.lib.policy.exclude` returned by a policy that was itself delivered through another policy's `policy.include` removes nothing: it registers after the enclosing scope's includes have already been gated.
 
 ```nix
-# Removes nothing: `ex` is delivered by `outer`'s include.
+# Partial. Adds to the shared setup above with den.aspects.plain defining /etc/plain.
+# Removes nothing: `ex` is delivered inside `outer`'s policy.include.
 den.aspects.igloo.includes = [
   den.aspects.plain
-  (den.lib.policy.mkPolicy "outer" ({ host, ... }: [
-    (den.lib.policy.include
-      (den.lib.policy.mkPolicy "ex" ({ host, ... }: [ (den.lib.policy.exclude den.aspects.plain) ])))
-  ]))
+  (den.lib.policy.mkPolicy "outer" (
+    { host, ... }:
+    [
+      (den.lib.policy.include (
+        den.lib.policy.mkPolicy "ex" ({ host, ... }: [ (den.lib.policy.exclude den.aspects.plain) ])
+      ))
+    ]
+  ))
 ];
+```
 
-# Either of these removes it.
+Write the exclude on the aspect itself (`excludes = [ … ]`) or return it from a policy listed directly in that aspect's `includes`:
+
+```nix
+# Partial. Adds to the shared setup above with den.aspects.plain defining /etc/plain.
+# Removes den.aspects.plain via aspect excludes:
+den.aspects.igloo.includes = [ den.aspects.plain ];
 den.aspects.igloo.excludes = [ den.aspects.plain ];
+```
+
+```nix
+# Partial. Adds to the shared setup above with den.aspects.plain defining /etc/plain.
+# Removes den.aspects.plain via a policy listed directly in includes:
 den.aspects.igloo.includes = [
   den.aspects.plain
   (den.lib.policy.mkPolicy "ex" ({ host, ... }: [ (den.lib.policy.exclude den.aspects.plain) ]))
@@ -503,20 +479,17 @@ den.aspects.igloo.includes = [
 
 ### `isolated` is deprecated
 
-`den.schema.<kind>.isolated = true` is deprecated, and den warns when a kind
-sets it. Every entity already keeps its content to itself, so the flag adds
-nothing for entity scopes. What it still does:
+`den.schema.<kind>.isolated = true` is deprecated and emits a warning. Every entity scope already keeps its content to itself, so `isolated = true` is no longer needed for entity scopes. What it still does:
 
-- It keeps the kind's content out of its ancestors, also for a scope of that
-  kind that has no entity of its own.
-- It never blocks a delivery that names its receiver. Those still cross.
-- Content of an isolated kind that no delivery carries stays with that kind,
-  without a transition-default warning, as before.
+- Keeps content out of ancestors even on a kind scope with no own entity, and prevents `den.batteries.user-aspects` from lifting that kind's scopes.
+- Never blocks an explicit delivery with `receiver` (so the built-in `user` class and `policy.provide { receiver = host; }` still cross).
+- Suppresses transition-default warnings for content left behind in that kind.
 
 ## See also
 
-- [Where Does My Config Land?](/explanation/where-config-lands/): scope rules for each class
+- [Where Does My Config Land?](/explanation/where-config-lands/) — class delivery rules per scope
+- [Receiving Content](/explanation/receiving-content/) — `admits` and `policyEnforcement` on receiving hosts
 - [Choosing a Mechanism](/explanation/choosing-a-mechanism/)
-- [Policies](/explanation/policies/) and the [policy effects reference](/reference/policies/#policy-effects)
+- [Policies](/explanation/policies/) and [Policy effects](/reference/policies/#policy-effects)
 - [Host↔User Mutual Config](/guides/mutual/)
 - [Batteries reference](/reference/batteries/)

@@ -1,498 +1,204 @@
 ---
 title: Configure Aspects
-description: Owned configs, includes, nested aspects, and den.default.
+description: Configure an entity with class modules, includes, nested aspects, and shared defaults.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside } from "@astrojs/starlight/components";
 
-<Aside title="Source" icon="github">
-[`nix/lib/aspects`](https://github.com/denful/den/tree/main/nix/lib/aspects) ·
-[`aspects definition`](https://github.com/denful/den/tree/main/modules/aspects/definition.nix) ·
-[`example aspects`](https://github.com/denful/den/tree/main/modules/aspects/batteries) ·
-</Aside>
+Add configuration to an entity’s named aspect. Use class keys such as `nixos` or `homeManager` for its modules, and `includes` to bring in a reusable aspect.
 
-# Den created aspects.
-
-<Aside icon="nix" title="Nix Classes">
-
-An aspect is an attrset that contains modules of different Nix `class`.
-
-```nix
-gaming = { nixos = ...; homeManager = ...; hjem = ...; darwin = ...; }
-```
-
-Such an attrset is an [**aspect**](https://dendrix.denful.dev/Dendritic.html) because it lets you configure a single cross-cutting concern (`gaming`) over different configuration domains.
-
-Nix classes are NOT an artificial concept created by Den. There are [many nix classes in the wild](https://github.com/search?q=language%3ANix+%28%22+class+%3D+%22+AND+%22evalModules%22%29&type=code), the most common are [`nixos`](https://github.com/search?q=repo%3ANixOS%2Fnixpkgs+%22class+%3D+%5C%22nixos%5C%22%22&type=code), [`darwin`](https://github.com/nix-darwin/nix-darwin/blob/da529ac9e46f25ed5616fd634079a5f3c579135f/eval-config.nix#L81), [`homeManager`](https://github.com/nix-community/home-manager/blob/5be5d8245cbc7bc0c09fbb5f38f23f223c543f85/nixos/common.nix#L27).
-</Aside>
-
-Den **automatically** creates an aspect for each of your host/user/home defintions. For example, with the following definitions:
-
-```nix "homeManager" "hjem" "maid" "x86_64-linux"
-den.hosts.x86_64-linux.igloo.users = {
-  tux = {
-    classes = [ "homeManager" "hjem" ];
-  };
-  pingu = {
-    classes = [ "maid" ];
-  };
-};
-```
-
-Den will create the following aspects for you, each with empty owned-config
-keys for the entity's classes:
-
-```nix "nixos" "homeManager" "hjem" "maid"
- den.aspects.igloo = {
-   nixos = {}; # `host.class` was derived from the host platform
- };
-
- den.aspects.tux = {
-   homeManager = {};
-   hjem = {};
- };
-
- den.aspects.pingu = {
-  maid = {};
- };
-```
-
-These are plain attrsets — the pipeline makes them context-aware
-automatically. See [Parametric Aspects](/explanation/parametric/) for how
-aspects receive `host`/`user`/`home` context.
+The examples add modules to an existing Den configuration. For a working starting point, build the [Minimal template](/tutorials/minimal/).
 
 ## Aspect Basics
 
-In addition to per-class modules, an aspect has an `includes` list referencing other aspects, and can hold nested aspects under keys of its own:
+Den generates an aspect stub for each declared host, standalone home, and user listed on a host. A NixOS host named `laptop` gets an empty `nixos` module under `den.aspects.laptop`. Add a module under that key to configure the host. A shared user entry alone does not create a stub. See the [Aspects reference](/reference/aspects/#auto-generation) and [Host-qualified aspects](/explanation/entities/#host-qualified-aspects) for the lookup rules.
+
+This example adds Git through a reusable aspect. Only the host that includes `tools` gets its package.
 
 ```nix
-{ den, ... }: {
-  den.aspects.laptop = {
-    # Owned configs per class
-    nixos = { pkgs, ... }: {
-      environment.systemPackages = [ pkgs.git ];
-    };
-    darwin.nix-homebrew.enable = true;
-    homeManager.programs.starship.enable = true;
-
-    # Dependencies
-    includes = [
-      den.batteries.primary-user
-      den.aspects.gaming.emulation
-    ];
+# Partial. Import into a Den configuration that declares the laptop host.
+{ den, ... }:
+{
+  den.aspects.tools.nixos = { pkgs, ... }: {
+    environment.systemPackages = [ pkgs.git ];
   };
 
-  den.aspects.gaming = {
-    darwin = ...;
-    nixos = ...;
-    emulation = {
-      darwin = ...;
-      nixos = ...;
-    };
+  den.aspects.laptop = {
+    includes = [ den.aspects.tools ];
+    nixos = [
+      { networking.hostName = "laptop"; }
+      { environment.etc.local.text = "yes"; }
+    ];
   };
 }
 ```
+
+In `nixosConfigurations.laptop.config`, the hostname is `"laptop"`, the file at `environment.etc.local` has text `"yes"`, and `environment.systemPackages` contains Git.
 
 ## Owned Configs
 
-Attributes named after a Nix class (`nixos`, `darwin`, `homeManager`, or any
-custom class) are referred by this documentation as **owned configs**.
-
-They are just a regular Nix module:
-
-- **Attrset Module**: plain and simple configuration.
-- **Function Module**: taking module arguments (`{ config, pkgs, lib, ... }: { }`).
-- **List of Modules**: each element is a module of either form, or a path.
-
-```nix
-# Attrset form
-den.aspects.laptop.nixos.networking.hostName = "laptop";
-
-# Function form
-den.aspects.laptop.nixos = { pkgs, ... }: {
-  environment.systemPackages = [ pkgs.git ];
-};
-
-# List form
-den.aspects.laptop.nixos = [
-  ./laptop/power.nix
-  { services.fwupd.enable = true; }
-];
-```
+A module written under a class key is part of the aspect’s owned configuration. A class key accepts a Nix module as an attribute set or a function, or a list of modules as above. To bring an existing NixOS file into the configuration, add its path as an element of the `nixos` list or use a module’s `imports` list. See [Class Modules](/explanation/class-modules/) for module arguments.
 
 ## Includes
 
-`includes` is a list of aspects used to declare dependencies between aspects.
-
-Unlike other Nix libraries that use stringly-typed "tags" to define requirements,
-Den uses real aspect references, these can be type-checked by the Nix module system.
+Use an aspect reference, an inline aspect, or a policy in `includes`. A parametric aspect takes named arguments from the context. In this example `host.hasVpn` is a custom field on your host declaration. The aspect adds `WORK_VPN` only where that field is true.
 
 ```nix
-den.aspects.workstation.includes = [
-  # Reference another aspect (its full DAG is included)
-  den.aspects.dev-tools
+# Partial. Declare hosts with the boolean hasVpn field.
+den.aspects.tools.work-vpn = { host, ... }:
+  lib.optionalAttrs host.hasVpn {
+    nixos.environment.variables.WORK_VPN = "enabled";
+  };
+
+den.schema.host.includes = [ den.aspects.tools.work-vpn ];
+```
+
+A static include can take `class` and `aspect-chain`. Den supplies the class currently being resolved and the chain of aspects leading to this include.
+
+```nix
+# Partial. Add to the module that configures your NixOS laptop.
+den.aspects.laptop.includes = [
+  ({ class, aspect-chain }: { ${class}.environment.etc.resolved-class.text = class; })
 ];
 ```
 
-It is important to note the three kinds of values that Den distinguishes
-as part of an includes list:
+The NixOS configuration sets `environment.etc.resolved-class.text` to `"nixos"`.
 
-1. Static (plain attribute set): `{ nixos.foo = ...; }`
-2. Static (aspects leaf): `{class, aspect-chain}: { ${class}.foo = ...; }`
-3. Parametric (any other function): `{ host, user }: { ${host.class}.foo = ...; }`
-
-`(1)` and `(2)` are termed *static aspects* and are the terminal leafs of aspects DAG.
-`(1)` provides configuration unconditionally, and `(2)` gets access to the `class` that is
-being resolved and an `aspect-chain` that lead to the current aspect (most recent last).
-
-
-`(3)` is a more interesting kind of aspect that is used by Den to pass host/user defitions
-into these functions, so they can inspect the host features and provide
-configuration accordingly.
-
+See [Parametric Aspects](/explanation/parametric/) for argument binding and [Policy Activation](/explanation/policy-activation/) for activating a policy.
 
 ## Nested aspects
 
-Any key on an aspect that is not a class key or a structural key (`includes`,
-`excludes`, `meta`, `policies`, …) is a nested aspect, reachable as
-`den.aspects.<aspect>.<name>`:
+Define a nested aspect under its parent, then include it by its full path. Class keys and quirk keys carry their own content. Use [reserved keys](/reference/aspects/#reserved-keys) for metadata outside normal dispatch.
 
 ```nix
-den.aspects.tools.editors = {
-  homeManager.programs.helix.enable = true;
-  homeManager.programs.vim.enable = true;
+# Partial. Import alongside an existing host declaration.
+den.aspects.foo = {
+  nixos.environment.etc.from-parent.text = "yes";
+  bar.nixos.environment.etc.from-child.text = "yes";
+  bar.baz.nixos.environment.etc.from-grandchild.text = "yes";
 };
-
-# Used elsewhere:
-den.aspects.alice.includes = [ den.aspects.tools.editors ];
 ```
-
-Nested aspects can also be parametric functions:
-
-```nix
-den.aspects.alice.work-vpn = { host, user, ... }:
-  lib.optionalAttrs host.hasVpn {
-    nixos.services.openvpn.servers.work.config = "...";
-  };
-```
-
-`host.hasVpn` is an attribute you set on the host, not a built-in one; see
-[Freeform attributes](/explanation/entities/#freeform-attributes).
-
-Older configurations write `den.aspects.<aspect>.provides.<name>` (or
-`._.<name>`). That nesting still works and yields the same aspect at
-`den.aspects.<aspect>.<name>`, but it is legacy; write the direct form. The
-cross-entity keys `to-users`, `to-hosts`, and `<host>` on a user aspect
-(below) are the exception: they are read only from `provides`.
 
 ### Naming and inclusion
 
-In `den.aspects.<path>`, every segment is a name you choose, nested to any
-depth. This is a valid aspect:
+Choose the path you want to apply. For the example above:
 
-```nix
-den.aspects.foo.bar.baz.nixos = { config, ... }: { /* ... */ };
-```
+| Included value | File it adds |
+| --- | --- |
+| `den.aspects.foo` | `from-parent` |
+| `den.aspects.foo._` or `den.aspects.foo.provides` | `from-child` |
+| `den.aspects.foo.bar.baz` | `from-grandchild` |
 
-Declaring an aspect does not apply it. It reaches a host only when the host's
-resolution tree includes it, by one of these routes:
+Including the parent applies its own configuration and explicit includes.
+Including `foo._` or `foo.provides` selects only the direct children defined
+as ordinary keys on `foo`. To select the direct children of `bar`, include
+`den.aspects.foo.bar._`.
 
-```nix
-# 1. From the host's own aspect
-den.aspects.<host>.includes = [ den.aspects.foo.bar.baz ];
+Add the reference to the entity’s own aspect to apply it there. Use `den.schema.host.includes` to apply it to hosts as a kind. A [policy](/reference/policies/) can also include it for matching contexts.
 
-# 2. From a policy that injects it, activated somewhere in the tree
-den.policies.<policy> = { host, ... }: [ (den.lib.policy.include den.aspects.foo.bar.baz) ];
-den.schema.host.includes = [ den.policies.<policy> ];
-
-# 3. For every host, through the host kind
-den.schema.host.includes = [ den.aspects.foo.bar.baz ];
-
-# 4. Globally, for every host, user, and home
-den.default.includes = [ den.aspects.foo.bar.baz ];
-```
-
-Including a parent does not include its children. To include all of an
-aspect's direct children at once, include `den.aspects.<aspect>._`:
-
-```nix
-den.aspects.foo = {
-  nixos = { /* not included by foo._ */ };
-  bar.nixos = { /* included */ };
-  bar.baz.nixos = { /* not included: a grandchild */ };
-};
-
-den.aspects.<host>.includes = [ den.aspects.foo._ ];
-```
-
-`<aspect>._` includes each depth-1 child aspect, including legacy
-`provides` children, and nothing else: not the aspect's own class keys, and
-not grandchildren (use `den.aspects.foo.bar._` for those). The same `_` used
-as an attribute path, as in `den.aspects.<aspect>._.<name>`, is the legacy
-alias for `provides.<name>`.
+A child defined only under `provides` or `_` stays outside that collection.
+Include it by name, using `den.aspects.foo.<name>` or
+`den.aspects.foo._.<name>`. Use direct nesting for new sub-aspects. The
+routing keys below use `provides`.
 
 ## Cross-entity provides
 
-Three special `provides` keys route configuration across entity boundaries.
-They fire automatically during the tree walk — no manual policy wiring needed:
+A host aspect can use `provides.to-users` for its users, or `provides.<user>` for one of them. A user aspect can use `provides.to-hosts` or `provides.<host>` for settings destined for a host. Include `den.batteries.mutual-provider` on the receiving host to accept that user-to-host delivery explicitly.
 
 ```nix
+# Partial. Declare igloo's users alice and tux with the Home Manager class.
+den.default.homeManager.home.stateVersion = "25.11";
 den.aspects.igloo = {
-  # Deliver to ALL users on this host
-  provides.to-users = { user, ... }: {
-    homeManager.programs.helix.enable = user.name == "alice";
-  };
-
-  # Deliver to a specific user by name
-  provides.alice.homeManager.programs.vim.enable = true;
+  includes = [ den.batteries.mutual-provider ];
+  provides.to-users.homeManager.home.sessionVariables.FROM_HOST = "all";
+  provides.alice.homeManager.home.sessionVariables.FROM_NAMED_HOST = "alice";
 };
 
-den.aspects.tux = {
-  # Deliver to ALL hosts this user lives on
-  provides.to-hosts = { host, ... }: {
-    nixos.programs.nh.enable = host.name == "igloo";
-  };
-
-  # Deliver to a specific host by name
-  provides.igloo.nixos.programs.emacs.enable = true;
-};
+den.aspects.tux.provides.to-hosts.nixos.environment.etc.from-user.text = "tux";
+den.aspects.tux.provides.igloo.nixos.environment.etc.from-named-user.text = "igloo";
 ```
 
-<Aside>
-For new configurations, prefer `den.policies` with explicit `policy.include`
-for cross-entity delivery — it's more flexible and explicit. The `provides`
-patterns above are a permanent API for existing usage.
-</Aside>
+Both users get `FROM_HOST`. Alice also gets `FROM_NAMED_HOST`. The two files from `tux` land in `igloo`’s NixOS configuration. With transition defaults off, those files stay out of the host configuration if it accepts neither delivery. See [Crossing Scopes](/explanation/crossing-scopes/) for the compatibility transition and other ways to deliver content.
 
 ## Global Defaults
 
-`den.default` is a special aspect applied to every host, user, and home:
+Use `den.default` for configuration shared across the built-in host, user, and home scopes. Use `den.schema.host.includes` when an aspect should be attached to hosts as a kind. The context supplies a function’s arguments, and the scope determines where its modules land. See [Where Does My Config Land?](/explanation/where-config-lands/) for how those scopes affect delivery.
 
-```nix
-{
-  den.default = {
-    nixos.system.stateVersion = lib.mkDefault "25.11";
-    homeManager.home.stateVersion = lib.mkDefault "25.11";
-    includes = [
-      den.batteries.define-user
-      den.batteries.inputs'
-    ];
-  };
-}
-```
+<Aside type="caution">
+A function taking `{ host, ... }` in `den.default.includes` runs in the host scope and again in each of that host’s user scopes. When the host accepts user-scope OS content, including through the transition default, each run can contribute to the same NixOS configuration. An option that allows only one definition, such as `boot.kernelPackages`, then fails with “is defined multiple times.”
+
+For host-only settings, put the function in `den.schema.host.includes`. You can also use a static aspect in `den.default` and take `host` in its class module, as in `nixos = { host, ... }: { … };`. Den emits the static module once.
+</Aside>
 
 ### `stateVersion`: fleet-wide or per host
 
-`stateVersion` records which NixOS (or Home Manager) release a machine's
-stateful data was first created under; modules read it to keep defaults such
-as a database's major version or a service's data path from changing under
-data that already exists. Where you set it is a choice, and each has a cost:
+Keep the state version appropriate to the configuration you are migrating. The [NixOS option reference](https://nixos.org/manual/nixos/stable/options.html#opt-system.stateVersion) and [Home Manager manual](https://nix-community.github.io/home-manager/index.xhtml#sec-install-standalone) explain how the setting preserves existing data and defaults.
 
-- **Per host** matches what each machine actually holds, and it is the
-  conservative choice when you bring existing machines into Den. The cost is
-  that one aspect can produce slightly different configuration on two hosts,
-  because nixpkgs defaults differ between `stateVersion` values.
-- **Fleet-wide in `den.default`** gives every host the same defaults, so an
-  aspect behaves the same everywhere. A host installed later is fine with the
-  older value -- an older `stateVersion` on a fresh install is supported.
-  The cost is the other direction: a host whose data predates the global
-  value must not inherit it, and changing the global value moves every host
-  at once, so read the release notes first.
+Set a value per host when bringing existing machines into Den. This preserves each machine’s defaults for stateful services, which can vary across the fleet. A fleet-wide value in `den.default` gives fresh installs uniform defaults and can use an older value than the release they run.
 
-Setting the fleet value with `lib.mkDefault`, as above, lets you mix the two;
-a host pins its own value in its aspect:
+<Aside type="caution">
+Pin the existing value on any machine whose state predates the shared value. Raising the shared value changes the defaults on every machine that inherits it. Review the release notes and check each machine’s state before changing that value.
+</Aside>
+
+Use `lib.mkDefault` for a shared value that individual machines can override.
 
 ```nix
+# Partial. Set values appropriate to your installations.
+den.default.nixos.system.stateVersion = lib.mkDefault "25.11";
+den.default.homeManager.home.stateVersion = lib.mkDefault "25.11";
 den.aspects.old-server.nixos.system.stateVersion = "23.11";
 ```
 
-Without `lib.mkDefault`, the two plain definitions conflict and evaluation
-fails with `The option 'system.stateVersion' has conflicting definition values`.
+Other NixOS hosts get `"25.11"` in this example, and `old-server` keeps `"23.11"`. Two conflicting values at the same Nix module priority produce an error.
 
 #### Requiring a value per host
 
-Leaving `stateVersion` out of `den.default` does not make it required: NixOS
-gives `system.stateVersion` a default, so a host that never sets it gets the
-current release and only a "system.stateVersion is not set" warning. To make a
-missing value an error, declare it on the host and route it into the class:
+NixOS supplies its own fallback for an unset `system.stateVersion`. To require an explicit value on every Den host that uses this NixOS aspect, declare a schema option without a default and consume it from the host’s context.
 
 ```nix
+# Partial. Set stateVersion for each host receiving this aspect.
+den.aspects.required-state-version = { host, ... }: {
+  nixos.system.stateVersion = host.stateVersion;
+};
 den.schema.host = { lib, ... }: {
   options.stateVersion = lib.mkOption { type = lib.types.str; };
+  config.includes = [ den.aspects.required-state-version ];
 };
-
-den.default.includes = [
-  ({ host, ... }: { nixos.system.stateVersion = host.stateVersion; })
-];
 
 den.hosts.x86_64-linux.igloo.stateVersion = "24.11";
 ```
 
-A host declared without it fails to evaluate, naming the host:
-``the option `den.hosts.x86_64-linux.igloo.stateVersion' is used but not defined``.
-
-To use flake inputs inside class modules (`inputs` as a module argument, an
-input's NixOS module, home-manager `extraSpecialArgs`), see
-[Flake inputs and specialArgs](/explanation/class-modules/#flake-inputs-and-specialargs).
-
-<Aside type="caution">
-Owned configs from `den.default` are deduplicated across pipeline stages, so
-they land once. Parametric functions in `den.default.includes` are not: every
-context stage whose context has the function's arguments calls it, and each
-call is a separate instance. Dispatch goes by argument shape, and a context
-matches when it has *at least* those arguments:
-
-- `{ host }` runs in the host context **and** in every user context on that
-  host, because a user context also carries `host`;
-- `{ host, user }` runs only in user contexts.
-
-A user context's `nixos`/`darwin`/`os` content also reaches its host
-([#694](https://github.com/denful/den/issues/694)). So a `{ host }` function in
-`den.default.includes` that sets host options lands once for the host plus once
-per user, and an option that must be defined once (`boot.kernelPackages`, for
-example) fails with "is defined multiple times". To deliver host content once:
-
-- put host-only parametric aspects in `den.schema.host.includes`, or
-- keep the aspect static and take `host` in the class module:
-  `nixos = { host, ... }: { … };`.
-
-Write your includes as bare functions — no extra wrapper is needed.
-(`den.lib.take.exactly` is deprecated.)
-</Aside>
+`igloo` gets `"24.11"`. Evaluating the class module for a host that omits the field fails with an option error naming that host’s `stateVersion`.
 
 ## Aspect Meta-Data
 
-Aspects have a `meta` submodule that can be used to attach meta-data
-at the aspect-level.
-
-This is useful for [introspection, for example](https://github.com/denful/den/commit/809834982bb92e77228c91b9c24be8b17c06dfd3), using some key to filter out aspects
-or communicate information about aspects to other tooling like graph generators.
-
-Since `.meta` is a freeformType you can add any custom attribute or import a module on it.
-
-The following are default `meta.*` attributes defined by Den:
-
-```nix
-aspect.name # "igloo", the submodule name
-aspect.meta.loc   # the location [ "den" "aspects" "igloo" ] from where name is derived.
-aspect.meta.name  # "den.aspects.igloo" derived from loc
-aspect.meta.file  # the last file where this aspect was defined.
-aspect.meta.self  # a reference to the aspect module `config`.
-```
-
-You can access meta values by referencing an aspect:
-
-```nix
-den.aspects.igloo.meta.name
-```
-
-Or if an aspect needs to access its own meta data as part of its parametric functor,
-it can do something like:
-
-```nix
-den.aspects.foo =
-  { config, lib, ... }: # module args to access `config.meta`
-  {
-    meta.foo = "bar";
-    __functor = self: ctx:
-      if config.meta.foo == "bar"
-      then { } # do nothing, skip.
-      else {
-        includes = lib.filter (i: someCondition i) self.includes;
-      };
-  }
-```
-
-Beyond freeform metadata, `meta` carries pipeline-meaningful fields —
-`handleWith` (constraints: exclude/substitute/filter aspects in the
-subtree), `collisionPolicy` (flat-form class modules), and
-`guard`/`aspects` (conditional aspects). See
-[Structural Introspection & Constraints](/explanation/structural-introspection/)
-and the [aspects reference](/reference/aspects/#metahandlewith).
+Use the freeform `meta` submodule for data about the aspect. Den sets `meta.self` to the aspect’s configuration, `meta.loc` to its option path as a list, `meta.name` to the dotted form of that path, and `meta.file` to the file of the last definition. The [Aspects reference](/reference/aspects/#metahandlewith) describes metadata that the pipeline interprets.
 
 ## Aspect Custom Submodule
 
-In case an aspect needs a custom submodule, it can be added this way:
+Use the module-function form to declare an aspect’s own options or imports. Den treats `options` and `imports` in a plain aspect attribute set as freeform keys. For example, declare an editor option, attach ownership metadata, and use both in a class module.
 
 ```nix
-# User aspect `tux`
-den.aspects.tux =
-  { config, ... }: # The function-args style is required for `imports` not to be interpreted as an Aspect class.
-  {
-    imports = [
-      {
-        options = {
-          default-key = lib.mkOption {
-            type = with lib.types; str;
-          };
-          keygrip = lib.mkOption {
-            type = with lib.types; str;
-          };
-        };
-      }
-    ];
-
-  default-key = "Hello World!";
-  keygrip = "Hello World!";
-}
-```
-
-And then, you can refer to `tux` aspect from other aspects:
-
-```nix
+# Partial. Import alongside an existing laptop host.
 { den, ... }:
 {
-  den.aspects.igloo = {
-    homeManager =
-      { config, ... }:
-      {
-        programs = {
-          gpg = {
-            enable = true;
-            settings.default-key = den.aspects.tux.default-key; # Access the `tux` aspect statically
-          };
-        };
+  den.aspects.tools = { config, lib, ... }: {
+    options.editor = lib.mkOption {
+      type = lib.types.str;
+      default = "vim";
+    };
 
-        services = {
-          gpg-agent = {
-            enable = true;
-            enableSshSupport = true;
-            sshKeys = [
-              den.aspects.${config.home.username}.keygrip # Access the current user aspect dynamically
-            ];
-          };
-        };
-      };
+    config.meta.owner = "desktop";
+    config.nixos.environment.variables.EDITOR = config.editor;
+    config.nixos.environment.variables.ASPECT_OWNER = config.meta.owner;
   };
+
+  den.aspects.laptop.includes = [ den.aspects.tools ];
 }
 ```
+
+`laptop` gets `EDITOR = "vim"` and `ASPECT_OWNER = "desktop"`. Other aspects can read the declared value as `den.aspects.tools.editor`.
 
 ## Aspect Fixed-Point
 
-Aspects are fixed-point, meaning that they can reference themselves, as such:
-
-```nix
-{
-  den.aspects.igloo =
-    {config,...}: # Here, `config` represents the aspect `igloo` itself.
-    {
-      meta = {
-        default-key = "Hello World!";
-      };
-
-      homeManager = {
-        programs = {
-          gpg = {
-            enable = true;
-            settings.default-key = config.meta.default-key;
-          };
-
-          git = {
-            enable = true;
-            settings.signing.key = config.meta.default-key;
-          };
-        };
-      };
-    };
-}
-```
+In the outer module function above, `config` contains the aspect’s options and metadata. A NixOS module function inside `nixos` receives the target NixOS `config`. See [Class Modules](/explanation/class-modules/#flake-inputs-and-specialargs) for arguments such as flake inputs and `specialArgs`.

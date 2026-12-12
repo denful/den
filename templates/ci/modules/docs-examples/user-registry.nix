@@ -176,5 +176,184 @@ in
         };
       }
     );
+
+    # An unlisted registry entry without `hosts` contributes nothing to any host.
+    test-unlisted-entry-adds-to-no-host = denTest (
+      { den, ... }:
+      {
+        den.users.unlisted.shell = "zsh";
+        den.hosts.${h}.igloo.users.tux = { };
+        expr = builtins.attrNames (usersOf den "igloo");
+        expected = [ "tux" ];
+      }
+    );
+
+    # Reading `den.users`: attrset/list merges, mkBefore/mkAfter, absence of host-only/schema-default/mkIf-false entries,
+    # mkIf-false field listed but throwing on read, weaker whole-entry mkDefault absent, function entry reading name,
+    # list element wrapper kept in den.users & freeform host list vs discharged on declared listOf option, and shape conflict.
+    test-reading-den-users-rules = denTest (
+      { den, ... }:
+      {
+        imports = [
+          {
+            den.schema.user.imports = [
+              {
+                options.schemaOnly = lib.mkOption {
+                  type = lib.types.str;
+                  default = "from-schema";
+                };
+                options.declaredList = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                };
+              }
+            ];
+            den.hosts.${h}.igloo.users.tux.hostOnly = "from-host";
+            den.users.tux = {
+              nested.a = 1;
+              groups = [ "mid" ];
+              declaredList = [ (lib.mkForce "x") ];
+              freeList = [ (lib.mkForce "x") ];
+              falseField = lib.mkIf false "nope";
+            };
+            den.users.ghost = lib.mkIf false { shell = "zsh"; };
+            den.users.prioUser = lib.mkDefault { weakOnly = "w"; };
+            den.users.fnUser =
+              { name, host, ... }:
+              {
+                motd = "hi ${host.name}";
+                label = name;
+              };
+            den.users.conflictUser.x = {
+              a = 1;
+            };
+          }
+          {
+            den.users.tux = {
+              nested.b = 2;
+              groups = lib.mkMerge [
+                (lib.mkBefore [ "first" ])
+                (lib.mkAfter [ "last" ])
+              ];
+            };
+            den.users.prioUser = {
+              strong = "s";
+            };
+            den.users.conflictUser.x = [ 1 ];
+          }
+        ];
+
+        expr = {
+          nested = den.users.tux.nested;
+          groups = den.users.tux.groups;
+          hasHostOnly = den.users.tux ? hostOnly;
+          hasSchemaOnly = den.users.tux ? schemaOnly;
+          hasGhost = den.users ? ghost;
+          hasFalseField = den.users.tux ? falseField;
+          readFalseFieldFails = !(builtins.tryEval (den.users.tux.falseField or "fallback")).success;
+          hostHasFalseField = (tux den "igloo") ? falseField;
+          regDeclaredElemType = (builtins.head den.users.tux.declaredList)._type or null;
+          hostDeclaredList = (tux den "igloo").declaredList;
+          hostFreeListElemType = (builtins.head (tux den "igloo").freeList)._type or null;
+          wholePrioHasWeak = den.users.prioUser ? weakOnly;
+          wholePrioStrong = den.users.prioUser.strong;
+          fnLabel = den.users.fnUser.label;
+          shapeConflictFails = !(builtins.tryEval den.users.conflictUser.x).success;
+        };
+        expected = {
+          nested = {
+            a = 1;
+            b = 2;
+          };
+          groups = [
+            "first"
+            "mid"
+            "last"
+          ];
+          hasHostOnly = false;
+          hasSchemaOnly = false;
+          hasGhost = false;
+          hasFalseField = true;
+          readFalseFieldFails = true;
+          hostHasFalseField = false;
+          regDeclaredElemType = "override";
+          hostDeclaredList = [ "x" ];
+          hostFreeListElemType = "override";
+          wholePrioHasWeak = false;
+          wholePrioStrong = "s";
+          fnLabel = "fnUser";
+          shapeConflictFails = true;
+        };
+      }
+    );
+
+    # A custom declared list type such as lib.types.uniq (listOf str) refuses two plain lists at the
+    # same priority, while priorities (mkDefault) still apply.
+    test-uniq-list-refuses-plain-both = denTest (
+      { den, ... }:
+      {
+        den.schema.user.imports = [
+          {
+            options.roles = lib.mkOption {
+              type = lib.types.uniq (lib.types.listOf lib.types.str);
+              default = [ ];
+            };
+          }
+        ];
+        den.users.tux.roles = [ "wheel" ];
+        den.hosts.${h}.igloo.users.tux.roles = [ "video" ];
+        expr = (tux den "igloo").roles;
+        expectedError = {
+          type = "ThrownError";
+          msg = "defined multiple times while it's expected to be unique";
+        };
+      }
+    );
+
+    test-uniq-list-allows-default-override = denTest (
+      { den, ... }:
+      {
+        den.schema.user.imports = [
+          {
+            options.roles = lib.mkOption {
+              type = lib.types.uniq (lib.types.listOf lib.types.str);
+              default = [ ];
+            };
+          }
+        ];
+        den.users.tux.roles = lib.mkDefault [ "wheel" ];
+        den.hosts.${h}.igloo.users.tux.roles = [ "video" ];
+        expr = (tux den "igloo").roles;
+        expected = [ "video" ];
+      }
+    );
+
+    # A declared option under den.users keeps its own type and coexists as a key beside users.
+    test-declared-option-coexists-with-users = denTest (
+      { den, ... }:
+      {
+        options.den.users.registry = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
+        };
+        config = {
+          den.users.registry.alice = "alice@example.com";
+          den.users.tux.shell = "zsh";
+          expr = {
+            keys = builtins.sort (a: b: a < b) (builtins.attrNames den.users);
+            alice = den.users.registry.alice;
+            tuxShell = den.users.tux.shell;
+          };
+          expected = {
+            keys = [
+              "registry"
+              "tux"
+            ];
+            alice = "alice@example.com";
+            tuxShell = "zsh";
+          };
+        };
+      }
+    );
   };
 }

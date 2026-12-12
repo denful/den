@@ -1,0 +1,41 @@
+---
+title: "den.batteries.user-quirks"
+description: "Take users' quirk values on their host."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A host takes its users' quirk values: each user's values are exposed up to the
+host, and the host's own pipe decides their shape. With
+[`pipe.withProvenance`](/reference/quirks/#pipewithprovenance) in the host's
+pipe, each value carries the user it came from. It replaces an expose policy on
+each user (see [Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose)).
+
+```nix
+# Partial. Add to a Den module.
+# igloo takes every user's preserveHome values
+den.aspects.igloo.includes = [
+  (den.batteries.user-quirks { quirks = [ "preserveHome" ]; })
+];
+
+# igloo takes tux's preserveHome values only
+den.aspects.igloo.includes = [
+  (den.batteries.user-quirks { quirks = [ "preserveHome" ]; users = [ "tux" ]; })
+];
+
+# igloo takes every quirk from every user
+den.aspects.igloo.includes = [ den.batteries.user-quirks ];
+```
+
+Both arguments are optional: left out means every quirk or every user, and
+`[ ]` means none. `users` names Den users, as in
+`den.hosts.x86_64-linux.igloo.users.tux`, not OS login names. Declare it on the
+host; included on a user, it does nothing. It honours the host's
+[`admits`](/explanation/receiving-content/): with the battery in `admits.deny`,
+the host takes nothing.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/user-quirks.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/user-quirks.nix)
+</Aside>
+
+[All batteries](/reference/batteries/)

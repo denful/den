@@ -1,0 +1,207 @@
+---
+title: Debug Configurations
+description: Inspect the generated configuration, check policy effects, and trace the context Den binds.
+---
+
+Start with the option you expected to change. Inspect the generated
+configuration first, then inspect the entity, policy, or aspect that
+should have supplied the value.
+
+Use the following module in a scratch flake that imports
+`inputs.den.flakeModule` and has a `nixpkgs` input. Start from
+the [Minimal template](/tutorials/minimal/) and replace its sample configuration
+with this fixture if you need a separate flake. In a Git flake, stage new
+files with `git add` so Nix sees them. It creates an
+evaluation fixture with one host and exposes `den` for inspection.
+Remove `flake.den = den` when you finish debugging your flake.
+
+```nix
+{ den, ... }:
+{
+  flake.den = den;
+
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.aspects.debug-marker.nixos.environment.etc."den-debug".text = "ready";
+  den.aspects.igloo.includes = [ den.batteries.hostname den.aspects.debug-marker ];
+}
+```
+
+## Check the generated configuration
+
+Run this from the flake’s root. Evaluating an option does not activate
+the system.
+
+```console
+$ nix eval --raw .#nixosConfigurations.igloo.config.environment.etc.den-debug.text
+ready
+```
+
+For interactive inspection, load the flake. These are the hostname and
+class for the fixture.
+
+```console
+$ nix repl
+nix-repl> :lf .
+nix-repl> nixosConfigurations.igloo.config.networking.hostName
+"igloo"
+
+nix-repl> den.hosts.x86_64-linux.igloo.class
+"nixos"
+```
+
+The REPL reads your flake outputs. In the development shell of a Den
+checkout, `just repl` loads Den’s CI flake, including its `denTest`
+helper. Use it to explore the harness.
+
+```console
+$ just repl
+nix-repl> builtins.isFunction denTest
+true
+```
+
+## Check policy targets and aspect paths
+
+`policyInspect.inspect` calls matching registry policies with the supplied
+context and summarizes their resolve effects. Matching means the required
+arguments are available, so even `flake-to-systems` matches this host
+context. An empty `targets` list can also mean that the policy threw an
+error caught by the inspector. Evaluate the policy directly to see that
+error. Use
+[Policy Activation](/explanation/policy-activation/) to check where the
+policy is included and when Den offers it context.
+
+```console
+$ nix eval --json .#den --apply 'den:
+    let
+      host = den.hosts.x86_64-linux.igloo;
+      policies = den.lib.policyInspect.inspect { kind = "host"; context = { inherit host; }; };
+    in map (target: target.user.name) policies.host-to-users.targets'
+["tux"]
+```
+
+Capture the host’s walk to check for a specific aspect path. The result
+below shows `debug-marker` among the paths captured for `nixos`.
+See [Diagrams](/explanation/diagrams/) to render captured traces with
+`den-diagram`.
+
+```console
+$ nix eval --json .#den --apply 'den:
+    let
+      host = den.hosts.x86_64-linux.igloo;
+      capture = den.lib.capture.captureWithPathsWith {
+        classes = [ "nixos" ];
+        root = den.lib.resolveEntity "host" { inherit host; };
+        ctx = { inherit host; };
+      };
+    in capture.pathsByClass.nixos ? debug-marker'
+true
+```
+
+## Trace an argument
+
+Add this module alongside the fixture to print the argument names
+from inside a parametric include. Bind the argument set with `@ctx`
+and pass `builtins.attrNames ctx` to the trace.
+
+```nix
+{
+  den.aspects.igloo.includes = [
+    ({ host, ... }@ctx:
+      builtins.trace (builtins.attrNames ctx) {
+        nixos.environment.etc."den-debug-context".text = host.name;
+      })
+  ];
+}
+```
+
+Force the option the include writes. Nix prints the trace to stderr
+and the evaluated value to stdout.
+
+```console
+$ nix eval --raw .#nixosConfigurations.igloo.config.environment.etc.den-debug-context.text
+trace: [ "host" ]
+igloo
+```
+
+## Pause in the debugger
+
+Replace the trace module with this one. [`builtins.break`](https://nix.dev/manual/nix/latest/language/builtins.html#builtins-break)
+takes the expression to return when evaluation resumes.
+
+```nix
+{
+  den.aspects.igloo.includes = [
+    ({ host, ... }: builtins.break {
+      nixos.environment.etc."den-debug-context".text = host.name;
+    })
+  ];
+}
+```
+
+Run the command in an interactive terminal. The debugger stops at the
+breakpoint. Use `--ignore-try` to skip stops for exceptions the
+configuration catches. Enter `:c` to continue.
+
+```console
+$ nix eval --debugger --ignore-try --raw .#nixosConfigurations.igloo.config.environment.etc.den-debug-context.text
+info: breakpoint reached
+
+nix-repl> host.name
+"igloo"
+
+nix-repl> :c
+igloo
+```
+
+## Compare with a smaller resolution
+
+Use [`den.lib.aspects.resolve`](/reference/lib/#denlibaspectsresolve-class-aspect)
+to isolate a static aspect. Feed the result to the appropriate class
+builder so its options are declared.
+
+```console
+$ nix eval --raw .#den --apply 'den:
+    let
+      host = den.hosts.x86_64-linux.igloo;
+      module = den.lib.aspects.resolve "nixos" den.aspects.debug-marker;
+      system = host.instantiate {
+        modules = [ module { nixpkgs.hostPlatform = host.system; system.stateVersion = "25.11"; } ];
+      };
+    in system.config.environment.etc.den-debug.text'
+ready
+```
+
+Use `host.mainModule` to include the host’s resolution rather than
+assembling an individual aspect.
+
+```console
+$ nix eval --raw .#den --apply 'den:
+    let
+      host = den.hosts.x86_64-linux.igloo;
+      system = host.instantiate {
+        modules = [ host.mainModule { nixpkgs.hostPlatform = host.system; } ];
+      };
+    in system.config.environment.etc.den-debug.text'
+ready
+```
+
+For fleet-wide behavior, inspect the flake’s own generated configuration.
+See [Host instantiation](/reference/output/#host-instantiation) for how
+`mainModule` behaves when an ancestor kind resolves the host.
+
+## Narrow down common problems
+
+- **Unexpected list entries.** Check which scopes include the producer
+  and which paths deliver it. `den.default` is included in host, user,
+  and home scopes. For older dispatch helpers, see
+  [Deprecated den.lib functions](/reference/lib-deprecated/).
+  See [Where Does My Config Land?](/explanation/where-config-lands/).
+- **Missing argument.** Check the function’s required arguments and
+  the bindings available at its scope. See [Parametric Aspects](/explanation/parametric/).
+- **Wrong class.** Check the entity’s `class` and the aspect’s class key.
+- **Module omitted.** Check the flake’s imports. If you use an import-tree
+  loader, check whether its directory and filters include the file.
+
+For reporting a defect, follow [Bug Reproduction](/tutorials/bogus/) to
+make a small `denTest` reproduction.

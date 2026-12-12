@@ -1,359 +1,155 @@
 ---
 title: Fleets & Multi-Host
-description: How Den resolves multiple hosts in a single pipeline run, and how aspects share data across hosts.
+description: How Den groups hosts during resolution and lets them share data.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside title="Source" icon="github">
-[`modules/policies/flake.nix`](https://github.com/denful/den/blob/main/modules/policies/flake.nix) --
-[`nix/lib/aspects/fx/resolve.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/fx/resolve.nix) --
-[`templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix)
-</Aside>
-
-## What is a fleet?
-
-A **fleet** is the set of hosts resolved together in a single pipeline
-run. All hosts declared in a Den flake form a fleet automatically and
-share one scope tree. Hosts of the same system are sibling scopes, which
-`pipe.collect` reaches across; `pipe.collectAll` reaches hosts on every
-system.
+When several machines need the same inventory, let each host contribute
+its own data and let the consumer collect it. For example, a load
+balancer can read backend endpoints from the hosts that declare them.
+A fleet is the group of hosts Den resolves together in one pipeline walk.
+Which hosts a collector can read depends on where they sit in the scope tree.
 
 ## The scope tree
 
-Every entity in the pipeline gets a scope. Scopes form a tree rooted at
-the flake:
+Under the built-in policies, Den resolves a flake as one tree. A
+`flake-system` scope groups the hosts and standalone homes for one
+system. A host with an empty `intoAttr`, such as an `external` host by
+default, is skipped by the built-in host output policy. See
+[Declare Hosts](/guides/declare-hosts/#host-declaration) for host defaults
+and [Policies](/explanation/policies/#the-policy-graph) for the full graph.
 
-```mermaid
-flowchart TD
-  flake["flake (root)"]
-  flake --> fs["flake-system {system=x86_64-linux}"]
-  fs --> igloo["host {host=igloo}"]
-  fs --> iceberg["host {host=iceberg}"]
-  igloo --> tux["user {host=igloo, user=tux}"]
-  iceberg --> alice["user {host=iceberg, user=alice}"]
-```
-
-The built-in flake policies drive this tree:
-
-| Policy | Effect |
-|---|---|
-| `flake-to-systems` | Creates a `flake-system` scope per system in `den.systems` |
-| `system-to-os-outputs` | Creates a `host` scope per host, plus an instantiate request |
-| `system-to-hm-outputs` | Creates a `home` scope per standalone home |
-| `host-to-users` | Creates a `user` scope per user on each host |
-
-All hosts of the same system are **siblings** — they share the same
-`flake-system` parent scope. This is the key relationship that enables
-`pipe.collect`. Hosts on different systems have different parents, so
-they are **not** siblings: an `x86_64-linux` host and an `aarch64-linux`
-host cannot see each other through `pipe.collect`. See
-[Across systems](#across-systems-pipecollectall).
+Each host scope resolves its own users. Put shared user fields in
+`den.users` and list the user on its hosts, or assign hosts through
+`den.users.<name>.hosts`. Registering a user alone supplies definitions
+for that name. Membership comes from a host listing or a registry
+selector. See [Shared Users](/guides/user-registry/) for merge rules and
+[Entities & Schema](/explanation/entities/) for entity and aspect lookup.
 
 ## Cross-host data flow
 
-The simplest cross-host pattern: every host produces some data, and every
-host (or a specific host) consumes the aggregated result.
+In the default tree, `igloo` and `iceberg` share a system parent.
+`pipe.collect` can pull from siblings. Here it adds `iceberg`’s endpoint
+to the value that `igloo` already contributes. The host on ARM belongs
+to another branch.
 
-### Example: load balancer backends
-
-```nix
-# Declare the quirk
-den.quirks.http-backends = {
-  description = "HTTP backend endpoints";
-};
-
-# Each host produces its backend info
-den.aspects.iceberg = {
-  http-backends = { addr = "10.0.0.2"; port = 80; };
-};
-den.aspects.igloo = {
-  http-backends = { addr = "10.0.0.1"; port = 8080; };
-};
-
-# Collect policy: each host sees all hosts' backends
-den.policies.fleet-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
-      (pipe.collect ({ host, ... }: true))
-    ])
-  ];
-
-den.schema.host.includes = [ den.policies.fleet-backends ];
-
-# Consumer aspect
-den.aspects.haproxy = {
-  nixos = { http-backends, lib, ... }: {
-    services.haproxy.config = lib.concatMapStringsSep "\n"
-      (b: "server ${b.addr} ${b.addr}:${toString b.port}")
-      http-backends;
-  };
-};
-
-den.aspects.igloo.includes = [ den.aspects.haproxy ];
+```mermaid
+flowchart TD
+  flake["flake"] --> x86["x86_64-linux scope"]
+  flake --> arm["aarch64-linux scope"]
+  x86 --> igloo["igloo"]
+  x86 --> iceberg["iceberg"]
+  arm --> floe["floe"]
+  iceberg -. "collect" .-> igloo
 ```
 
-The `igloo` host sees `http-backends` containing entries from both itself
-and `iceberg`.
-
-### How `pipe.collect` works
-
-`pipe.collect` receives a predicate that filters sibling scopes.
-Siblings are scopes sharing the same parent in the scope tree. The
-predicate receives each sibling's context attrset.
+Add this module to a flake that imports `inputs.den.flakeModule` and
+supplies `nixpkgs`. It evaluates an inventory file for `igloo`.
+Keep your existing state version when adapting it to your machines.
 
 ```nix
-# Collect from all host siblings
-pipe.collect ({ host, ... }: true)
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.hosts.x86_64-linux.iceberg = { };
+  den.hosts.aarch64-linux.floe = { };
 
-# Collect only from hosts named "web-*"
-pipe.collect ({ host, ... }: lib.hasPrefix "web-" host.name)
-```
+  den.quirks.backends.description = "HTTP endpoints for the load balancer";
+  den.aspects.igloo.backends = "10.0.0.1:8080";
+  den.aspects.iceberg.backends = "10.0.0.2:80";
+  den.aspects.floe.backends = "10.0.0.3:8080";
 
-Entity kind filtering is automatic: required args in the predicate
-(`host` in these examples) are checked against schema entity kinds. Only
-sibling scopes with matching entity kinds are considered — user scopes
-won't match a `{ host, ... }` predicate.
-
-### Filtering collected data
-
-Transform stages after `pipe.collect` operate on the combined pool:
-
-```nix
-pipe.from "http-backends" [
-  (pipe.collect ({ host, ... }: true))
-  (pipe.filter (b: b.port != 8080))
-]
-```
-
-### Tracking provenance
-
-Use `pipe.withProvenance` to know which host each entry came from:
-
-```nix
-den.policies.fleet-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
+  den.policies.collect-backends = { host, ... }: [
+    (pipe.from "backends" [
       (pipe.collect ({ host, ... }: true))
       pipe.withProvenance
     ])
   ];
-```
 
-Consumers receive `{ value; source; }` records where `source` is the
-full context attrset of the originating scope:
-
-```nix
-den.aspects.haproxy = {
-  nixos = { http-backends, lib, ... }: {
-    services.haproxy.config = lib.concatMapStringsSep "\n"
-      (entry: "server ${entry.source.host.name} ${entry.value.addr}:${toString entry.value.port}")
-      http-backends;
+  den.aspects.igloo.includes = [ den.policies.collect-backends ];
+  den.aspects.igloo.nixos = { backends, ... }: {
+    environment.etc."backends.txt".text = lib.concatStringsSep "\n" (
+      lib.sort builtins.lessThan (map (entry: "${entry.source.host.name} ${entry.value}") backends)
+    );
   };
-};
+}
 ```
+
+Inspect `nixosConfigurations.igloo.config.environment.etc."backends.txt".text`.
+It has two lines, `iceberg 10.0.0.2:80` and `igloo 10.0.0.1:8080`.
+`pipe.withProvenance` attaches the source context to each entry, so the
+consumer can print the host that contributed it.
 
 ### Across systems: `pipe.collectAll`
 
-`pipe.collect` stops at the `flake-system` boundary. With hosts on two
-systems:
+Replace `pipe.collect` with `pipe.collectAll` to include the ARM host.
+The inventory gains `floe 10.0.0.3:8080`. To pull only from ARM hosts,
+use `host.system == "aarch64-linux"` as the predicate body. That filters
+the sources being collected. The local `igloo` entry remains.
 
-```mermaid
-flowchart TD
-  flake["flake (root)"]
-  flake --> x86["flake-system {system=x86_64-linux}"]
-  flake --> arm["flake-system {system=aarch64-linux}"]
-  x86 --> igloo["host {host=igloo}"]
-  arm --> iceberg["host {host=iceberg}"]
-```
-
-`igloo` and `iceberg` are not siblings, so a `pipe.collect` on `igloo`
-sees only its own entry. `pipe.collectAll` takes the same predicate but
-matches scopes anywhere in the tree:
-
-```nix
-den.hosts.x86_64-linux.igloo.users.tux = {};
-den.hosts.aarch64-linux.iceberg.users.alice = {};
-
-den.policies.fleet-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
-      (pipe.collectAll ({ host, ... }: true))
-    ])
-  ];
-```
-
-Now `igloo` sees entries from both hosts. Entity kind filtering, filter
-stages, and `pipe.withProvenance` work the same as with `pipe.collect`.
-
-`pipe.broadcast` reaches across systems too, pushing from the senders
-instead of pulling at the receivers; `pipe.expose` does not. See
-[Crossing system boundaries](/guides/quirks-cross-scope#crossing-system-boundaries)
-for when to use each.
-
-### Bridging specific systems
-
-The predicate receives each candidate's context, and every host carries
-its `system`, so selecting by `host.system` bridges chosen
-`flake-system` subtrees and leaves the rest out:
-
-```nix
-den.hosts.x86_64-linux.igloo.users.tux = {};
-den.hosts.aarch64-linux.iceberg.users.alice = {};
-den.hosts.aarch64-darwin.floe.users.bob = {};
-
-den.policies.linux-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
-      (pipe.collectAll ({ host, ... }:
-        builtins.elem host.system [ "x86_64-linux" "aarch64-linux" ]))
-    ])
-  ];
-```
-
-`igloo` and `iceberg` see each other's backends; `floe` is excluded. Any
-host attribute works the same way, so the bridge can follow tags or
-environments instead of systems. To make hosts siblings structurally
-rather than per policy, see [Fleet entity grouping](#fleet-entity-grouping).
+A predicate that requires `host` selects host scopes. A user scope that
+carries its enclosing host still has its own kind, `user`. The
+[Cross-Scope Pipes guide](/guides/quirks-cross-scope/) has examples for
+[filtering](/guides/quirks-cross-scope/#collect-with-filtering),
+[provenance](/guides/quirks-cross-scope/#collect-with-provenance), and
+[pushing data with broadcast](/guides/quirks-cross-scope/#fleet-wide-pipebroadcast).
+`pipe.broadcast` can reach hosts on other systems. `pipe.expose` sends
+data to the immediate parent scope, such as from a user to its host.
+See [Crossing system boundaries](/guides/quirks-cross-scope/#crossing-system-boundaries).
 
 ## Config-dependent cross-host data
 
-Quirk values can depend on a host's evaluated NixOS config. For
-cross-host collection, these thunks are resolved eagerly against the
-source host's instantiated config:
-
-```nix
-den.aspects.webserver = {
-  nixos.services.nginx.enable = true;
-  http-backends = { config, host, ... }: {
-    addr = host.name;
-    port = config.services.nginx.defaultHTTPListenPort;
-  };
-};
-```
-
-When `igloo` collects this via `pipe.collect`, the thunk runs against
-`iceberg`'s evaluated NixOS config, producing the correct port value.
+A quirk can compute a value from an evaluated option. If a backend
+reports a port this way, cross-host collection reads the producer’s
+configuration. The consumer receives that host’s value. See
+[Config-dependent thunks](/explanation/quirks-and-pipes/#config-dependent-thunks).
 
 <Aside type="caution">
-The dependency graph of config-dependent cross-host thunks must be a DAG.
-If host A's thunk reads host B's config, and host B's thunk reads host A's
-config, Nix will hit infinite recursion.
+Keep dependencies between computed values acyclic. If a quirk reads a
+setting that depends on the quirk itself, evaluation can fail with
+`infinite recursion encountered`. Use entity data for a value that both
+sides of the dependency need.
 </Aside>
 
 ## Fleet entity grouping
 
-By default, all hosts of the same system are siblings under
-`flake-system`. If you need a different grouping — for example,
-splitting hosts into production and staging fleets — you can define
-a fleet entity:
+If your grouping should change resolution, put the hosts under a
+custom parent. Den already registers the `fleet` schema entry.
+A policy on the flake can resolve a fleet scope, and policies on that
+scope can resolve its member hosts and request their outputs.
+When the custom traversal takes over host output generation, add
+`den.policies.system-to-os-outputs` to
+`den.schema.flake-system.excludes`. Otherwise both traversals request
+each host output. Den keeps the last request and warns, for example,
+`den: multiple instantiate specs target flake.nixosConfigurations.igloo on x86_64-linux; keeping last`.
+If the retained host scope is under `flake-system`, its collector sees
+only siblings in that system. The [Fleet Demo](/tutorials/fleet-demo/)
+shows the exclusion with production and staging environments.
 
-```nix
-# Define a fleet policy that groups hosts under a parent scope
-den.policies.to-fleet = _: [
-  (den.lib.policy.resolve.to "fleet" {
-    fleet = { name = "production"; };
-  })
-];
+Hosts under the same parent can collect from their siblings even when
+they target different systems. With the built-in system parents, two
+hosts named `shelf` on different systems have separate scopes and
+publish as `nixosConfigurations."shelf@x86_64-linux"` and
+`nixosConfigurations."shelf@aarch64-linux"`. Resolving those hosts
+under one fleet parent raises a same-scope error that names both
+declarations. Give them distinct names
+or keep them under separate parents. The same scope rule applies to
+standalone homes. See [Standalone Home Manager](/guides/standalone-home-manager/#output-names)
+for published output names.
 
-den.policies.fleet-to-hosts = { fleet, ... }:
-  lib.concatMap (system:
-    lib.concatMap (hostName:
-      let host = den.hosts.${system}.${hostName}; in
-      [ (den.lib.policy.resolve.to "host" { inherit host; })
-        (den.lib.policy.instantiate host)
-      ]
-    ) (builtins.attrNames (den.hosts.${system} or {}))
-  ) (builtins.attrNames (den.hosts or {}));
+## From a shared walk to individual outputs
 
-den.schema.flake.includes = [ den.policies.to-fleet ];
-den.schema.fleet.includes = [ den.policies.fleet-to-hosts ];
-```
+Den first collects aspect contributions and output requests in a
+shared walk. It assembles quirk data from the collected contributions,
+so the collector can read a sibling regardless of which host was
+visited first. For each output, Den projects the relevant scope subtree
+and keeps ancestor information required for delivery. It then passes
+the resulting modules to the configuration builder.
 
-This creates the scope tree:
-
-```mermaid
-flowchart TD
-  flake["flake"]
-  flake --> fleet["fleet {fleet=production}"]
-  fleet --> igloo["host {host=igloo}"]
-  fleet --> iceberg["host {host=iceberg}"]
-```
-
-Now hosts are siblings under the fleet scope rather than under
-`flake-system`, and `pipe.collect` sees them as peers.
-
-A scope is named after the hosts in it, so a scope that resolves every
-system's hosts can't hold two hosts of the same name, such as
-`den.hosts.x86_64-linux.shelf` and `den.hosts.aarch64-linux.shelf`. Den
-refuses that with an error naming both declarations. Give them distinct
-names, which keeps every host a peer in the fleet. Otherwise resolve each
-system's hosts from a scope of its own (a fleet resolved from `flake-system`,
-whose policy takes `{ fleet, system, ... }` and walks only
-`den.hosts.${system}`), at the cost of peering across systems. The same holds
-for homes.
-
-<Aside>
-The `fleet` entity kind is pre-registered in `den.schema` — you don't
-need to declare it yourself. The built-in schema includes
-`fleet = {}` alongside `host`, `user`, and `home`.
-</Aside>
-
-## Upward flow: user data to host
-
-User-scope data reaches the host via `pipe.expose`. This is orthogonal
-to fleet patterns but composes with them:
-
-```nix
-# User produces preferences
-den.aspects.tux = {
-  prefs = [{ editor = "vim"; }];
-};
-
-# Expose policy pushes user data to host scope
-den.policies.expose-prefs = { host, user, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "prefs" [ pipe.expose ]) ];
-
-den.default.includes = [ den.policies.expose-prefs ];
-
-# Host consumer sees all users' preferences
-den.aspects.host-config = {
-  nixos = { prefs, lib, ... }: {
-    environment.etc."editors.txt".text =
-      lib.concatMapStringsSep "\n" (p: p.editor) prefs;
-  };
-};
-```
-
-Exposed and local data merge: if the host also emits `prefs`, consumers
-see both.
-
-## Walk-then-instantiate
-
-All hosts resolve in a single pipeline walk. After the walk completes,
-per-host assembly extracts each host's subtree from the shared state:
-
-1. **Walk** — the pipeline walks all entities (flake → systems → hosts →
-   users), collecting aspects, pipe data, routes, and instantiate
-   requests into scope-partitioned state.
-2. **Pipe assembly** — `assemblePipes` runs post-walk, merging exposed
-   data and applying pipe effects. Cross-host `pipe.collect` reads
-   directly from sibling scopes' already-walked data.
-3. **Per-host extraction** — `applyInstantiates` filters the shared
-   state to each host's subtree (the host scope + its descendants +
-   ancestor scopes like `flake-system` whose routes and provides must
-   remain visible), then re-runs class wrapping, provides, and routes
-   with the host as the root scope.
-4. **Instantiation** — each extracted subtree is passed to
-   `lib.nixosSystem`, `darwinSystem`, or `homeManagerConfiguration`.
-
-This architecture means `pipe.collect` always sees all hosts' data —
-there's no walk-order sensitivity.
-
-## See also
-
-- [Quirks & Pipes](/explanation/quirks-and-pipes/) — how pipes work
-- [Cross-Scope Pipes](/guides/quirks-cross-scope/) — hands-on `pipe.collect`, `collectAll` and `broadcast` examples
-- [Policies](/explanation/policies/) — the policy system driving fleet topology
-- [Diagrams](/explanation/diagrams/) — fleet-level visualization via `diag.fleet.of`
+See [Resolution Pipeline](/explanation/context-pipeline/) for assembly
+and [Diagrams](/explanation/diagrams/) for viewing the fleet graph.

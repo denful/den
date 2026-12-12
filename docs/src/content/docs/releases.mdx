@@ -1,77 +1,79 @@
 ---
 title: Den Releases and Versioning
-description: How Den is versioned and release notes
+description: Choose between Den's main branch, the latest release tag, and a specific version.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Choose the Den input that matches when you want to update. Use `main` for
+changes as they land, `latest` to follow releases, or a version tag to choose
+a specific release.
 
-<Aside icon="rocket" title="Den v0 series">
+Den is in its 0.x series. Development moves quickly, and a minor release can
+change how you write a configuration, so read the release notes before you
+move to a new release.
 
-Den is currently at `v0.x` series. That does not mean it is unstable,
-we have >180 tests in our CI and each new feature is always tested.
-
-What `v0.x` means is that Den development is currently fast-paced,
-evolving and being shaped by its current users.
-
-If you would like something to be
-possible with Den, _now_ is the time when all users help shape Den.
-Until it reaches a more definitive form.
-</Aside>
-
-## Den Dependencies.
-
-Den is a standalone library and has no dependencies.
-Den's `flakeModule` expects to be imported in a Nix module providing nixpkgs lib.
-
-It is very common for Den projects to use 
-[`import-tree`](https://github.com/denful/import-tree) to load their `modules/` directory.
-
-Den bundles its own aspect types -originally based on [`flake-aspects`](https://github.com/denful/flake-aspects) but now optimized for Den.
-
-## Bleeding-Edge Den
-
-This branch follows development, this is where PRs are merged, it is stable in the sense that every PR checks CI. 
+## Main
 
 ```nix
-# flake.nix
-{
-  # Main Den - updates on each PR merge
-  inputs.den.url = "github:denful/den";
-}
+# Partial. Add to flake.nix.
+inputs.den.url = "github:denful/den";
 ```
 
-Docs: https://den.denful.dev/
+This reference follows Den's default branch, `main`. Use the
+[main documentation](https://den.denful.dev/) and watch the
+[heads-up discussions](https://github.com/denful/den/discussions?discussions_q=label%3Aheads-up)
+for changes that may affect your configuration.
 
-<Aside type="caution" icon="rss" title="Heads-up Announcements">
-However, some PR might introduce changes that require you being aware of what is happening in Den. For people tracking `main` development, we have [announcements
-tagged `heads-up`](https://github.com/denful/den/discussions?discussions_q=label%3Aheads-up) whenever something important happens. These announcements are also forwarded to Zulip and Matrix channels.
-</Aside>
-
-
-## Latest Den
-
-Den has a `latest` tag that always follows the latest created release tag.
-
-Docs: https://den.denful.dev/latest
-
-> Diff of changes since latest release: [latest...main](https://github.com/denful/den/compare/latest...main)
-
-This is intended for people that wish to move only between release points.
-People still need to read `Release Notes` since they might contain important
-information on how Den is evolving.
-
+## Latest
 
 ```nix
-# flake.nix
-# Latest Den - no longer gets updates until next release
-{
-  inputs.den.url = "github:denful/den/latest";
-}
+# Partial. Add to flake.nix.
+inputs.den.url = "github:denful/den/latest";
 ```
 
-## Released Den
+`latest` is a moving Git tag. The "Update latest tag" workflow moves it to
+each version tag (`v*`) pushed to the repository. Use the
+[latest release manual](https://den.denful.dev/latest/).
+The [comparison from latest to main](https://github.com/denful/den/compare/latest...main)
+shows changes on `main` since that tag.
 
-Docs: `https://den.denful.dev/<version>`
+## Specific releases
 
-**Read [Den Releases](https://github.com/denful/den/releases)**
+```nix
+# Partial. Add to flake.nix.
+inputs.den.url = "github:denful/den/v0.20.0";
+```
 
+This selects [v0.20.0](https://github.com/denful/den/releases/tag/v0.20.0),
+published on November 10, 2026 UTC. Use the
+[v0.20.0 manual](https://den.denful.dev/v0.20.0/) for that release. Manuals
+are published for v0.17.0 and later, at `https://den.denful.dev/<tag>/`. For
+older releases, read their release notes.
+
+Before changing releases, read the [release notes](https://github.com/denful/den/releases)
+and [What's Changed in Den](/whats-changed/). To select another release, change
+the version tag in the URL.
+
+## Update the lock file
+
+Run this from your flake directory after changing the URL or when you want
+to advance `main` or `latest`.
+
+```sh
+nix flake update den
+```
+
+Your `flake.lock` records the selected commit. The input stays at that commit
+until you update it. Commit the lock file to share the same selection with
+other users of your flake.
+
+## Den dependencies
+
+Den's flake declares no inputs. Its flake module uses the `lib` supplied by
+the importing Nix module system. While it evaluates, Den fetches two more
+libraries with `builtins.fetchTarball`, at the revisions pinned in its
+`templates/ci/flake.lock`: [nix-effects](/reference/lib/#denlibfx), and the
+gen hub, which in turn fetches its `gen-*` libraries. A flake input named
+`nix-effects` or `gen` in your own flake replaces the pinned copy. Some Den templates use
+[import-tree](https://github.com/denful/import-tree) to load their modules.
+See [Library vs Framework](/explanation/library-vs-framework/) for ways
+to use Den.

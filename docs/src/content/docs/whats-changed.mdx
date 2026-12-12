@@ -43,10 +43,13 @@ Parametric aspects arrived: an aspect, or an `includes` entry, can be a function
 - the nested `._.host`, `._.user` and `._.home` include paths went away, so `includes` always lives at the top of the aspect.
 
 ```nix
-# before 0.3
+# Partial. Before 0.3 (historical; omits module header, host declaration, and `my-aspect`):
 den.default.host.nixos.system.stateVersion = "25.05";
 den.aspects.igloo._.host.includes = [ my-aspect ];
-# from 0.3
+```
+
+```nix
+# Partial. From 0.3 (omits module header, host declaration, and `my-aspect`):
 den.default.nixos.system.stateVersion = "25.05";
 den.aspects.igloo.includes = [ my-aspect ];
 ```
@@ -69,12 +72,19 @@ These releases settled how context flows into includes, and fixed the duplicate 
 Named contexts (`den.ctx`) made the host → user → home flow explicit, and the placeholder markers went away. A function now names the entities it needs, and that alone says where it applies:
 
 ```nix
-# 0.8
-({ OS, host }: { ${host.class}.networking.hostName = host.name; })
-({ HM, host, user }: { homeManager.home.username = user.userName; })
-# from 0.9
-({ host }: { nixos.networking.hostName = host.name; })
-({ host, user }: { homeManager.home.username = user.userName; })
+# Partial. 0.8 (historical; placeholder markers removed in 0.9):
+[
+  ({ OS, host }: { ${host.class}.networking.hostName = host.name; })
+  ({ HM, host, user }: { homeManager.home.username = user.userName; })
+]
+```
+
+```nix
+# Partial. From 0.9 (pass inside an aspect's `includes` list):
+[
+  ({ host }: { nixos.networking.hostName = host.name; })
+  ({ host, user }: { homeManager.home.username = user.userName; })
+]
 ```
 
 Forward classes (`den._.forward`) also arrived, which deliver one class's settings into a path of another.
@@ -89,11 +99,15 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
 
 - **Every aspect is parametric by default** (0.12). You no longer wrap aspects to make their includes take context. `den.lib.parametric`, `.atLeast`, `.exactly` and `den.lib.take.exactly` still work, but each one is a passthrough that warns ([deprecated lib](/reference/lib-deprecated/)).
 - **`den.base` became `den.schema`** (0.12):
+
   ```nix
-  # before 0.12
-  den.base.conf.options.capabilities.docker = lib.mkEnableOption "…";
-  # from 0.12
-  den.schema.conf.options.capabilities.docker = lib.mkEnableOption "…";
+  # Partial. Before 0.12 (historical; omits `{ lib, ... }: { ... }`):
+  den.base.conf.options.capabilities.docker = lib.mkEnableOption "docker";
+  ```
+
+  ```nix
+  # Partial. From 0.12 (omits `{ lib, ... }: { ... }`):
+  den.schema.conf.options.capabilities.docker = lib.mkEnableOption "docker";
   ```
 - **Explicit crossing between hosts and users** (0.13). Hosts and users used to be wired both ways, which caused duplicate values. That was replaced by explicit channels, all delivered by the `mutual-provider` battery:
   - `provides.to-users.<class>` on a host, delivered to its users;
@@ -112,7 +126,7 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
 0.17 rewrote Den's core around [effects](/explanation/effects/). That rewrite brought **policies**, the biggest new idea since parametric aspects, and **entity identity**.
 
 - **Policies** (0.17). A [policy](/explanation/policies/) states a relation between entities as a rule: given the entities it names, it returns effects that Den carries out.
-  - `resolve.to` reaches another entity, for example a host's users;
+  - `resolve` (and `resolve.to`) reaches another entity, for example a host's users or a custom entity kind;
   - `include` applies an aspect;
   - `provide` and `route` deliver content to a class or another entity;
   - `exclude`, `instantiate` and `spawn` cover the rest.
@@ -120,19 +134,22 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
   Policies live in the `den.policies` registry, and take effect once you include them, on an entity kind, an entity or an aspect. How a host reaches its users, how outputs reach `nixosConfigurations`, and your own fleet relations are all policies now:
 
   ```nix
-  den.policies.host-to-users = { host, ... }:
-    map (user: den.lib.policy.resolve.to "user" { inherit host user; })
+  # Partial. Den's built-in host-to-users policy (already defined by Den; omits `{ lib, den, ... }: { ... }`):
+  den.policies.host-to-users =
+    { host, ... }:
+    map (user: den.lib.policy.resolve { inherit user; })
       (lib.attrValues host.users);
+  den.schema.host.includes = [ den.policies.host-to-users ];
   ```
 - **`den.ctx` was split in two** (0.17):
   - **`den.schema.<kind>`** says what an entity is, and which aspects apply to every entity of that kind (`den.schema.host.includes`);
   - **`den.policies`** says how entities relate.
 
-  A shim still forwards `den.ctx`. See [Migrating from den.ctx](/guides/migrate-ctx/).
-- **Identity** (0.17). Every entity, whether host, user, home or one of your own kinds, carries a stable identity (`id_hash`). Den uses it to tell entities apart, so a policy can target one exactly with `policy.for`. Aspects are tracked by identity too, so the same aspect reached by two paths applies once rather than duplicating its settings. 0.18 builds on this: entities became schema-typed values that own their identity.
+  A shim still forwards flat `den.ctx.<kind>` entries with a deprecation warning, but silently drops `into`, `den.ctx.default`, nested `den.ctx.<a>.<b>`, and `meta.adapter`. See [Migrating from den.ctx](/guides/migrate-ctx/).
+- **Identity** (0.17). Every entity, whether host, user, home or one of your own kinds, carries a stable identity (`id_hash`). Den uses it to tell entities apart, so a policy can target one exactly with `policy.for`. Aspects are tracked by identity too, so the same named aspect reached by two paths applies once rather than duplicating its settings. An unnamed inline aspect reached by two paths still applies twice. 0.18 builds on this: entities became schema-typed values that own their identity.
 - **Quirks and pipes** (0.17). [Quirks](/explanation/quirks-and-pipes/) are named data that aspects emit and other scopes collect, for example DNS records or firewall ports gathered across a fleet. Policies build pipes to move them between scopes.
 - **`den.batteries`** (0.17). The built-in aspects live at `den.batteries.*`. `den.provides` and `den._` remain aliases, so `den._.unfree [ … ]` still works ([batteries](/reference/batteries/)).
-- **`._` includes every child aspect** (0.17), so `den.aspects.dev._` includes them all.
+- **`._` includes every direct nested child aspect** (0.17), so `den.aspects.dev._` includes `dev.a`, `dev.b`, and so on (not `provides` sub-aspects).
 - **Schema-typed entities** (0.18). Entities are typed values that own the identity 0.17 introduced.
 - **Scoped context** (0.18). An aspect only sees the entities bound where it's applied, and content reaches another entity only through a policy or `provides`.
 
@@ -148,37 +165,41 @@ The same release lets a host choose what it receives (`admits`), lets a policy n
 
 ## Unreleased
 
-- **`den.users`: declare a user once for every host.** `den.users.<name>` holds what is true of a user on every machine, and each host that lists the user receives it beside the host's own settings, with Nix's priorities deciding between them. Write `lib.mkDefault` on any registry field a host may override: plain values on both sides that disagree are a conflicting definition error, not a silent pick. See [Shared Users](/guides/user-registry/).
-- **A registry user can name its own hosts.** `den.users.<name>.hosts` lists host names, `den.lib.cond` conditions over the host's and the user's fields, or named `den.predicates`, and the user is added to every host an entry matches. See [Assigning a user from its own side](/guides/user-registry/#assigning-a-user-from-its-own-side-hosts).
-- **A standalone home's `user` comes from `den.users`.** A plain home, or a `<user>@<host>` home whose host isn't declared or doesn't list the user, gets a user built from `den.users.<user>` through `den.schema.user`, with the schema's defaults, where it used to carry only `name`, `userName` and `classes`. See [Standalone homes](/guides/user-registry/#standalone-homes).
-- **Two separately written attribute-set aspects with the same `name` in one scope are refused.** Two aspects written as attribute sets that claim one explicit `name` (or a `name` equal to another aspect's attribute name) under the same parent used to keep whichever was included first and silently drop the other. That now fails with an error naming the identity and both declarations, even when the two copies are identical; give one a different `name`, or define the aspect once and reference it. One aspect included several times or through an alias, the same name under different parents or for different users, and a clash with an aspect that is excluded, work as before. Den tells two declarations apart by where their `name` is written, so cases where that place is shared or not tracked still keep the first one included without an error: a function-valued aspect (`{ host, ... }: { name = "x"; … }`) sharing a `name` with an attribute-set aspect or another function, two calls of one function whose body sets `name`, and `shared // { … }` included beside `shared` (the specialised copy is lost, [#829](https://github.com/denful/den/issues/829)).
-- **`class = "external"` describes a machine den doesn't build.** Such a host has no output, and the `user@host` homes on it read its name, system and schema facts ([guide](/guides/standalone-home-manager/#describing-the-machine-a-home-runs-on)); `intoAttr = [ ]` is accepted, but giving it a non-empty `intoAttr` or instantiating it from a custom policy is an error, which like any configuration error fails every flake output. If your config declares `den.classes.external` itself, delete that declaration: its `description` now conflicts with den's, and its other fields would change the built-in class. If your `external` hosts were built by your own `instantiate` and `intoAttr`, rename that class instead: den refuses to build a host of class `external`.
-- **A custom OS class can receive `os` content.** Set `den.classes.<name>.receivesOs = true` (for example on a system-manager class) and its hosts get `os` settings like NixOS and nix-darwin hosts do; other custom classes still ignore them ([#718](https://github.com/denful/den/issues/718)).
-- **Same-named hosts or homes on two systems in one scope are refused.** A policy that resolves `den.hosts.x86_64-linux.shelf` and `den.hosts.aarch64-linux.shelf` from one scope (an environment or fleet walking every system's hosts) used to merge them silently: both hosts were built with one declaration's content and `host` record, chosen by list or policy order. That now fails with an error naming both declarations and the scope; the same goes for two homes, and for a host-scope policy that re-resolves the other system's declaration. Resolve each system's hosts from a scope of its own, or give them distinct names. Walks that already separate systems, like den's default one, don't change, and neither do public names, ids or output paths. See [Fleet entity grouping](/explanation/fleet/#fleet-entity-grouping).
-- **In-context `hasAspect` answers what lands in the entity.** In a class module taking `host` as its argument, `host.hasAspect X` is true when X's host-class content lands in the host's config, and `user.hasAspect X` when X's user-class content lands in that user's, the same from whichever scope asks, including content an entity kind above the host (an `environment`) delivers. It used to answer "is X in the asking scope", so a user's homeManager module could see `host.hasAspect` false for an aspect the host itself included, and true for one only that user included. Roles count through their includes, a provide is its own aspect, and forwards into the host count except per-user nests. The registry lookup `den.hosts.<s>.<h>.hasAspect` is unchanged, and policies, computed includes and guards keep their current answer; the two forms aren't promised to agree while den moves to a finalized query, whose public name is pending. The answer reaches an entity taken as the class module's own argument (`nixos = { host, ... }:`); a `host` the aspect function binds keeps the walk's answer. See [What "present" means](/explanation/structural-introspection/#what-present-means).
-- **`mainModule` now matches what den builds.** A host's `mainModule` missed host content the host delivered through its users, from `provides.to-users`, `provides.<user>` and host policies that fire for each user. `nixosConfigurations` always had it. A host built from `host.mainModule` now gains that content; `nixosConfigurations` doesn't change.
-- **Under an entity kind above hosts, `mainModule` is what the host is built from.** With `den.schema.host.parent` set (such as an `environment`), a host's `mainModule` is now its part of the fleet-wide resolve, so it gains what that kind delivers: its includes, its excludes, its `provides.to-users`, and values a pipe collects from sibling hosts. Reading it pays for the fleet walk, as building any host already does. An include or policy can still bind a peer's `mainModule` or ask `? imports`, but reading the modules inside it while den resolves the fleet is now a cycle; read them from a class module, an output or the repl. This includes a host den resolves directly under that kind but doesn't place (`intoAttr = [ ]`), whose `mainModule` another framework builds. Without a kind above hosts nothing changes, and `nixosConfigurations` doesn't change either. See [Host instantiation](/reference/output/#host-instantiation).
-- **`den.aspects.<host>.<user>` reaches that user only.** A host aspect's child named after a user used to be included at host scope, so its `homeManager` and `user` content reached every user on the host, and a `{ user, ... }:` child ran once per user. It's now part of that user's own aspect on that host, next to `den.aspects."<user>@<host>"` and `den.aspects.<user>`, so it reaches that user, once. If a config relied on the old behaviour to give every user the same content, move that content to `den.aspects.<host>.provides.to-users` or `den.schema.user.includes`.
-- **Nested aspects merge the same way at any depth.** Two definitions of the same class key on an aspect three or more levels deep used to keep only the last one when either was a function module. Nested aspects now merge like top-level ones, so conflicting class content gives the usual "conflicting definition values" error at every depth ([#812](https://github.com/denful/den/pull/812)).
-- **Aliasing a nested aspect into a root aspect works at any depth.** `den.aspects.zz = den.aspects.a1.a2.c` no longer fails with infinite recursion. Copying a sub-attrset of nested class content (`….nixos.environment`) now fails as it already did at the top level; reuse the whole class value instead ([#813](https://github.com/denful/den/pull/813)).
-
-- **Per-user content under a fanned aspect reaches the right user.** A `{ user, ... }:` child of a `{ user, ... }:` aspect included by a host gave every user the first user's content, and content whose class module also takes `host` reached every user's home. Each user now gets exactly its own. A child that only closes over the parent's `user` still collapses to one user's copy; write it as a `{ user, ... }:` child (see [Per-user children of a fanned aspect](/explanation/parametric/)).
-- **The `noflake` template's `default.nix` returns the flake outputs.** It returns `.config.flake`, as a flake does, so a host builds with `-A nixosConfigurations.<host>` instead of `-A flake.nixosConfigurations.<host>`, and the same goes for `homeConfigurations` and other outputs; `nix-shell -A den.sh` is unchanged. A copy of the old template keeps working. To switch, append `.flake` to its `evalModules` call, and in `modules/nh.nix` declare the shell as `options.flake.den.sh` and drop `outPrefix = [ "flake" ]`. See [No-Flake](/tutorials/noflake/).
-- **A standalone home's `host` can't be set.** `den.homes.<system>.<home>.host` is derived from the home's name, and setting it used to replace the bound host wholesale: the host lost its name, a declared host was replaced, and `provides.<host>` failed to evaluate. Setting it is now an error naming the home. To give a home's host options, declare the host in `den.hosts` (with `class = "external"` if it should build no OS configuration, or `intoAttr = [ ]` to keep an OS class) and name the home `<user>@<host>`.
-- **A `filterBy` constraint stays within the entity that registers it.** A `filterBy` or `filterBy.global` in a host's `meta.handleWith` used to drop matching aspects from every host den walked after that one too. It now applies only within the registering entity, as `exclude` and `substitute` already did.
-- **`policy.resolve.shared` is removed.** It has behaved exactly as `policy.resolve` since the effects pipeline, so drop `.shared`: `resolve.shared`, `resolve.shared.to` and `resolve.shared.withIncludes` become `resolve`, `resolve.to` and `resolve.withIncludes`. Using the old name is an error that says so.
-- **A resolve's includes go to the entities it resolves, from every policy.** An include a policy returned beside a plain `policy.resolve` also reached entities other policies resolved at the same scope; it now stays with its own policy's entities, as it already did beside `resolve.to`. And when two policies resolve the same entity, both their `withIncludes` now apply: before, only the first policy's did, and which was first followed the policies' names.
+- **`den.users`: declare a user once for every host.** `den.users.<name>` holds shared user settings for every host that lists the user; mark fields a host may override with `lib.mkDefault`, because plain values that disagree on both sides error instead of picking one silently. See [Shared Users](/guides/user-registry/).
+- **A registry user can name its own hosts.** `den.users.<name>.hosts` adds the user to every host matching a host name, a `den.lib.cond` condition, or a named entry in `den.predicates`. See [Assigning a user from its own side](/guides/user-registry/#assigning-a-user-from-its-own-side-hosts).
+- **A standalone home's `user` comes from `den.users`.** A plain home, or a `<user>@<host>` home whose host is undeclared or does not list the user, now builds its `user` from `den.users.<user>` through `den.schema.user` (with schema defaults) instead of carrying only `name`, `userName`, and `classes`. See [Standalone homes](/guides/user-registry/#standalone-homes).
+- **Two separately written attribute-set aspects with the same `name` in one scope are refused.** Duplicate explicit or attribute-derived `name`s under the same parent now error instead of silently dropping the second copy (rename one, or define the aspect once and reference it). Function-valued aspects, repeated calls of one function, and `shared // { … }` included beside `shared` are still untracked and keep the first copy ([#829](https://github.com/denful/den/issues/829)).
+- **`class = "external"` describes a machine Den does not build.** An `external` host produces no OS output while letting `<user>@<host>` homes read its name, system, and schema facts ([guide](/guides/standalone-home-manager/#describing-the-machine-a-home-runs-on)); giving it a non-empty `intoAttr` or instantiating it errors, and a config that declared `den.classes.external` itself must delete that declaration, or rename the class if its hosts were built by your own `instantiate` and `intoAttr`.
+- **A custom OS class can receive `os` content.** Set `den.classes.<name>.receivesOs = true` so hosts of a custom OS class (such as `systemManager`) receive `os` settings like NixOS and nix-darwin do; other custom classes still ignore `os` ([#718](https://github.com/denful/den/issues/718)).
+- **Same-named hosts or homes on two systems in one scope are refused.** Resolving same-named hosts or homes on two systems (such as `x86_64-linux.shelf` and `aarch64-linux.shelf`) in one scope now errors instead of silently merging them; give them distinct names or resolve each system in its own scope. See [Fleet entity grouping](/explanation/fleet/#fleet-entity-grouping).
+- **In-context `hasAspect` answers what lands in the entity.** In a class module taking `host` or `user` as its own argument, `host.hasAspect X` and `user.hasAspect X` now report whether `X`'s content lands in that entity from whichever scope asks (including content from an `environment` above hosts). Registry lookups (`den.hosts.<s>.<h>.hasAspect`), policies, computed includes, and guards keep their existing walk-based answer. See [What "present" means](/explanation/structural-introspection/#what-present-means).
+- **`mainModule` now matches what Den builds.** A host's `mainModule` now includes host-class content delivered through its users (`provides.to-users`, `provides.<user>`, and per-user host policies), matching `nixosConfigurations`.
+- **Under an entity kind above hosts, `mainModule` reflects the fleet resolve.** With `den.schema.host.parent` set (such as an `environment`), a host's `mainModule` now carries what that kind delivers (includes, excludes, `provides.to-users`, and pipe values from sibling hosts), including hosts with `intoAttr = [ ]`. Read its inner modules from a class module, output, or repl rather than during fleet resolution to avoid a cycle. See [Host instantiation](/reference/output/#host-instantiation).
+- **`den.aspects.<host>.<user>` reaches that user only.** A host aspect's child named after a user now attaches only to that user on that host instead of reaching every user on the host. Move content meant for every user to `den.aspects.<host>.provides.to-users` or `den.schema.user.includes`.
+- **Nested aspects merge the same way at any depth.** Two definitions of the same class key three or more levels deep now merge like top-level aspects instead of keeping only the last function module, so conflicting definitions error at every depth ([#812](https://github.com/denful/den/pull/812)).
+- **Aliasing a nested aspect into a root aspect works at any depth.** `den.aspects.zz = den.aspects.a1.a2.c` no longer fails with infinite recursion, while copying a sub-attrset of nested class content (`….nixos.environment`) fails as it already did at the top level ([#813](https://github.com/denful/den/pull/813)).
+- **Per-user content under a fanned aspect reaches the right user.** A `{ user, ... }:` child of a host-included `{ user, ... }:` aspect now gives each user its own config instead of repeating the first user's copy. Write per-user children as `{ user, ... }:` functions rather than closing over the parent's `user` (see [Per-user children of a fanned aspect](/explanation/parametric/)).
+- **The `noflake` template's `default.nix` returns the flake outputs.** `default.nix` now returns `.config.flake` directly, so hosts build with `-A nixosConfigurations.<host>` instead of `-A flake.nixosConfigurations.<host>` (`nix-shell -A den.sh` is unchanged). Existing copies keep working; to update, append `.flake` to `evalModules`, and in `modules/nh.nix` declare `options.flake.den.sh` and drop `outPrefix = [ "flake" ]` (see [No-Flake](/tutorials/noflake/)).
+- **A standalone home's `host` cannot be set.** Setting `den.homes.<system>.<home>.host` now fails with an error because `host` is derived from the home's name. Declare host options in `den.hosts` (with `class = "external"` or `intoAttr = [ ]` if Den should not build an OS config) and name the home `<user>@<host>`.
+- **A `filterBy` constraint stays within the entity that registers it.** A `filterBy` or `filterBy.global` in a host's `meta.handleWith` no longer drops matching aspects from hosts walked after it; it applies only within the registering entity, as `exclude` and `substitute` already did.
+- **`policy.resolve.shared` is removed.** It behaved exactly as `policy.resolve`, so drop `.shared`: `resolve.shared`, `resolve.shared.to` and `resolve.shared.withIncludes` become `resolve`, `resolve.to` and `resolve.withIncludes`. Using the old name is an error that says so.
+- **A resolve's includes go to the entities it resolves, from every policy.** An include returned beside a plain `policy.resolve` used to reach entities that other policies resolved at the same scope; it now stays with its own policy's entities, as it already did beside `resolve.to`. When two policies resolve the same entity, both their `withIncludes` now apply, where only the first policy's did before.
+- **`pipe.collect` and `pipe.collectAll` in a pipe that exposes are an error.** They were silently ignored before, so delete the stage, or collect in the receiving scope instead (from a host, `pipe.collectAll` with a predicate naming its users).
+- **Exposed values keep the scope they came from.** With `pipe.withProvenance` in the receiving pipe, a value exposed up now reports the scope it started in as its source instead of the receiver; `withProvenance` in the exposing pipe has no effect. See [Collect with provenance](/guides/quirks-cross-scope/#collect-with-provenance).
+- **A kind names its parent kinds in `inherits`, not `imports`.** Den now uses a newer gen-schema, which refuses a kind that lists a parent kind in `imports` with an error saying so; move it to `inherits` (for example `den.schema.network.inherits = [ den.schema.conf ];`).
+- **A host can take its users' quirk values with `den.batteries.user-quirks`.** Include it on the host, optionally limited to some quirks or users, instead of writing an expose policy for each user; and an exposed value that no stage changed now arrives once per origin, however many pipes expose it. See [`den.batteries.user-quirks`](/reference/batteries/user-quirks/).
+- **A route or class delivery that names a quirk is an error.** A `policy.route` or class-source `policy.deliver` whose source or target class is a quirk never carried quirk values and is now refused; delete it, and send the values with `pipe.from "<quirk>" [ pipe.expose ]` from the user instead. See [Quirk values stay where they are emitted](/explanation/crossing-scopes/#quirk-values-stay-where-they-are-emitted).
+- **`hasAspect` now counts aspects that only set quirk data.** An aspect with no class module of its own, such as one that only sets `diskoConfig`, used to read `false`; it now reads `true` in the host or user that includes it. See [What "present" means](/explanation/structural-introspection/#what-present-means).
 
 ## Upgrading in one jump
 
-1. **Update your flake inputs.** Point `den` at the latest release (`github:denful/den`), and drop `flake-aspects` if you still have it.
-2. **Fix what stops evaluation.** These forms no longer exist, and each fails with an error:
-   - `den.base` → `den.schema` (0.12);
-   - `den._.home-manager` → remove it, and give users `classes` (0.11);
-   - `den.default.host`, `.user` and `.home`, and nested `._.host`-style includes (0.3), if you're coming from before 0.3.
+1. **Update your flake inputs.** Point `den` at the latest release (`github:denful/den/latest`, or a version tag such as `github:denful/den/v0.20.0`), and drop `flake-aspects` if you still have it.
+2. **Fix removed and silently ignored forms.**
+   - **Fails with an error:** `den.base` → `den.schema` (0.12), and `den._.home-manager` → remove it and set `classes` on users (0.11).
+   - **Evaluates without error, but silently does nothing (pre-0.3):** `den.default.host`, `.user`, and `.home` now parse as nested child aspects under `den.default`, and `._.host`-style includes parse as `provides` children. Flatten them to `den.default` and top-level `includes`.
 3. **Update context arguments.** `{ OS, host }` becomes `{ host }`, and `{ HM, host, user }` becomes `{ host, user }` (0.9).
 4. **Declare home environments.** A user's `classes` now default to `[ "user" ]`. If your users rely on home-manager, set `classes = [ "homeManager" ]` on them, or once for everyone with `den.schema.user.classes = lib.mkDefault [ "homeManager" ];`. Otherwise their home-manager configuration isn't applied.
-5. **Clear the deprecation warnings.** `parametric`, `take`, `perHost`, `perUser`, `perHome` and `den.ctx` still work, and each warning names its replacement. `den.provides` and `den._` remain plain aliases of `den.batteries`.
+5. **Clear the deprecation warnings.** `parametric`, `take`, `perHost`, `perUser`, `perHome`, and flat `den.ctx` entries still work with warnings naming their replacements (`den.ctx` silently drops `into`, `den.ctx.default`, nested `den.ctx.<a>.<b>`, and `meta.adapter` — see [Migrating from den.ctx](/guides/migrate-ctx/)). `den.provides` and `den._` remain plain aliases of `den.batteries`.
 6. **Compare the result.** Build each host on the old and new den, and diff the derivations, for example with `nix-diff`. Wherever they differ, the section for that release explains why.
 
-For help, ask in [the Den Matrix channel](https://matrix.to/#/#denful:matrix.org).
+For help, ask in [the Den Matrix channel](https://matrix.to/#/#den-lib:matrix.org). For versioned manuals and `main` versus `latest` tracking, see [Versioning](/releases/).

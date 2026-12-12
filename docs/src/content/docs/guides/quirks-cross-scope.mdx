@@ -1,378 +1,326 @@
 ---
 title: Cross-Scope Pipes
-description: Move quirk data between scopes -- up to a parent with pipe.expose, across siblings with pipe.collect, fleet-wide with pipe.collectAll and pipe.broadcast.
+description: Send quirk values to a parent, collect from other scopes, or broadcast to selected receivers.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside title="Source" icon="github">
-[`templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-scope.nix) --
-[`templates/ci/modules/public/c5-kernel-gaps/pipe-broadcast.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c5-kernel-gaps/pipe-broadcast.nix)
-</Aside>
+A quirk value stays in the scope that emitted it by default. `policy.route`
+and the host batteries carry class content, not quirk values, so use the pipes
+on this page to move quirk values.
+Choose a route based on who should decide where the data goes. For each
+recipe, import its module on its own alongside `inputs.den.flakeModule`.
+Supply `nixpkgs` and keep your existing state versions when adapting a
+recipe. The broadcast recipe also uses `home-manager`.
 
-By default a quirk value stays in the scope that emitted it (see
-[Scoping](/guides/quirks/#scoping-who-sees-what)). This page covers the pipe
-stages that move data between scopes. It assumes the basics from the
-[Quirks & Pipes guide](/guides/quirks/).
+| Goal | Stage | Where to activate the policy |
+| --- | --- | --- |
+| Send a user’s values to its host | `pipe.expose` | The user scope |
+| Pull values from sibling scopes | `pipe.collect` | The receiving scope |
+| Pull values across the fleet | `pipe.collectAll` | The receiving scope |
+| Send values to matching scopes | `pipe.broadcast` | Each sending scope |
 
-| Stage | Direction | Use it for |
-|---|---|---|
-| `pipe.expose` | child → parent | a user's data reaching its host |
-| `pipe.collect` | pull from siblings | hosts in one environment seeing each other |
-| `pipe.collectAll` | pull from every matching scope | fleet-wide rosters, cluster-level aggregation |
-| `pipe.broadcast` | push to every matching scope | per-user meshes, hub-and-spoke |
+See [Scoping: who sees what](/guides/quirks/#scoping-who-sees-what)
+for visibility rules and [Quirks & Pipes](/explanation/quirks-and-pipes/)
+for the scope model.
 
 ```mermaid
-flowchart TB
-  F["flake"] --> E1["environment: prod"]
-  F --> E2["environment: dev"]
-  E1 --> H1["host: igloo"]
-  E1 --> H2["host: iceberg"]
-  E2 --> H3["host: floe"]
-  H1 --> U1["user: tux"]
-  U1 -- "pipe.expose: up to the parent" --> H1
-  H2 -. "pipe.collect: pull from siblings" .-> H1
-  H3 -. "pipe.collectAll: pull from anywhere" .-> H1
-  U1 == "pipe.broadcast: push to every match" ==> H3
-  linkStyle 0,1,2,3,4,5 stroke:#bbb,stroke-width:1px
+flowchart LR
+  tux["user tux"] -->|"expose"| igloo["host igloo"]
+  iceberg["sibling host"] -->|"collect"| igloo
+  floe["host on another system"] -->|"collectAll"| igloo
+  igloo -->|"hub broadcast"| remoteTux["user tux on floe"]
 ```
-
-Grey edges are the scope tree; labelled edges are the pipe stages, each drawn
-from the scope that holds the data to the scope that reads it.
 
 ## Upward: `pipe.expose`
 
-Push child-scope data to the parent. Without this, a user's emits stay in
-the user scope (see [Scoping](/guides/quirks/#scoping-who-sees-what)). A user's preferences
-reach the host:
+Use `expose` when the parent should receive a child’s data. This recipe
+filters the user’s entries, converts them to names, and exposes the
+result to the host.
 
 ```nix
-den.quirks.prefs = { description = "User preferences"; };
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.quirks.editors.description = "Editor names for the host inventory";
 
-den.aspects.tux = {
-  prefs = [{ editor = "vim"; }];
-};
-
-den.aspects.igloo = {
-  includes = [ den.aspects.host-consumer ];
-};
-
-den.aspects.host-consumer = {
-  nixos = { prefs, lib, ... }: {
-    networking.hostName =
-      lib.concatMapStringsSep "-" (p: p.editor) prefs;
+  den.aspects.igloo = {
+    editors = "vim";
+    nixos = { editors, ... }: {
+      environment.etc."editors.json".text = builtins.toJSON (
+        lib.sort builtins.lessThan editors
+      );
+    };
   };
-};
 
-den.policies.expose-prefs = { host, user, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "prefs" [ pipe.expose ]) ];
-
-den.default.includes = [ den.policies.expose-prefs ];
+  den.aspects.tux.editors = [
+    { name = "vim"; share = true; }
+    { name = "nano"; share = false; }
+  ];
+  den.policies.share-editors = { user, ... }: [
+    (pipe.from "editors" [
+      (pipe.filter (editor: editor.share))
+      (pipe.transform (editor: editor.name))
+      pipe.expose
+    ])
+  ];
+  den.aspects.tux.includes = [ den.policies.share-editors ];
+}
 ```
 
-Result: host consumer sees `[{ editor = "vim"; }]`.
+Read `nixosConfigurations.igloo.config.environment.etc."editors.json".text`.
+The JSON array is `["vim","vim"]`. One entry comes from the host and
+one from the user. The filter drops `nano` before exposure. Remove
+`den.policies.share-editors` from Tux’s includes and the array is
+`["vim"]`.
 
-Exposed data merges with host-local data. If the host aspect also emits
-`prefs`, consumers see both host-local and exposed user entries.
+### Each value arrives once
 
-Transform stages run before expose:
+An exposed value that no stage changed arrives once per origin: the aspect that
+emitted it, in its full context. Exposing it twice, or a policy firing twice at
+one scope, doesn't deliver it twice. Stages decide what counts as changed:
 
-```nix
-pipe.from "items" [
-  (pipe.filter (i: i.keep))
-  (pipe.transform (i: { label = "x-${i.name}"; }))
-  pipe.expose
-]
-```
+- `pipe.filter` keeps each value's origin. Two pipes with different filters
+  deliver everything either one selects, once each. Equal values from distinct
+  elements of one list still both arrive.
+- `pipe.transform`, `pipe.fold` and `pipe.for` make new results, which always
+  arrive.
+- `pipe.append` is a boundary: every value after it counts as a new result and
+  always arrives, changed or not.
+
+A value from an anonymous inline aspect, such as `{ ports = [ 7 ]; }` in an
+`includes` list, has no origin, so it arrives once per expose.
+
+To give a host every user's values without writing an expose policy, include
+[`den.batteries.user-quirks`](/reference/batteries/user-quirks/) on the host.
 
 ## Lateral: `pipe.collect`
 
-Harvest data from sibling scopes. Siblings are scopes sharing the same
-parent in the scope tree. This is how you do cross-host aggregation:
+Use `collect` when the receiving scope should choose its sources from
+its siblings. In the default [fleet tree](/explanation/fleet/), hosts on
+the same system share a parent. This recipe collects ports into Igloo’s
+inventory.
 
 ```nix
-den.hosts.x86_64-linux.igloo.users.tux = {};
-den.hosts.x86_64-linux.iceberg.users.alice = {};
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.hosts.x86_64-linux.iceberg = { };
+  den.hosts.aarch64-linux.floe = { };
+  den.quirks.backendPorts.description = "Ports offered by backend hosts";
 
-den.quirks.http-backends = {
-  description = "HTTP backends";
-};
+  den.aspects.igloo.backendPorts = 8080;
+  den.aspects.iceberg.backendPorts = [ 80 9090 ];
+  den.aspects.floe.backendPorts = 443;
+  den.aspects.tux.backendPorts = 22;
 
-den.aspects.iceberg = {
-  http-backends = { addr = "10.0.0.2"; port = 80; };
-};
-
-den.aspects.igloo = {
-  includes = [ den.aspects.lb-consumer ];
-  http-backends = { addr = "10.0.0.1"; port = 8080; };
-};
-
-den.aspects.lb-consumer = {
-  nixos = { http-backends, lib, ... }: {
-    environment.etc."lb/backends".text =
-      lib.concatMapStringsSep "\n" (b: "${b.addr}:${toString b.port}")
-        http-backends;
-  };
-};
-
-den.policies.fleet-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
+  den.policies.collect-backends = { host, ... }: [
+    (pipe.from "backendPorts" [
       (pipe.collect ({ host, ... }: true))
+      (pipe.filter (port: port != 9090))
+      pipe.withProvenance
     ])
   ];
-
-den.schema.host.includes = [ den.policies.fleet-backends ];
+  den.aspects.igloo.includes = [ den.policies.collect-backends ];
+  den.aspects.igloo.nixos = { backendPorts, ... }: {
+    environment.etc."backends.json".text = builtins.toJSON (
+      lib.sort builtins.lessThan
+        (map (entry: "${entry.source.host.name}:${toString entry.value}") backendPorts)
+    );
+  };
+}
 ```
 
-The predicate in `pipe.collect` filters which sibling scopes to harvest from.
+Read `nixosConfigurations.igloo.config.environment.etc."backends.json".text`.
+The array is `["iceberg:80","igloo:8080"]`. Iceberg shares Igloo’s
+parent and Floe belongs to another system.
 
-<Aside type="caution" title="The predicate must name the scope's entity kind">
-A scope is considered only when its **own** entity kind is a required
-argument of the predicate. `({ host, ... }: true)` matches host scopes and
-never user scopes (a user scope also has `host` in its context, but its kind
-is `user`). A bare `(_: true)` names no kind, so it matches no entity scope
-at all. To collect from other users, write `({ user, ... }: true)`.
+<Aside type="caution">
+Name the source scope’s own entity kind as a required argument of the
+predicate. `{ host, ... }: true` matches host scopes. A user scope’s
+`host` binding does not make it a host scope. A predicate such as
+`_: true` pulls from no entity scope, leaving the receiver’s local values.
 </Aside>
 
-"Siblings" follows the scope tree, which makes `collect` a natural boundary.
-By default, hosts sit under a `flake-system` scope per system, so a host's
-siblings are the hosts on the **same system**: an `x86_64-linux` host and an
-`aarch64-linux` host never see each other through `collect` (see
-[Bridging specific systems](#bridging-specific-systems)).
-If hosts are resolved under a grouping entity (for example an `environment`
-kind whose policy fans out to its hosts), a host's siblings are the hosts in
-the **same** environment, so a `collect` scopes itself to that environment
-without any predicate logic. Use `pipe.collectAll` when you want to cross
-that boundary.
+### Collect with provenance
 
-## Collect with provenance
+Add `pipe.withProvenance` to record the source. In this recipe the
+consumer reads `entry.value` for the port and `entry.source.host.name`
+for the host name. The `source` field holds the originating scope’s context.
 
-Track where collected data came from:
+`collect` reaches only siblings. A user can collect from the other users on
+its host with `{ user, ... }: true` and read `entry.source.user.name`. A
+host's users sit below it, not beside it, so from a host,
+`pipe.collect ({ user, ... }: true)` finds nothing.
 
-```nix
-pipe.from "http-backends" [
-  (pipe.collect ({ host, ... }: true))
-  pipe.withProvenance
-]
-```
+Put `withProvenance` in the receiving pipe to read sources; every entry is
+then `{ value; source; }`, and exposed values keep the source of the scope that
+exposed them. Without it, every entry is a bare value. `withProvenance` on the
+exposing side has no effect, and a value relayed up more than one level keeps
+the source of the scope it started in. A `filter` or `transform` in the middle
+scope's pipe keeps each relayed value's own source; a stage that combines the
+pool, such as `fold`, `append` or `for`, makes its result the combining
+scope's.
 
-Consumers receive `[{ value = <data>; source = <context>; }]` where `source`
-is the full context attrset (`{ host = ...; }`) of the source scope.
-
-## Collect with filtering
-
-Stages after `pipe.collect` operate on the combined pool:
+To give a host its users' values together with who sent them, have each user
+expose them, and let the host read its pool with provenance. The host then
+reads `entry.source.user.name`; its own values, if any, have the host as their
+source:
 
 ```nix
-pipe.from "http-backends" [
-  (pipe.collect ({ host, ... }: true))
-  (pipe.filter (b: b.port != 8080))
-]
+# Partial. A policy on every user, and one on the receiving host.
+den.policies.share-user-ports = { user, ... }: [
+  (pipe.from "userPorts" [ pipe.expose ])
+];
+den.schema.user.includes = [ den.policies.share-user-ports ];
+
+den.policies.read-user-ports = { host, ... }: [
+  (pipe.from "userPorts" [ pipe.withProvenance ])
+];
+den.aspects.igloo.includes = [ den.policies.read-user-ports ];
 ```
+
+The alternative is to pull from the host with `collectAll`, narrowed to this
+host's users:
+
+```nix
+# Partial. A policy on the receiving host.
+den.policies.pull-user-ports = { host, ... }:
+  let receiver = host; in [
+    (pipe.from "userPorts" [
+      (pipe.collectAll ({ user, host, ... }: host.name == receiver.name))
+      pipe.withProvenance
+    ])
+  ];
+```
+
+An exposing pipe can't also pull: `collect` or `collectAll` inside a pipe that
+ends in `pipe.expose` is an error that names the stage. Collect in the
+receiving scope instead. In a host consumer of
+the `collectAll` form, keep using `entry.source.host.name` for local host
+entries, whose source has no `user` binding.
+
+### Collect with filtering
+
+The predicate inside `collect` chooses source scopes. The following
+`pipe.filter` chooses entries from the combined pool, including local
+entries. Here the filter removes Iceberg’s port `9090`. To select
+hosts by an entity field, put that test in the collection predicate.
 
 ## Fleet-wide pull: `pipe.collectAll`
 
-`pipe.collectAll` is `pipe.collect` without the sibling restriction: it
-harvests from every matching scope in the fleet. It is the right choice for a
-record every host needs about every other host (an `/etc/hosts` roster), and
-for an aggregating scope that sits above the hosts, such as a cluster or an
-environment:
-
-```nix
-den.quirks.host-addrs.description = "Address records for every host";
-
-den.aspects.addr-record.host-addrs =
-  { host, ... }: { name = host.name; addr = host.addr; };
-
-# every host sees every host, across environments
-den.policies.collect-host-addrs = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "host-addrs" [ (pipe.collectAll ({ host, ... }: true)) ]) ];
-
-den.schema.host.includes = [
-  den.aspects.addr-record
-  den.policies.collect-host-addrs
-];
-
-den.aspects.etc-hosts.nixos = { host-addrs, lib, ... }: {
-  networking.extraHosts =
-    lib.concatMapStringsSep "\n" (h: "${h.addr} ${h.name}") host-addrs;
-};
-```
-
-The same stage works from a non-host scope: a policy taking `{ cluster, ... }`
-with `(pipe.collectAll ({ host, ... }: true))` gives the cluster's own class
-modules every host's records. (`host.addr` here is a user-defined
-`den.schema.host` option.)
+Replace `pipe.collect` with `pipe.collectAll` in the backend recipe.
+The list becomes `["floe:443","iceberg:80","igloo:8080"]`. The other
+hosts need only emit their ports. Collection policies belong on scopes
+that read the roster. A custom parent can also collect from its hosts.
+See the [Kubernetes case study](/tutorials/case-study-kubernetes/).
 
 ### Bridging specific systems
 
-The predicate receives each candidate's context, and every host carries its
-`system`, so selecting on `host.system` joins chosen `flake-system` subtrees
-and leaves the rest out:
-
-```nix
-den.hosts.x86_64-linux.igloo.users.tux = {};
-den.hosts.aarch64-linux.iceberg.users.alice = {};
-den.hosts.aarch64-darwin.floe.users.bob = {};
-
-den.policies.linux-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
-      (pipe.collectAll ({ host, ... }:
-        builtins.elem host.system [ "x86_64-linux" "aarch64-linux" ]))
-    ])
-  ];
-```
-
-`igloo` and `iceberg` see each other's backends; `floe` does not take part.
-Any host attribute works the same way, so the bridge can follow tags or
-environments instead of systems.
+In the `collectAll` version, change the predicate body to
+`host.system == "aarch64-linux"`. The list becomes
+`["floe:443","igloo:8080"]`. The predicate limits the peers that
+contribute, and Igloo’s own value stays in its pool.
 
 ## Fleet-wide: `pipe.broadcast`
 
-Push a scope's own pipe value to **every other scope** matching a predicate —
-in one stage, in any direction (user→user, user→host, host→user, fleet-wide).
-The push dual of `pipe.expose`: instead of one parent receiving, every matching
-scope receives.
+Use `broadcast` when the producer should choose its receivers. Its
+predicate selects other scopes by the same required-argument rule as
+collection. Each receiver keeps its own emissions and gains the values
+sent to it.
 
-A common shape: every user publishes a device record, and every user's home
-sees the whole fleet's roster:
+### Recipe: per-user mesh and hub
+
+In this module each user scope sends its device name to other scopes
+with the same user name. The host marked `isSyncHub` also sends its
+address to every user scope. [`define-user`](/reference/batteries/define-user/)
+sets up the user accounts and their Home Manager home directories.
 
 ```nix
-den.hosts.x86_64-linux.igloo.users.tux = {};
-den.hosts.x86_64-linux.iceberg.users.alice = {};
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.includes = [ den.batteries.define-user ];
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.schema.user.classes = [ "homeManager" ];
+  den.schema.host.options.isSyncHub = lib.mkEnableOption "advertise this host as a sync hub";
 
-# Both users get a home-manager home (see the Home Manager guide):
-den.schema.user.classes = lib.mkDefault [ "homeManager" ];
-
-den.quirks.peer-dev = {
-  description = "per-user device records";
-};
-
-den.aspects.tux = {
-  peer-dev = [ { who = "tux@igloo"; } ];
-  homeManager = { peer-dev, lib, ... }: {
-    home.sessionVariables.PEERS =
-      lib.concatStringsSep "," (map (p: p.who) peer-dev);
+  den.hosts.x86_64-linux.igloo = {
+    isSyncHub = true;
+    users = { tux = { }; alice = { }; };
   };
-};
-den.aspects.alice = {
-  peer-dev = [ { who = "alice@iceberg"; } ];
-  homeManager = { peer-dev, lib, ... }: {
-    home.sessionVariables.PEERS =
-      lib.concatStringsSep "," (map (p: p.who) peer-dev);
+  den.hosts.aarch64-linux.floe.users.tux = { };
+  den.quirks.devices.description = "Device names by user";
+  den.quirks.hubs.description = "Addresses advertised by sync hubs";
+
+  den.aspects."tux@igloo".devices = "laptop";
+  den.aspects."tux@floe".devices = "tablet";
+  den.aspects.alice.devices = "workstation";
+  den.aspects.igloo.hubs = "10.0.0.1";
+
+  den.policies.broadcast-devices = { user, ... }:
+    let sender = user.name; in [
+      (pipe.from "devices" [
+        (pipe.broadcast ({ user, ... }: user.name == sender))
+      ])
+    ];
+  den.policies.broadcast-hub = { host, ... }:
+    lib.optionals (host.isSyncHub or false) [
+      (pipe.from "hubs" [ (pipe.broadcast ({ user, ... }: true)) ])
+    ];
+
+  den.schema.host.includes = [ den.policies.broadcast-hub ];
+  den.schema.user.includes = [
+    den.policies.broadcast-devices
+    den.aspects.peer-inventory
+  ];
+  den.aspects.peer-inventory.homeManager = { devices, hubs, ... }: {
+    home.file."peer-inventory.json".text = builtins.toJSON {
+      devices = lib.sort builtins.lessThan devices;
+      inherit hubs;
+    };
   };
-};
-
-# Every user scope broadcasts its own peer-dev to all other user scopes.
-den.policies.broadcast-peers = { host, user, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "peer-dev" [ (pipe.broadcast ({ user, ... }: true)) ]) ];
-
-den.schema.user.includes = [ den.policies.broadcast-peers ];
+}
 ```
 
-`PEERS` on both tux's and alice's homes now lists **both** users — each scope
-sees its own emits plus everything broadcast to it. Transform stages before
-`pipe.broadcast` apply to the value as it leaves; config-dependent thunks are
-resolved against the *source* host's config when they cross hosts. Note the
-asymmetry: a broadcaster pushes its own raw emits only — data exposed *up* into
-it (e.g. a host broadcaster's users' `pipe.expose` data) does not ride along.
+Read `home.file."peer-inventory.json".text` from the appropriate
+`home-manager.users.<name>` configuration. Tux gets
+`["laptop","tablet"]` as `devices` on both hosts. Alice gets only
+`["workstation"]`. All three configurations get `["10.0.0.1"]` as
+`hubs`. Set `isSyncHub = false` and the hub arrays are empty.
+
+The sender’s value transform stages apply to the broadcast, including
+stages after `pipe.broadcast`. The receiver’s transforms run on its
+own pool before incoming broadcasts are appended. To carry the sender’s
+identity, add it to each record with a sender-side transform. See the
+[broadcast reference](/reference/quirks/#pipebroadcast-predicate) for
+stage ordering and config-dependent values.
 
 ## Crossing system boundaries
 
-Hosts on different systems sit under different `flake-system` scopes, so
-`pipe.collect` never reaches across them. Two stages do:
+With the default system parents, use `collectAll` to pull across
+systems or `broadcast` to push across systems. Use
+[custom fleet grouping](/explanation/fleet/#fleet-entity-grouping) when
+hosts need a different parent for sibling collection. Hosts in the
+same group can collect from each other without a group filter in the
+predicate.
 
-| Method | Who decides | Use when |
-|---|---|---|
-| `pipe.collectAll` | the **receiver** picks its sources | one consumer policy aggregates a roster; sources need no policy of their own |
-| `pipe.broadcast` | the **sender** picks its receivers | producers control where their data goes, or receivers differ per sender |
+`pipe.expose` sends data to the immediate parent. Exposing from a host
+to its system scope does not send that data back to any hosts.
+Collection can include values previously exposed into a source scope.
+A broadcast carries the sender’s own emissions and leaves its
+child-exposed data in its pool.
 
-Both give every host the fleet's entries when the predicate matches all hosts.
-
-**Pull** with `collectAll`, one policy on the receivers:
-
-```nix
-den.policies.fleet-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
-      (pipe.collectAll ({ host, ... }: true))
-    ]) ];
-```
-
-Sources can be narrowed with the predicate, as in
-[Bridging specific systems](#bridging-specific-systems). Collected data
-includes what each source's users exposed up into it.
-
-**Push** with `broadcast`, one policy on the senders:
-
-```nix
-den.policies.share-backends = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  [ (pipe.from "http-backends" [
-      (pipe.broadcast ({ host, ... }: true))
-    ]) ];
-```
-
-The predicate filters receivers, and because it is a closure over the
-sender's context it can route per sender (see the recipe below). A broadcast
-carries the sender's raw emits only, not data its users exposed into it.
-
-<Aside type="caution" title="pipe.expose does not bridge systems">
-Exposing host data up to `flake-system` and collecting between the system
-scopes looks like it should join the subtrees, but `pipe.expose` only moves
-data up: nothing carries the system-level pool back down to the hosts, so a
-host consumer still sees only its own system. Use `collectAll` or
-`broadcast` instead.
-</Aside>
-
-## Recipe: per-user mesh and hub
-
-A broadcast predicate is an ordinary closure, so it can compare the receiving
-scope against the sending one. This keeps each user's devices in a mesh of
-their own (tux's hosts see tux's devices, never alice's):
-
-```nix
-den.policies.broadcast-sync-peers = { user, ... }:
-  let
-    inherit (den.lib.policy) pipe;
-    srcUser = user.name;
-  in
-  [ (pipe.from "sync-peers" [
-      (pipe.broadcast ({ user, ... }: user.name == srcUser))
-    ]) ];
-den.schema.user.includes = [ den.policies.broadcast-sync-peers ];
-```
-
-A policy can also decide *whether* to broadcast at all. Here, only the host
-marked as the hub advertises itself, and every user scope receives it:
-
-```nix
-den.policies.broadcast-hub = { host, ... }:
-  let inherit (den.lib.policy) pipe; in
-  lib.optionals (host.isSyncHub or false) [
-    (pipe.from "sync-peers" [ (pipe.broadcast ({ user, ... }: true)) ])
-  ];
-den.schema.host.includes = [ den.policies.broadcast-hub ];
-```
-
-A transform before the broadcast stamps the sender onto each record, which
-the receiver would otherwise not know:
-
-```nix
-(pipe.from "shares" [
-  (pipe.transform (e: e // { user = srcUser; }))
-  (pipe.broadcast ({ host, ... }: host.isSyncHub or false))
-])
-```
-
-## See also
-
-- [Quirks & Pipes guide](/guides/quirks/) -- producing, consuming, scoping, transforms
-- [den.quirks reference](/reference/quirks/) -- exact semantics of each stage
-- [Quirk Recipes](/guides/quirk-recipes/) -- cross-cutting aspects built on quirks
-- [Case Study: Kubernetes](/tutorials/case-study-kubernetes/) -- `collect` vs `collectAll` from a cluster scope
+See the [quirks reference](/reference/quirks/) for the full stage API
+and [Quirk Recipes](/guides/quirk-recipes/) for more examples.

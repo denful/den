@@ -1,210 +1,266 @@
 ---
 title: From Flake to Den
-description: Clean start with Den
+description: Adopt Den one host at a time while keeping your existing flake and modules.
 ---
 
-import { Aside, Steps } from '@astrojs/starlight/components';
+Add one Den aspect to an existing host and keep its output name and
+configuration files. Once that works, let Den build that host’s output.
+Move the rest of your hosts when you are ready.
 
-<Aside type="tip" title="Shortcut: See templates/minimal">
-This is a step-by-step how-to for learn-by-doing people.
+This guide starts with a NixOS flake that already builds. The example host is
+`igloo` on `x86_64-linux`. Use your existing host name, system, modules,
+builder arguments, and nixpkgs input. For a channel-based installation
+under `/etc/nixos`, see [From Zero to Den](/guides/from-zero-to-den/).
 
-It is very **very recommended** that you have also read [**From Zero to Den**](/guides/from-zero-to-den) since it **introduces Den concepts** that will not be explained again here.
+## Before you start
 
-Den has several templates with [different feature sets](/tutorials/overview).
-</Aside>
-
-<Aside title="Adopting Den for NixOS and nix-Darwin flakes" icon="nix">
-Den adapts to your Nix choices. This guide shows how to **integrate** Den without disrupting your **existing flake**, allowing a smooth, incremental adoption path.
-
-If you want a **Den only** flake example, take a look at `templates/minimal` or if you are using flake-parts see `templates/default`.
-
-This is intended for people using a `flake.nix` file
-that exposes `nixosConfigurations`, `darwinConfigurations` or `homeConfigurations`.
-
-This guide assumes you have familiarity with:
-- [Nix Flakes](https://nix.dev/concepts/flakes)
-- The `flakes nix-command` experimental features enabled.
-</Aside>
-
-Suppose you have a flake like this with a `nixosConfigurations.igloo`:
+Keep a build of the current host for comparison. A plain flake might
+declare the host like this:
 
 ```nix
-# flake.nix
-{
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
-
-  outputs = inputs: 
-  {
-    # all your config, most importantly a NixOS like `igloo`:
-    nixosConfigurations.igloo = lib.nixosSystem { 
-      modules = [ 
-         <all your current NixOS modules> 
-      ];
-    };
-    darwinConfigurations.iceberg = darwinSystem {
-      modules = [
-         <all your current nix-Darwin modules>
-      ];
-    };
+# Partial flake body. Keep your current nixpkgs input.
+outputs = { nixpkgs, ... }: {
+  nixosConfigurations.igloo = nixpkgs.lib.nixosSystem {
+    system = "x86_64-linux";
+    modules = [ ./configuration.nix ];
   };
-}
+};
 ```
 
-### Step 1. A basic `modules/den.nix`
+## Add one aspect to your existing host
 
-<Aside>
-See [*From Zero To Den*](/guides/from-zero-to-den) for all the details about this.
+Add the inputs to your existing `flake.nix` and create `modules/den.nix`.
 
-Also read the **No Monoliths** aside in that page about splitting this example configuration.
-</Aside>
+```nix
+# Partial flake body. Keep your existing inputs.
+inputs.den.url = "github:denful/den";
+inputs.import-tree.url = "github:vic/import-tree";
+```
 
 ```nix
 # modules/den.nix
-{ inputs, den, lib, ... }: {
+{ inputs, ... }:
+{
   imports = [ inputs.den.flakeModule ];
-
-  den.schema.user.classes = lib.mkDefault [ "homeManager" ];
-
-  den.hosts.x86_64-linux.igloo.users.tux = {};
-
-  den.hosts.aarch64-darwin.iceberg.users.tux = {};
-
-  den.aspects.igloo = {
-    includes = [ den.batteries.hostname ];
-    nixos = { pkgs, ... }: { environment.systemPackages = [ pkgs.hello ]; };
-  };
-
-  den.aspects.tux = {
-    includes = [ den.batteries.define-user den.batteries.primary-user ];
-    homeManager = { pkgs, ... }: { home.packages = [ pkgs.vim ]; };
-  };
+  den.hosts.x86_64-linux.igloo = { };
+  den.aspects.igloo.nixos.environment.etc.den-marker.text = "managed";
 }
 ```
 
-Den batteries like `den.batteries.define-user` and `den.batteries.primary-user` work cross-platform, on NixOS, Darwin and WSL.
+In a Git-backed flake, stage the new file with `git add modules/den.nix`
+before evaluating the flake.
 
-### Step 2. Use `igloo` NixOS module in your **current flake**
+Evaluate those modules in your flake’s `outputs` function. Add the host’s
+`mainModule` to your existing module list. Keep any custom builder
+arguments such as `specialArgs` already present in your flake.
 
-```diff lang="nix" ".mainModule"
-# flake.nix
-{
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
-+  inputs.import-tree.url = "github:denful/import-tree";
-+  inputs.den.url = "github:denful/den";
-  
-  outputs = inputs: 
+```nix
+# Partial flake body. Keep any other outputs.
+outputs = inputs@{ nixpkgs, import-tree, ... }:
   let
-+   den = (inputs.nixpkgs.lib.evalModules {
-+     modules = [ (inputs.import-tree ./modules) ];
-+     specialArgs.inputs = inputs;
-+   }).config;
-
-+   inherit (den.den.hosts.x86_64-linux) igloo;
-+   inherit (den.den.hosts.aarch64-darwin) iceberg;
-  in
-  {
-    # all your config, most importantly a NixOS like `igloo`:
-    nixosConfigurations.igloo = nixosSystem { 
-      modules = [ 
-         <all your current NixOS modules> 
-+         igloo.mainModule
-      ];
-    };
-    darwinConfigurations.iceberg = darwinSystem {
-      modules = [
-         <all your current nix-Darwin modules>
-+         iceberg.mainModule
-      ];
-    };
-  };
-}
-```
-
-## Migrating with flake-parts.
-
-If you are using `flake-parts` on your current configuration,
-you will also need the following at the previous step:
-
-```diff lang=nix
-    den = (inputs.nixpkgs.lib.evalModules {
-      modules = [ 
-        (inputs.import-tree ./modules) 
-+       inputs.den.flakeOutputs.flake
-      ];
-      specialArgs.inputs = inputs;
+    cfg = (nixpkgs.lib.evalModules {
+      specialArgs = { inherit inputs; };
+      modules = [ (import-tree ./modules) ];
     }).config;
-```
-
-The `flakeOutputs.flake` module defines a flake-parts
-compatible top-level `flake` output to be used by Den.
-
-> See [output reference](/reference/output) for more on this.
-
-## Once Migration Completed
-
-Once you have moved all your host configurations into `modules/`,
-and no longer have a need for mixin modules into nixosConfigurations,
-you can have a flake like this:
-
-```nix "den.flake.nixosConfigurations"
-# flake.nix
-{
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
-  inputs.import-tree.url = "github:denful/import-tree";
-  inputs.den.url = "github:denful/den";
-  
-  outputs = inputs: 
-  let
-   den = (inputs.nixpkgs.lib.evalModules {
-     modules = [ (inputs.import-tree ./modules) ];
-     specialArgs.inputs = inputs;
-   }).config;
   in
   {
-    inherit (den.flake) nixosConfigurations darwinConfigurations;
+    nixosConfigurations.igloo = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
+        cfg.den.hosts.x86_64-linux.igloo.mainModule
+      ];
+    };
+  };
+```
 
-    # all other flake outputs and stuff
+Check the added setting.
+
+```console
+nix eval --raw .#nixosConfigurations.igloo.config.environment.etc.den-marker.text
+```
+
+The command prints `managed`. Then build the host.
+
+```console
+nix build .#nixosConfigurations.igloo.config.system.build.toplevel
+```
+
+After a successful build, `result`
+points to the built system, which includes your existing configuration.
+
+For a Darwin host, declare it under `den.hosts.aarch64-darwin`, put the
+setting under `darwin`, and add that host’s `mainModule` to your existing
+`darwinSystem` module list. Keep the original `darwinConfigurations` name.
+Keep any standalone Home Manager outputs while migrating hosts. See
+[Standalone Home Manager](/guides/standalone-home-manager/) to move one to
+`den.homes`.
+
+## Let Den build the host output
+
+Move your original module import into the host’s class. Relative paths in
+this assignment start from `modules/den.nix`.
+
+```nix
+# Partial module body. Add to modules/den.nix.
+den.aspects.igloo.nixos.imports = [ ../configuration.nix ];
+```
+
+Replace the manual builder for `igloo` with the output from Den. Use the
+same `cfg` from above and keep the other outputs.
+
+```nix
+# Partial outputs body. Keep other hosts and outputs.
+nixosConfigurations.igloo = cfg.flake.nixosConfigurations.igloo;
+```
+
+Re-run the build. Both the original module and the Den setting should
+still appear in `nixosConfigurations.igloo.config`. For a host that needs
+a custom builder, set its `instantiate` option before making the switch.
+See [Flake outputs](/reference/output/) for custom builders and output paths.
+
+When Den owns all your outputs, the outputs function can return
+`cfg.flake` directly.
+
+## Migrating with flake-parts
+
+During the mixed phase, keep the `nixosSystem` call with `mainModule` as your
+flake-parts `flake.nixosConfigurations.igloo` output. Add
+`inputs.den.flakeOutputs.flake` to the separate `lib.evalModules` call
+that creates `cfg`:
+
+```nix
+# Partial. Use this modules list in the separate cfg evaluation.
+modules = [
+  (inputs.import-tree ./modules)
+  inputs.den.flakeOutputs.flake
+];
+```
+
+Once Den owns the host output, load `modules/` in your `mkFlake`
+configuration. That directory already imports `inputs.den.flakeModule`
+through `modules/den.nix`. Den infers `den.systems` from declared hosts and
+homes. Set it explicitly if you need a different list. Remove the manual definition
+for the migrated host and drop the separate `cfg` evaluation when nothing
+else uses it. Keep unrelated flake-parts modules and outputs.
+
+```nix
+# Partial flake body. Keep your existing flake-parts input and other imports.
+outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } {
+  imports = [ (inputs.import-tree ./modules) ];
+};
+```
+
+## Home Manager
+
+When Den takes over a hosted Home Manager user, add the Home Manager input
+and opt that user into the class. Keep the state version from the user’s
+existing home.
+
+```nix
+# Partial flake body. Keep your existing inputs.
+inputs.home-manager = {
+  url = "github:nix-community/home-manager";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+```nix
+# Partial module body. Use your existing user and Home Manager state version.
+den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" "homeManager" ];
+den.aspects.tux.homeManager.home.stateVersion = "25.11";
+```
+
+Keep the account and home directory settings in your modules, or supply
+them with [define-user](/reference/batteries/define-user/). Den places the
+hosted home under `home-manager.users.tux`. See
+[Home Environments](/guides/home-manager/) for the integration options.
+
+## Importing legacy modules incrementally with `den.batteries.import-tree`
+
+You do not need to rewrite existing NixOS or Home Manager files into aspects all at once. Include [`den.batteries.import-tree`](/reference/batteries/import-tree/) to load plain module directories per host, user, or standalone home alongside your new Den aspects (requires `inputs.import-tree`).
+
+Paths in `modules/legacy.nix` resolve relative to `modules/legacy.nix`, so point at repo-root `hosts/` and `users/` with `../hosts` and `../users`:
+
+```nix
+# Partial module body (modules/legacy.nix).
+{ den, ... }:
+{
+  den.schema.host.includes = [
+    (den.batteries.import-tree.provides.host ../hosts)
+  ];
+  den.schema.user.includes = [
+    (den.batteries.import-tree.provides.user ../users)
+  ];
+}
+```
+
+Group legacy files under `_<class>/` subdirectories named after the class they belong to:
+
+```text
+modules/
+  den.nix
+  legacy.nix
+hosts/
+  igloo/
+    _nixos/
+      hardware.nix
+      networking.nix
+users/
+  tux/
+    _homeManager/
+      git.nix
+    _user/
+      groups.nix
+```
+
+If your existing modules already define `tux`, keep the account definition.
+For a new account, include [`den.batteries.define-user`](/reference/batteries/define-user/)
+on `den.aspects.tux` before building.
+
+Each directory lands according to the receiving entity's classes and acceptance rules:
+
+- `hosts/igloo/_nixos/` imports into `igloo`'s `nixos` class automatically.
+- `users/tux/_homeManager/` imports into `home-manager.users.tux` when `tux` lists `"homeManager"` in `classes` (with `inputs.home-manager` and `home.stateVersion` set under [Home Manager](#home-manager)).
+- `users/tux/_user/` imports into `users.users.tux` automatically for any hosted user on an OS host (no `classes` entry is needed).
+- Legacy `users/<name>/_nixos/` modules require the host to accept user-scope OS content (such as [`den.batteries.user-aspects`](/reference/batteries/user-aspects/)), or move host-level modules under `hosts/<host>/_nixos/`.
+
+### Extracting legacy modules into aspects
+
+Move one feature at a time out of `hosts/` or `users/` into reusable aspects under `modules/`, include them on the host or user that needs them, and delete the replaced legacy files:
+
+```nix
+# Partial module body (modules/dev-tools.nix).
+{
+  den.aspects.dev-tools = {
+    nixos = { pkgs, ... }: {
+      environment.systemPackages = [ pkgs.git pkgs.tmux ];
+    };
+    homeManager.programs.git.enable = true;
   };
 }
 ```
 
-## Den-only flake outputs
-
-Even more, if you have defined all flake outputs as aspect-oriented
-`flake` outputs inside `modules/` your final `flake.nix` becomes:
-
-```nix "config.flake"
-# flake.nix
+```nix
+# Partial module body (modules/igloo.nix).
+{ den, ... }:
 {
-  inputs.nixpkgs = "github:nixos/nixpkgs/nixpkgs-unstable";
-  inputs.darwin = "github:nix-darwin/nix-darwin";
-  inputs.import-tree.url = "github:denful/import-tree";
-  inputs.den.url = "github:denful/den";
-  
-  outputs = inputs: 
-   (inputs.nixpkgs.lib.evalModules {
-     modules = [ (inputs.import-tree ./modules) ];
-     specialArgs.inputs = inputs;
-   }).config.flake;
+  den.aspects.igloo.includes = [ den.aspects.dev-tools ];
+  den.aspects.tux.includes = [ den.aspects.dev-tools ];
 }
 ```
 
-## Next Steps
+`igloo` gets `git` and `tmux` in `environment.systemPackages`, and `tux` gets `home-manager.users.tux.programs.git.enable = true`. Once every legacy directory is empty, delete `modules/legacy.nix`.
 
-<Aside type="tip" title="You Are Done!">
+## Check the migration
 
-Your flake can continue to work as usual and ready for incrementally
-moving parts of your configuration into `modules/`
+Build each migrated host and compare the result with the original.
+Keep the old modules until their replacements produce the settings you
+expect. For a template with a VM runner, you can test in the VM before
+switching on hardware.
 
-</Aside>
+For an older Den configuration, see [Migrating from den.ctx](/guides/migrate-ctx/)
+and [What’s Changed in Den](/whats-changed/).
 
-You can now head over to other guides or the reference:
-
-- [den.schema](/reference/schema)
-- [den.aspects](/reference/aspects)
-- [den.policies](/reference/policies)
-- [den.batteries](/reference/batteries)
-
+Den users have written up their own migrations; see
+[Write-ups and case studies](/community/#write-ups-and-case-studies).

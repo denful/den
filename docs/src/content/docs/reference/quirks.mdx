@@ -11,6 +11,19 @@ import { Aside } from '@astrojs/starlight/components';
 [`nix/lib/aspects/fx/assemble-pipes.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/fx/assemble-pipes.nix)
 </Aside>
 
+Quirks are named data channels between aspects: producers emit values on a
+quirk key, policies shape the values with pipe stages, and class modules read
+the result as a function argument. The examples on this page are checked by
+[`docs-examples/quirks-ref.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/quirks-ref.nix).
+Snippets are partial: they go inside a den module, and the stage snippets go
+inside a `pipe.from` list in a policy. The user-scope examples read a Home
+Manager config, so they also need this setup:
+
+```nix
+den.schema.user.classes = lib.mkDefault [ "homeManager" ];
+den.default.homeManager.home.stateVersion = "25.11";
+```
+
 ## `den.quirks`
 
 **Type:** `lazyAttrsOf pipeSchemaType`
@@ -18,16 +31,17 @@ import { Aside } from '@astrojs/starlight/components';
 **Default:** `{}`
 
 Registry of named data routes. Each key declares a quirk name that the
-pipeline classifies as pipe data rather than class modules. Quirk names
-must not collide with class names (`den.classes`) — the pipeline asserts
-this at evaluation time.
+pipeline classifies as pipe data rather than class modules. A quirk name must
+not also be a class name (`den.classes`); reading `den.quirks` then fails with
+`den.classes and den.quirks must not share keys, but found: <name>`.
 
-Each entry receives a `name` field matching its attribute name automatically.
+Each entry receives a `name` field matching its attribute name.
 
 ```nix
 den.quirks.firewall = {
   description = "Firewall port declarations";
 };
+# Result: den.quirks.firewall == { description = "Firewall port declarations"; name = "firewall"; }
 ```
 
 ### `pipeSchemaType` fields
@@ -46,7 +60,7 @@ categories:
 |---|---|---|
 | `den.quirks` | Pipe key | Collected as pipe data |
 | `den.classes` (or the target class) | Class key | Emitted as class module |
-| A nested aspect (its value carries a class/pipe/structural key) | Nested key | Walked as a sub-aspect |
+| A nested aspect (its value carries a class/pipe/structural key) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
 | None of the above | Unregistered class key | Falls through to class (backwards compat) |
 
 Pipe keys are checked first, so a quirk name always wins over a same-named
@@ -66,15 +80,16 @@ den.aspects.nginx = {
 };
 ```
 
-Values can be attrsets, lists, or any Nix value. List values are
-auto-flattened: if a producer emits `[a, b]`, each element is a separate
-entry in the pool.
+Values can be attrsets, lists, or any Nix value. A list is flattened one
+level: if a producer emits `[a, b]`, each element is a separate entry in the
+pool, while `[ [ a b ] ]` stays one entry.
 
 Function values are interpreted, not carried:
 
 - a function whose arguments are all bound in the scope (`{ host, ... }:`,
   or one taking no named arguments such as `_:` or `final: prev:`) is
-  **called** with the scope context, and its result is the value;
+  **called** with the scope context, and its result is the value. On a host
+  `igloo`, `{ host, ... }: host.name` contributes `"igloo"`;
 - a function asking for anything else (`config`, `pkgs`, …) is a
   [config-dependent thunk](#config-dependent-thunks).
 
@@ -101,7 +116,9 @@ scopes arrive only through pipes: `pipe.expose` (child to parent),
 `pipe.broadcast` (push to other scopes). A host-scope pipe policy for a quirk
 also hands the host's pool to user scopes that emit nothing of their own on
 it. See [Scoping](/guides/quirks/#scoping-who-sees-what).
-If no producers emitted data, it's `[]`. Delivery uses the same
+If no producers emitted data, it's `[]`, unless a stage adds values: an
+`append`, `fold` or `for` on an empty pool still produces entries. Without such a policy, a user
+scope's consumer does not see the host's values. Delivery uses the same
 `wrapClassModule` mechanism as entity context args.
 
 ---
@@ -139,18 +156,20 @@ Transform stages modify the pipe data pool. They can be chained left-to-right.
 
 ### `pipe.filter predicate`
 
-Remove entries that don't match the predicate. Config thunk markers pass
-through unchanged.
+Remove entries that don't match the predicate. When an entry is a
+[config-dependent thunk](#config-dependent-thunks), the stage waits and runs
+on the resolved values.
 
 ```nix
 pipe.filter (e: e.proto == "tcp")
 ```
 
-**Input:** `[a, b, c]` → **Output:** entries where `predicate` returns `true`
+**Input:** `[1, 2, 3, 4]` with `pipe.filter (n: n > 2)` → **Output:** `[3, 4]`
 
 ### `pipe.transform fn`
 
-Map each entry to a new value. Config thunk markers pass through unchanged.
+Map each entry to a new value. As with `filter`, a config-dependent thunk is
+resolved first and then mapped.
 
 ```nix
 pipe.transform (e: { label = "x-${e.name}"; })
@@ -181,8 +200,16 @@ pipe.append { name = "default"; }
 ### `pipe.for fn`
 
 Replace the entire list. The function receives the full list and must return
-a new **list** (returning an attrset fails with an error; wrap it as `[ x ]`). **At most one `pipe.for` per pipe per scope** — multiple `pipe.for`
-on the same pipe throws an error.
+a new **list**; returning an attribute set fails with
+`expected a list but found a set`, so wrap it as `[ x ]`.
+
+A scope may have only one `pipe.from` effect with a `pipe.for` for a given
+pipe, whether the effects come from one policy or several. A second one
+throws `den: multiple pipe.for on '<pipe>' in scope '<scope>' from policies: <names>`.
+Two `pipe.for` stages inside one `pipe.from` list apply in order like any
+other stages. While one effect carries a `pipe.for`, the scope's other
+untargeted effects on that pipe are skipped and that effect supplies the
+result.
 
 ```nix
 pipe.for (vals: lib.reverseList vals)
@@ -194,8 +221,19 @@ pipe.for (vals: lib.reverseList vals)
 
 ## Routing stages
 
-Routing stages control where data flows. They are declarative directives —
-transform stages should appear before them, not after.
+Routing stages control where data flows. Put transform stages before the
+terminal routing stages `pipe.expose`, `pipe.as` and `pipe.to`. `pipe.collect`
+and `pipe.collectAll` can be followed by transforms that act on the collected
+pool, and `pipe.broadcast` applies the sender's transforms wherever they sit
+in the list.
+
+```mermaid
+flowchart LR
+  user1["user scope"] -->|"pipe.expose"| host["host scope"]
+  sibling["sibling host scope"] -->|"pipe.collect (pull)"| host
+  anyScope["any matching scope"] -->|"pipe.collectAll (pull)"| host
+  host -->|"pipe.broadcast (push)"| user2["every matching scope"]
+```
 
 ### `pipe.as targetPipeName`
 
@@ -212,7 +250,9 @@ pipe.from "http-backends" [
 ```
 
 Consumers of `monitoring-targets` receive the transformed data.
-Consumers of `http-backends` are unaffected. Composes with `pipe.to`
+Consumers of `http-backends` are unaffected: with `src = [ 1 2 ]` and
+`[ (pipe.transform (n: n * 10)) (pipe.as "q") ]`, `q` is `[10, 20]` and `src`
+stays `[1, 2]`. Composes with `pipe.to`
 for aspect-targeted delivery under the renamed name.
 
 ### `pipe.expose`
@@ -228,14 +268,32 @@ pipe.from "prefs" [
 ]
 ```
 
+The receiving pipe decides the shape of exposed values: with
+`pipe.withProvenance` in the parent's pipe they arrive as `{ value; source; }`,
+otherwise bare; `withProvenance` before `pipe.expose` has no effect.
+`pipe.collect` or `pipe.collectAll` in an exposing pipe is an error.
+
+An exposed value that no stage changed arrives once per origin: the aspect that
+emitted it, in its full context. Exposing it twice, or a policy firing twice at
+one scope, doesn't deliver it twice. `pipe.filter` keeps a value's origin, so
+two filtered routes deliver everything either selects, once each, and equal
+values from distinct list elements both arrive. `pipe.transform`, `pipe.fold`
+and `pipe.for` make new results, which always arrive. `pipe.append` is a
+boundary: values after it count as new results and always arrive. A value from
+an anonymous inline aspect has no origin and always arrives.
+
 Exposed data merges with the parent scope's own local pipe data. Multiple
-children expose into the same parent, and their data is concatenated.
+children expose into the same parent, and their data is concatenated: a host
+emitting `"from-host"` with users exposing `"from-tux"` and `"from-pingu"`
+receives all three.
 
 ### `pipe.collect predicate`
 
-Harvest pipe data from sibling scopes matching the predicate. Siblings
-share the same parent in the scope tree. The predicate receives the
-sibling's context attrset.
+Harvest pipe data from sibling scopes matching the predicate and add it to
+the scope's own pool. Siblings share the same parent in the scope tree. The
+predicate receives the sibling's context attrset. On `igloo`, collecting
+`({ host, ... }: true)` with sibling `iceberg` gives both hosts' values; users'
+values are not included.
 
 ```nix
 pipe.collect ({ host, ... }: true)
@@ -245,7 +303,7 @@ Entity kind filtering is automatic: a scope is considered only when its
 **own** entity kind is among the predicate's required args. `({ host, ... }: …)`
 matches host scopes and never user scopes, even though a user scope's context
 also holds `host`. A predicate with no entity args (`_: true`) matches no
-entity scope.
+entity scope, so the scope keeps only its own values.
 
 `pipe.collect` is non-terminal — transform stages can follow it:
 
@@ -267,7 +325,9 @@ pipe.collectAll ({ host, ... }: true)
 ```
 
 Entity kind filtering and non-terminal chaining work the same as
-`pipe.collect`. Both stages also compose with `pipe.withProvenance`.
+`pipe.collect`. Both stages also compose with `pipe.withProvenance`. From
+`igloo`, `pipe.collectAll ({ user, ... }: true)` gathers the user values of
+every host, for example `tux@igloo` and `tux@iceberg`.
 
 ### `pipe.broadcast predicate`
 
@@ -282,10 +342,11 @@ pipe.from "peer-dev" [ (pipe.broadcast ({ user, ... }: true)) ]
 
 - **Entity kind filtering is automatic**, same as `pipe.collect`: the
   predicate's required args restrict which scopes can receive.
-- **Source values are the broadcaster's raw emits** — transform stages before
-  `pipe.broadcast` apply, but data exposed *up* into the broadcaster (e.g. a
-  host broadcaster does not fold in its users' `pipe.expose` data) is not
-  included. This is an intentional asymmetry with `collect`.
+- **Source values are the broadcaster's own emits** — the sender's transform
+  stages apply whether they come before or after `pipe.broadcast`
+  (`[ (transform a) (broadcast …) (transform b) ]` sends `b (a v)`), but data
+  exposed *up* into the broadcaster (a host's users' `pipe.expose` data) is
+  not included. This is an intentional asymmetry with `collect`.
 - **Receivers see broadcast values as-is** — they are appended to the
   receiver's pool after the receiver's own transform stages have run, so a
   receiver's `pipe.filter`/`pipe.transform` do not apply to data broadcast to
@@ -303,12 +364,16 @@ aspects receive the data; other consumers see the unmodified pool.
 pipe.to [ den.aspects.networking ]
 ```
 
+With `[ 1 2 ]` and `[ (pipe.transform (n: n * 10)) (pipe.to [ den.aspects.target ]) ]`,
+`target`'s modules receive `[10, 20]` and other consumers receive `[1, 2]`.
+
 ### `pipe.withProvenance`
 
 Tag each entry with its source scope context. Consumers receive
 `{ value; source; }` records where `source` is the full context attrset
-of the originating scope. Works with both local quirks and collected
-data — local entries get the current scope as their source.
+of the originating scope. Works with local, collected and exposed data — local
+entries get the current scope as their source, and exposed entries the scope
+that exposed them.
 
 ```nix
 pipe.from "http-backends" [
@@ -316,6 +381,9 @@ pipe.from "http-backends" [
   pipe.withProvenance
 ]
 ```
+
+A local value `"local"` on `igloo` arrives as
+`{ value = "local"; source = { host = <igloo>; … }; }`.
 
 ---
 
@@ -352,6 +420,11 @@ den.aspects.tux.dev = { config, osConfig, ... }: [
   "${config.home.username}@${osConfig.networking.hostName}"
 ];
 ```
+
+A host thunk `{ config, ... }: config.networking.hostName` with a
+`pipe.transform (s: "${s}!")` stage gives `"<hostName>!"`: the stage runs on
+the resolved value. The home-manager producer above, exposed to its host,
+gives `"tux@<host's networking.hostName>"`.
 
 ---
 
