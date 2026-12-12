@@ -623,8 +623,12 @@ let
           lib.attrValues scopedClassImportsRaw
         );
 
-      # Pipe-data-free host configs for cross-host config-dependent thunk
-      # resolution.  Only computed when config-dependent thunks actually exist
+      # Pipe-data-free configs for cross-scope config-dependent thunk
+      # resolution. Despite the name, this is every instantiated entity with an
+      # output (NixOS or darwin host, standalone home, any custom kind), keyed by
+      # its scope id; a nested scope reads its config at its class's parentPath
+      # under the nearest one (assemble-pipes producerConfigs).
+      # Only computed when config-dependent thunks actually exist
       # in the pipe data.  When null, resolveThunks still resolves
       # pipeline-parametric emits, but config-dependent collected emits are
       # deferred (resolveEntry returns them unchanged).
