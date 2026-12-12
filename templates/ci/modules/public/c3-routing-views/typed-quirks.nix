@@ -413,5 +413,32 @@ in
     # a reader demands it, whether or not it would fit.
     test-spawned-node-refused-valid = spawned { valid = true; };
     test-spawned-node-refused-invalid = spawned { valid = false; };
+
+    # A quirk declared by its description alone is untyped and unchanged.
+    test-string-shorthand-declaration = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        den.quirks.notes = "free-form notes";
+        den.aspects.igloo = {
+          notes = [ "a" ];
+          nixos =
+            { notes, ... }:
+            {
+              options.hostSees = mkOption { type = types.raw; };
+              config.hostSees = notes;
+            };
+        };
+        expr = {
+          sees = igloo.hostSees;
+          inherit (den.quirks.notes) description type;
+        };
+        expected = {
+          sees = [ "a" ];
+          description = "free-form notes";
+          type = null;
+        };
+      }
+    );
   };
 }
