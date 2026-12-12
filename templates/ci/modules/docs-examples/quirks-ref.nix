@@ -788,6 +788,23 @@ in
             msg = "den\\.quirks\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";
           };
         };
+    # The check runs when the emitting host is evaluated: with no reader,
+    # listing the flake's nixosConfigurations still fails.
+    test-typed-value-checked-without-reader = denTest (
+      { den, config, ... }:
+      {
+        imports = [ typedQuirk ];
+        den.hosts.x86_64-linux.igloo = { };
+        den.aspects.igloo.preserveHome = {
+          directories = [ ".ssh" ];
+        };
+        expr = builtins.attrNames config.flake.nixosConfigurations;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den\\.quirks\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";
+        };
+      }
+    );
     # Top-level fields are checked with the value; a nested value only when
     # it's read. `directories` holds a number, not a string.
     test-typed-nested-unread-passes = typedCase (nestedReading (e: e.login)) {

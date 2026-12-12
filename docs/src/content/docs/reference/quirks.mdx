@@ -64,8 +64,9 @@ emitted for this quirk must have, as a module-system option type
 Each value is validated when it's resolved with its producer's config. A value
 that doesn't fit fails, naming the aspect and scope it came from in the option
 path; a value that fits reaches its readers with the type's defaults filled in.
-Each top-level field is checked with the value, nested values when they're
-read.
+The check runs when Den evaluates the entity that emitted the value, which
+building the flake's outputs does for every emitted value. Each top-level field
+is checked with the value, nested values when they're read.
 
 A parametric value is checked once it's bound in the scope that emitted it, a
 value that reads `config` once it's resolved, and a value collected or
