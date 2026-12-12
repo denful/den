@@ -115,6 +115,19 @@ let
       )
     ) entries;
 
+  # Values crossing to another scope (collect, broadcast), resolved at their
+  # source and type-checked per entry, so each keeps the aspect that emitted it.
+  crossResolved =
+    hostConfigs: producerConfigFor: scopeContexts: pipeName: sid: entries:
+    builtins.concatMap (
+      e:
+      map (checkValue pipeName "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${sid}") (
+        resolveThunks hostConfigs producerConfigFor scopeContexts sid (
+          extractChecked pipeName sid (scopeContexts.${sid} or { }) [ e ]
+        )
+      )
+    ) entries;
+
   # The Den args a deferred value names, taken from the scope that emitted it;
   # the consumer supplies only module args (config and the like).
   scopeArgsOf =
@@ -563,10 +576,7 @@ let
           sid:
           let
             entries = (scopedClassImports.${sid} or { }).${pipeName} or [ ];
-            rawValues = extractChecked pipeName sid (scopeContexts.${sid} or { }) entries;
-            resolved = map (checkValue pipeName "a value at ${sid}") (
-              resolveThunks hostConfigs producerConfigFor scopeContexts sid rawValues
-            );
+            resolved = crossResolved hostConfigs producerConfigFor scopeContexts pipeName sid entries;
             # Also collect data that sid's children exposed UP into sid (pipe.expose).
             # collectAllExposed already resolved these at the exposing node, so they
             # cross as concrete data — a peer's collect sees a host's exposed-up
@@ -1015,16 +1025,15 @@ let
           let
             inherit (effect) pipeName;
             rawEntries = scopeImports.${pipeName} or [ ];
-            baseValues = extractChecked pipeName sourceId (scopeContexts.${sourceId} or { }) rawEntries;
             # Resolve the source value to data as it crosses to the receiver:
             # pipeline-parametric eagerly, config-dependent against the SOURCE's
             # PRODUCER class config (host→nixos, user/home→home-manager) — NOT
             # deferred, since the receiver may be on another host. Then apply the
             # source-side transform stages (the broadcast routing stage is
             # ignored by applyTransformStages).
-            resolvedBase = map (checkValue pipeName "a value at ${sourceId}") (
-              resolveThunks hostConfigs producerConfigFor scopeContexts sourceId baseValues
-            );
+            resolvedBase =
+              crossResolved hostConfigs producerConfigFor scopeContexts pipeName sourceId
+                rawEntries;
             transformed = applyTransformStages resolvedBase (effect.stages or [ ]);
             receivers = findMatchingAll {
               inherit scopeContexts scopeEntityKind;
