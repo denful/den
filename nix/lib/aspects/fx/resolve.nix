@@ -788,7 +788,7 @@ let
       # runtime when a resolved aspect carries a complex non-collected forward,
       # and a finite forward nesting terminates.
       spawnNode = mkSpawnNode {
-        inherit wrapPerScope;
+        inherit wrapPerScope hostConfigs;
         inherit (den.lib.aspects) normalizeRoot;
         inherit (den.lib.aspects.fx.aspect) ctxFromHandlers;
         selfRef = spawnNode;
