@@ -65,10 +65,11 @@ let
 in
 {
   flake.tests.docs-aspects = {
-    # A nested aspect has name, meta.name and meta.aspect-chain from its path,
-    # static or parametric (read without calling it); a name or meta key you
-    # write wins. It also has provides and _; the table's other structural
-    # keys appear only when written.
+    # A nested aspect has meta.name (always its key, even over a written one)
+    # and meta.aspect-chain, static or parametric (read without calling it),
+    # and no `name` unless written; a written name and other own meta keys are
+    # kept. It also has provides and _; the table's other structural keys
+    # appear only when written.
     test-nested-aspect-name-and-meta =
       let
         den =
@@ -86,11 +87,12 @@ in
                   meta.tag = "mine";
                 };
                 den.aspects.foo.withIncludes.includes = [ ];
+                den.aspects.mine.tagged.meta.tag = "t";
               }
             )
           ]).den;
         idOf = a: {
-          inherit (a) name;
+          hasName = a ? name;
           metaName = a.meta.name;
           inherit (a.meta) aspect-chain;
         };
@@ -102,7 +104,12 @@ in
           parametric = idOf den.aspects.foo.fn;
           parametricDeep = idOf den.aspects.a.b.fn;
           own = idOf den.aspects.mine.child // {
+            inherit (den.aspects.mine.child) name;
             inherit (den.aspects.mine.child.meta) tag;
+          };
+          # Other meta keys you write are kept beside the derived ones.
+          ownMetaOnly = idOf den.aspects.mine.tagged // {
+            inherit (den.aspects.mine.tagged.meta) tag;
           };
           includesOnlyWhenWritten = {
             unwritten = den.aspects.foo.bar ? includes;
@@ -128,12 +135,12 @@ in
         };
         expected = {
           static = {
-            name = "bar";
+            hasName = false;
             metaName = "bar";
             aspect-chain = [ "foo" ];
           };
           staticDeep = {
-            name = "c";
+            hasName = false;
             metaName = "c";
             aspect-chain = [
               "a"
@@ -141,12 +148,12 @@ in
             ];
           };
           parametric = {
-            name = "fn";
+            hasName = false;
             metaName = "fn";
             aspect-chain = [ "foo" ];
           };
           parametricDeep = {
-            name = "fn";
+            hasName = false;
             metaName = "fn";
             aspect-chain = [
               "a"
@@ -154,10 +161,17 @@ in
             ];
           };
           own = {
+            hasName = true;
             name = "custom";
-            metaName = "custom-meta";
+            metaName = "child";
             aspect-chain = [ "mine" ];
             tag = "mine";
+          };
+          ownMetaOnly = {
+            hasName = false;
+            metaName = "tagged";
+            aspect-chain = [ "mine" ];
+            tag = "t";
           };
           includesOnlyWhenWritten = {
             unwritten = false;
