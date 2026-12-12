@@ -1095,6 +1095,14 @@ let
       finalSpawn ? false,
     }:
     let
+      ownProducerConfigFor = producerConfigs {
+        inherit
+          hostConfigs
+          scopeContexts
+          scopeParent
+          scopeEntityClass
+          ;
+      };
       # Inherit parent scope contexts recursively
       enrichedScopeContexts = lib.genAttrs (builtins.attrNames scopeContexts) (
         scopeId:
@@ -1182,7 +1190,25 @@ let
               pn:
               let
                 rawEntries = scopeImports.${pn} or [ ];
-                resolvedBase = extractResolved pn scopeId scopeCtx rawEntries;
+                # On a spawned node's pass, a scope that owns a host config resolves
+                # its own config-dependent values here, with that config, as its
+                # collected values are: deferred, they'd resolve against a spawned
+                # reader's config instead (#884).
+                resolvedBase =
+                  if finalSpawn && hostConfigs != null && hostConfigs ? ${scopeId} then
+                    builtins.concatMap (
+                      e:
+                      let
+                        source = "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${scopeId}";
+                      in
+                      map (checkValue pn source) (
+                        resolveThunks hostConfigs ownProducerConfigFor scopeContexts scopeId (
+                          builtins.concatMap (resolveLocalParametric scopeCtx) (extractChecked pn scopeId scopeCtx [ e ])
+                        )
+                      )
+                    ) rawEntries
+                  else
+                    extractResolved pn scopeId scopeCtx rawEntries;
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
                 producer = producerOf scopeEntityClass enrichedScopeContexts scopeId;

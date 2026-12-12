@@ -26,6 +26,9 @@ in
       normalizeRoot,
       ctxFromHandlers,
       selfRef,
+      # The parent resolve's host configs, so a collected value that reads
+      # `config` is resolved with its producer's config here too (#884).
+      hostConfigs ? null,
     }:
     mkPipeline: parentState:
     {
@@ -124,6 +127,12 @@ in
         // {
           ${spawnRoot} = from;
         };
+      # Each scope's entity class selects how its config-dependent values
+      # resolve; without it a value deferred here resolves against its
+      # reader's config instead of its producer's (#884).
+      mergedScopeEntityClass =
+        ((parentState.scopeEntityClass or (_: { })) null)
+        // ((result.state.scopeEntityClass or (_: { })) null);
       mergedScopeIsolated =
         (parentState.scopeIsolated or { }) // ((result.state.scopeIsolated or (_: { })) null);
 
@@ -135,7 +144,8 @@ in
         scopedPipeEffects = mergedPipeEffects;
         scopeParent = mergedScopeParent;
         scopeEntityKind = parentState.scopeEntityKind;
-        hostConfigs = null;
+        scopeEntityClass = mergedScopeEntityClass;
+        inherit hostConfigs;
         finalSpawn = true;
       });
 
