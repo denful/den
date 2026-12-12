@@ -44,11 +44,54 @@ den.quirks.firewall = {
 # Result: den.quirks.firewall == { description = "Firewall port declarations"; name = "firewall"; }
 ```
 
+A quirk can be declared by its description alone:
+`den.quirks.persist = "System paths to keep";` is
+`den.quirks.persist.description = "System paths to keep";`.
+
 ### `pipeSchemaType` fields
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `description` | `str` | yes | Human-readable description of the quirk |
+| `type` | option type or `null` | no | The type every value emitted for this quirk must have. Default `null` (unchecked) |
+
+### Typed values
+
+`den.quirks.<name>.type` (optional, default `null`) is the type every value
+emitted for this quirk must have, as a module-system option type
+(`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, …).
+
+Each value is validated when it's resolved with its producer's config. A value
+that doesn't fit fails, naming the aspect and scope it came from in the option
+path; a value that fits reaches its readers with the type's defaults filled in.
+Each top-level field is checked with the value, nested values when they're
+read.
+
+A parametric value is checked once it's bound in the scope that emitted it, a
+value that reads `config` once it's resolved, and a value collected or
+broadcast from another scope at its source. In a spawned node, a typed value is
+checked with its producer's config like anywhere else. Values a pipe stage
+makes (`transform`, `fold`, `for`, `append`) are new results and aren't
+checked. Without a `type`, a quirk behaves as before.
+
+```nix
+# Partial. Add to a Den module taking { lib, ... }.
+den.quirks.preserveHome = {
+  description = "per-user directories to preserve";
+  type = lib.types.submodule {
+    options.login = lib.mkOption { type = lib.types.str; };
+    options.directories = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+    };
+  };
+};
+```
+
+With this declaration, `{ login = "alice"; }` reaches readers as
+`{ login = "alice"; directories = [ ]; }`. A value without `login`, emitted on
+`igloo`, fails with an error naming the option
+`den.quirks.preserveHome."igloo at host=igloo,…".login`.
 
 ## Key classification
 

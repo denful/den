@@ -37,6 +37,54 @@ let
         inherit expected;
       }
     );
+  # Typed quirk values: `preserveHome` declares a submodule type with a
+  # required `login` and a defaulted `directories`.
+  typedQuirk =
+    { lib, ... }:
+    {
+      den.quirks.preserveHome = {
+        description = "per-user directories to preserve";
+        type = lib.types.submodule {
+          options.login = lib.mkOption { type = lib.types.str; };
+          options.directories = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+          };
+        };
+      };
+    };
+  typedCase =
+    extra: outcome:
+    denTest (
+      { den, igloo, ... }:
+      {
+        imports = [
+          typedQuirk
+          extra
+        ];
+        den.hosts.x86_64-linux.igloo = { };
+        expr = igloo.environment.etc."preserve.json".text or "unread";
+      }
+      // outcome
+    );
+  nestedReading = read: {
+    den.aspects.igloo.preserveHome = {
+      login = "alice";
+      directories = [ 1 ];
+    };
+    den.aspects.igloo.nixos =
+      { preserveHome, ... }:
+      {
+        environment.etc."preserve.json".text = builtins.toJSON (map read preserveHome);
+      };
+  };
+  readPreserve = {
+    den.aspects.igloo.nixos =
+      { preserveHome, ... }:
+      {
+        environment.etc."preserve.json".text = builtins.toJSON preserveHome;
+      };
+  };
   errCase =
     mkStages: typ: msg:
     denTest (
@@ -706,6 +754,93 @@ in
   };
 
   # tryEval cannot catch a type error, so only `just ci-deep` judges this cell.
+  flake.tests.docs-quirks-ref-typed = {
+    # A value that fits reaches its readers with the type's defaults filled in.
+    test-typed-value-fits-with-defaults =
+      typedCase
+        {
+          imports = [ readPreserve ];
+          den.aspects.igloo.preserveHome = {
+            login = "alice";
+          };
+        }
+        {
+          expected = builtins.toJSON [
+            {
+              directories = [ ];
+              login = "alice";
+            }
+          ];
+        };
+    # A value that doesn't fit fails, naming its aspect and scope in the
+    # option path.
+    test-typed-value-missing-field =
+      typedCase
+        {
+          imports = [ readPreserve ];
+          den.aspects.igloo.preserveHome = {
+            directories = [ ".ssh" ];
+          };
+        }
+        {
+          expectedError = {
+            type = "ThrownError";
+            msg = "den\\.quirks\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";
+          };
+        };
+    # Top-level fields are checked with the value; a nested value only when
+    # it's read. `directories` holds a number, not a string.
+    test-typed-nested-unread-passes = typedCase (nestedReading (e: e.login)) {
+      expected = builtins.toJSON [ "alice" ];
+    };
+    test-typed-nested-read-fails = typedCase (nestedReading (e: e.directories)) {
+      expectedError = {
+        type = "ThrownError";
+        msg = "preserveHome\\.\"igloo at [^\"]*\"\\.directories.*is not of type";
+      };
+    };
+    # Values a pipe stage makes are new results and aren't checked.
+    test-typed-pipe-results-unchecked = typedCase (
+      { den, ... }:
+      {
+        imports = [ readPreserve ];
+        den.aspects.igloo.preserveHome = {
+          login = "alice";
+        };
+        den.policies.label =
+          { host, ... }:
+          [
+            (den.lib.policy.pipe.from "preserveHome" [ (den.lib.policy.pipe.transform (v: v.login)) ])
+          ];
+        den.aspects.igloo.includes = [ den.policies.label ];
+      }
+    ) { expected = builtins.toJSON [ "alice" ]; };
+    # A quirk declared by its description alone.
+    test-description-shorthand = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        den.quirks.persist = "System paths to keep";
+        den.aspects.igloo = {
+          persist = [ "/var/lib/nixos" ];
+          nixos =
+            { persist, ... }:
+            {
+              environment.etc."persist.json".text = builtins.toJSON persist;
+            };
+        };
+        expr = {
+          inherit (den.quirks.persist) description;
+          read = builtins.fromJSON igloo.environment.etc."persist.json".text;
+        };
+        expected = {
+          description = "System paths to keep";
+          read = [ "/var/lib/nixos" ];
+        };
+      }
+    );
+  };
+
   flake.tests.docs-quirks-ref-nix-unit.test-for-attrset = errCase (pipe: [
     (pipe.for (vals: {
       x = vals;

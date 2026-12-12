@@ -63,6 +63,30 @@ In `nixosConfigurations.igloo.config`, `networking.firewall.allowedTCPPorts` is
 includes only `den.aspects.networking` with no producers, `firewall` is `[ ]`
 and `allowedTCPPorts` is `[ ]`.
 
+## Give a quirk a type
+
+A quirk can declare the type of its values. Den checks each value against it
+with its producer's config and fills in the type's defaults, so a reader always
+gets the shape it expects:
+
+```nix
+# Partial. Add to a Den module taking { lib, ... }.
+den.quirks.preserveHome = {
+  description = "per-user directories to preserve";
+  type = lib.types.submodule {
+    options.login = lib.mkOption { type = lib.types.str; };
+    options.directories = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+    };
+  };
+};
+```
+
+A value that doesn't fit fails with the aspect and scope it came from in the
+error. See [Typed values](/reference/quirks/#typed-values) for when values are
+checked.
+
 ## Scoping: who sees what
 
 Every entity resolves in its own scope: one per host, one per user on that
