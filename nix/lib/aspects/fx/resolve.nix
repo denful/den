@@ -779,6 +779,9 @@ let
         scopedClassImports = scopedClassImportsRaw;
         scopedPipeEffects = result.state.scopedPipeEffects null;
         scopedRoutes = result.state.scopedRoutes null;
+        # Each parent scope's entity class, so a spawned node resolves a value
+        # from it with its producer's config route (#884).
+        scopeEntityClass = result.state.scopeEntityClass or (_: { });
       };
       # Recursive: a nested complex forward inside a spawned node resolves its
       # source via this SAME threaded primitive (not an isolated pipeline), so

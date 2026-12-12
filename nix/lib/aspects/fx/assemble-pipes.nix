@@ -230,6 +230,30 @@ let
         v
     ) values;
 
+  # Resolve a deferred value (a config-thunk marker, or a stage group over such
+  # markers) with the config of the scope `sid` that emitted it.
+  resolveDeferredAt =
+    producerConfigFor: sid: m:
+    if m ? __group then
+      m.__post (builtins.concatMap (resolveDeferredAt producerConfigFor sid) m.__group)
+    else if m ? __configThunk then
+      let
+        pc = producerConfigFor sid;
+        r = m.__fn (
+          (m.__boundArgs or { })
+          // {
+            config = pc.config;
+          }
+          // lib.optionalAttrs (pc.parentArg != null) { ${pc.parentArg} = pc.owner; }
+          // {
+            inherit lib;
+          }
+        );
+      in
+      map (m.__check or (x: x)) (if builtins.isList r then r else [ r ])
+    else
+      [ m ];
+
   # Producer tag (class + name) for a scope, read from pipeline state. The class
   # selects the producer's config-resolution route via den.classes.<class>.parentPath.
   producerOf =
@@ -597,7 +621,23 @@ let
             # collectAllExposed already resolved these at the exposing node, so they
             # cross as concrete data — a peer's collect sees a host's exposed-up
             # user data, not just its raw host-scope emits.
-            exposed = (allExposed.${sid} or { }).${pipeName} or [ ];
+            exposedRaw = (allExposed.${sid} or { }).${pipeName} or [ ];
+            # A deferred value a child exposed crosses to another scope here, so
+            # resolve it now, with the config of the scope that emitted it,
+            # rather than leave it to a reader with some other config (#884).
+            exposed =
+              if hostConfigs == null then
+                exposedRaw
+              else
+                lib.concatMap (
+                  v:
+                  if isExposed v && isDeferred v.__exposedValue then
+                    map (r: v // { __exposedValue = r; }) (
+                      resolveDeferredAt producerConfigFor v.__exposedFrom v.__exposedValue
+                    )
+                  else
+                    [ v ]
+                ) exposedRaw;
           in
           map (functor.seed sid) (resolved ++ exposed)
         ) matchingScopes;
