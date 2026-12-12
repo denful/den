@@ -686,7 +686,10 @@ let
                 ownEntityOf
                 provenanceLocs
                 ;
-              spawnNodeFn = spawnNode;
+              # Without entity configs: building them must not read them (a
+              # host's config holds its spawned nodes, which would read the
+              # others' configs, and back).
+              spawnNodeFn = spawnNodeNoCfg;
               inherit ctx;
             };
           in
@@ -799,6 +802,12 @@ let
         inherit (den.lib.aspects) normalizeRoot;
         inherit (den.lib.aspects.fx.aspect) ctxFromHandlers;
         selfRef = spawnNode;
+      } mkPipeline parentState;
+      spawnNodeNoCfg = mkSpawnNode {
+        inherit wrapPerScope;
+        inherit (den.lib.aspects) normalizeRoot;
+        inherit (den.lib.aspects.fx.aspect) ctxFromHandlers;
+        selfRef = spawnNodeNoCfg;
       } mkPipeline parentState;
 
       inherit

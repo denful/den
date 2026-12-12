@@ -208,5 +208,36 @@
         expected = "apple-cfg";
       }
     );
+
+    # A host's own value that also takes a module argument (`pkgs` here; nothing
+    # Den binds) stays for the reader's module system to supply, and still
+    # reads its host's config.
+    test-own-value-with-module-arg = denTest (
+      { den, tuxHm, ... }:
+      {
+        den.quirks.homeDirs.description = "per-host settings";
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.igloo.nixos.networking.hostName = "igloo-cfg";
+        # A host-level binding makes the quirk the host's (not projected onto tux).
+        den.policies.bind =
+          {
+            host,
+            user ? null,
+            ...
+          }:
+          lib.optional (user == null) (den.lib.policy.pipe.from "homeDirs" [ ]);
+        den.schema.host.includes = [ den.policies.bind ];
+        den.aspects.igloo.homeDirs =
+          { config, pkgs, ... }: [ "${pkgs.hello.pname}@${config.networking.hostName}" ];
+        den.aspects.igloo.homeManager =
+          { homeDirs, lib, ... }:
+          {
+            home.sessionVariables.DIRS = lib.concatStringsSep "," homeDirs;
+          };
+        den.aspects.tux.includes = [ den.batteries.host-aspects ];
+        expr = tuxHm.home.sessionVariables.DIRS;
+        expected = "hello@igloo-cfg";
+      }
+    );
   };
 }

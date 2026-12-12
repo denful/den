@@ -230,6 +230,28 @@ let
         v
     ) values;
 
+  # A deferred value can be resolved where it was emitted only if every arg it
+  # requires is there: its bound Den args, `config`, `lib` or a parent-config
+  # arg. One that needs a module arg only a reader supplies (`inputs'`, `pkgs`)
+  # stays deferred for that reader.
+  resolvableAtSource =
+    m:
+    if m ? __group then
+      builtins.all resolvableAtSource m.__group
+    else if m ? __configThunk then
+      let
+        fa = builtins.functionArgs m.__fn;
+        available = [
+          "config"
+          "lib"
+        ]
+        ++ parentArgNames
+        ++ builtins.attrNames (m.__boundArgs or { });
+      in
+      builtins.all (k: fa.${k} || builtins.elem k available) (builtins.attrNames fa)
+    else
+      true;
+
   # Resolve a deferred value (a config-thunk marker, or a stage group over such
   # markers) with the config of the scope `sid` that emitted it.
   resolveDeferredAt =
@@ -631,7 +653,7 @@ let
               else
                 lib.concatMap (
                   v:
-                  if isExposed v && isDeferred v.__exposedValue then
+                  if isExposed v && isDeferred v.__exposedValue && resolvableAtSource v.__exposedValue then
                     map (r: v // { __exposedValue = r; }) (
                       resolveDeferredAt producerConfigFor v.__exposedFrom v.__exposedValue
                     )
@@ -1135,14 +1157,6 @@ let
       finalSpawn ? false,
     }:
     let
-      ownProducerConfigFor = producerConfigs {
-        inherit
-          hostConfigs
-          scopeContexts
-          scopeParent
-          scopeEntityClass
-          ;
-      };
       # Inherit parent scope contexts recursively
       enrichedScopeContexts = lib.genAttrs (builtins.attrNames scopeContexts) (
         scopeId:
@@ -1230,25 +1244,7 @@ let
               pn:
               let
                 rawEntries = scopeImports.${pn} or [ ];
-                # On a spawned node's pass, a scope that owns a host config resolves
-                # its own config-dependent values here, with that config, as its
-                # collected values are: deferred, they'd resolve against a spawned
-                # reader's config instead (#884).
-                resolvedBase =
-                  if finalSpawn && hostConfigs != null && hostConfigs ? ${scopeId} then
-                    builtins.concatMap (
-                      e:
-                      let
-                        source = "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${scopeId}";
-                      in
-                      map (checkValue pn source) (
-                        resolveThunks hostConfigs ownProducerConfigFor scopeContexts scopeId (
-                          builtins.concatMap (resolveLocalParametric scopeCtx) (extractChecked pn scopeId scopeCtx [ e ])
-                        )
-                      )
-                    ) rawEntries
-                  else
-                    extractResolved pn scopeId scopeCtx rawEntries;
+                resolvedBase = extractResolved pn scopeId scopeCtx rawEntries;
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
                 producer = producerOf scopeEntityClass enrichedScopeContexts scopeId;
