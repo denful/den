@@ -236,6 +236,133 @@ den.default.includes = [ den.batteries.self' ];
 
 Requires flake-parts. Works in host, user, and home contexts.
 
+### `den.batteries.specialisations`
+
+<Aside type="caution" title="Prototype">
+This battery is a prototype. Its surface may change.
+</Aside>
+
+Puts whole aspects, with everything they include, into a specialisation and
+not into the base configuration. One mechanism serves two targets:
+
+- a NixOS host's `specialisation.<name>.configuration`, holding `nixos` content;
+- a home-manager user's or standalone home's
+  `specialisation.<name>.configuration`, holding `homeManager` content.
+
+Include the battery where specialisations are declared:
+
+```nix
+den.schema.host.includes = [ den.batteries.specialisations ]; # host specialisations
+den.schema.user.includes = [ den.batteries.specialisations ]; # users' HM specialisations
+den.schema.home.includes = [ den.batteries.specialisations ]; # standalone homes
+
+den.hosts.x86_64-linux.igloo.specialisations.gaming = {
+  includes = [ den.aspects.steam ];
+  inheritParentConfig = true; # the default
+};
+den.hosts.x86_64-linux.igloo.users.tux.specialisations.dark.includes = [ den.aspects.dark-theme ];
+den.homes.x86_64-linux.tux.specialisations.dark.includes = [ den.aspects.dark-theme ];
+```
+
+Each specialisation is an entity of kind `specialisation`, resolved in its own
+scope below its parent. [Configuration below a host](/explanation/crossing-scopes/#configuration-below-a-host)
+explains the pattern the battery packages. Its content is placed as-is into the target, so a
+function module's `config` is the specialisation's own
+(`config.isSpecialisation` is `true` inside a NixOS one). Inside a
+NixOS-integrated home-manager user's specialisation, home-manager sets the
+`name` module argument to the user name.
+
+**Specialisation-only content.** Put it in its own named aspect and include
+that aspect in the specialisation. A nested aspect is a good home for it, next
+to the aspect it extends. It is not applied just because its parent is, so the
+base can include `steam` while only the specialisation includes
+`steam.gaming-mode`:
+
+```nix
+den.aspects.steam.gaming-mode.nixos.programs.steam.gamescopeSession.enable = true;
+
+den.aspects.igloo.includes = [ den.aspects.steam ];
+den.hosts.x86_64-linux.igloo.specialisations.gaming.includes = [ den.aspects.steam.gaming-mode ];
+```
+
+**Quirks.** Quirk data is scope-local. A consumer the specialisation inherits
+from the base still receives only the host's values, and a consumer included in
+the specialisation receives only the specialisation's values. To act on values
+emitted inside a specialisation, include a named consumer in the specialisation
+itself:
+
+```nix
+den.aspects.igloo = {
+  includes = [ den.aspects.firewall ];  # reads fw-ports: sees only "A", in every specialisation
+  fw-ports = [ "A" ];
+};
+den.aspects.gaming-ports.fw-ports = [ "B" ];
+den.hosts.x86_64-linux.igloo.specialisations.gaming.includes = [
+  den.aspects.gaming-ports
+  den.aspects.gaming-firewall  # reads fw-ports: sees only "B"
+];
+```
+
+The inherited consumer is not re-run with the specialisation's values, and
+neither consumer sees both sets.
+
+**Pipes across hosts.** A host-only pipe predicate, such as
+`pipe.collect ({ host, ... }: true)` or `pipe.collectAll ({ host, ... }: true)`,
+does not collect from specialisation scopes, so another host that gathers
+`igloo`'s values does not see what `igloo`'s specialisations emit. A predicate
+that names `specialisation`, such as
+`pipe.collectAll ({ host, specialisation, ... }: true)`, or an explicit
+`pipe.expose`, includes them deliberately. Collected values do not record which
+scope they came from.
+
+**Duplicates.** The specialisation inherits its parent, so an aspect in both
+places is imported twice. Static and function modules keep their module key and
+are merged once. A parametric aspect (`{ host, ... }: …`) is keyed by its scope
+and is imported again, so its list options appear twice. Keep such an aspect in
+one place.
+
+**`inheritParentConfig = false`.** The specialisation becomes a fresh NixOS
+system with only its own includes. The battery sets `nixpkgs.hostPlatform` and
+copies the parent's `system.stateVersion`. Everything else, including file
+systems, the bootloader, users, and `den.default` content, must come from the
+specialisation's includes. Home-manager specialisations always inherit their
+parent.
+
+**Darwin.** nix-darwin has no system specialisations, so a darwin host that
+declares any is refused. Home-manager specialisations of a darwin host's users
+work.
+
+**Not covered yet.** A host specialisation delivers only `nixos` content. The
+`homeManager` content of its aspects is not applied to the specialisation's
+users. Declare a user specialisation for that.
+
+**A simpler alternative.** If you only want a class whose content lands in one
+specialisation, a custom class forwarded with
+[`den.batteries.forward`](/guides/custom-classes/) is enough:
+
+```nix
+{ den, ... }:
+{
+  den.classes.gaming.description = "Only in the gaming specialisation";
+  den.schema.host.includes = [
+    ({ host }: den.batteries.forward {
+      each = [ host ];
+      fromClass = _: "gaming";
+      intoClass = _: host.class;
+      intoPath = _: [ "specialisation" "gaming" "configuration" ];
+    })
+  ];
+
+  den.aspects.gpu.gaming = { config, ... }: {
+    hardware.graphics.enable = true; # `config` is the specialisation's
+  };
+}
+```
+
+Do not add `adaptArgs` to that forward, and do not swap it for a
+`policy.route` without `reinstantiate = true`. Either one evaluates the content
+against the base system's `config`.
+
 ### `den.batteries.flake-scope`
 
 Exposes `lib`, `inputs`, and `den` to aspect pipeline functions — the

@@ -51,6 +51,7 @@
         expr = den.schema._topology.host.children;
         expected = [
           "home"
+          "specialisation"
           "user"
         ];
       }
