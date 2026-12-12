@@ -319,10 +319,22 @@ let
         pathFn = classDef.parentPath or null;
         ctx = scopeContexts.${scopeId} or { };
         name = ctx.user.name or ctx.home.name or null;
+        # No instantiated config here or above (a fleet, an environment): there
+        # is nothing for `config` to be. Reading it fails, naming the scope, rather
+        # than silently getting `{ }`; a value that names `config` but never
+        # reads it is unaffected.
+        kind = builtins.head (lib.splitString "=" (lib.last (lib.splitString "," scopeId)));
+        noConfig = throw "den: a quirk value emitted at ${scopeId} reads `config`, but a ${kind} scope has no config of its own and sits under none (only instantiated entities such as hosts and homes have one).";
       in
       {
-        config = if pathFn != null && name != null then lib.attrByPath (pathFn name) { } ownerCfg else { };
-        owner = ownerCfg;
+        config =
+          if ownerScope == null then
+            noConfig
+          else if pathFn != null && name != null then
+            lib.attrByPath (pathFn name) { } ownerCfg
+          else
+            { };
+        owner = if ownerScope == null then noConfig else ownerCfg;
         inherit parentArg;
       };
 
