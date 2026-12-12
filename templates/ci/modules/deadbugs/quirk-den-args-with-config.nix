@@ -174,7 +174,73 @@ in
         expr = igloo.hostSees;
         expectedError = {
           type = "ThrownError";
-          msg = "quirk 'q' value emitted at .* takes the quirk 'other' as an argument";
+          msg = "quirk 'q' value from tux at .* takes the quirk 'other' as an argument";
+        };
+      }
+    );
+
+    # An optional Den arg the emitting scope doesn't bind takes its default, even
+    # where the reading module system has an argument of the same name.
+    test-absent-optional-den-arg-takes-default = denTest (
+      { den, igloo, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.q.description = "probe";
+        den.aspects.igloo = {
+          q =
+            {
+              user ? null,
+              config,
+              ...
+            }:
+            if user == null then "default" else "leaked:${toString user}";
+          nixos =
+            { q, ... }:
+            sees
+            // {
+              config.hostSees = q;
+              config._module.args.user = "sentinel";
+            };
+        };
+        expr = igloo.hostSees;
+        expected = [ "default" ];
+      }
+    );
+
+    # The same refusal on a collected value, which is resolved at its source.
+    test-quirk-input-refused-when-collected = denTest (
+      { den, tuxHm, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.quirks.q.description = "probe";
+        den.quirks.other.description = "probe other";
+        den.policies.coll =
+          { user, ... }:
+          [
+            (den.lib.policy.pipe.from "q" [
+              (den.lib.policy.pipe.collectAll (
+                {
+                  host,
+                  user ? null,
+                  ...
+                }:
+                user == null
+              ))
+            ])
+          ];
+        den.schema.user.includes = [ den.policies.coll ];
+        den.aspects.igloo.other = [ "h" ];
+        den.aspects.igloo.q = { other, ... }: "got:${toString other}";
+        den.aspects.tux.homeManager =
+          { q, ... }:
+          {
+            options.userSees = lib.mkOption { type = lib.types.raw; };
+            config.userSees = q;
+          };
+        expr = tuxHm.userSees;
+        expectedError = {
+          type = "ThrownError";
+          msg = "quirk 'q' value from igloo at .* takes the quirk 'other' as an argument";
         };
       }
     );

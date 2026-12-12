@@ -209,6 +209,20 @@ let
           || (pa != null && (builtins.functionArgs (m.__fn or (_: { }))) ? ${pa});
         needsOwner = consumerNested && hasConfigThunks && builtins.any markerNeedsOwner allMarkers;
 
+        # An emitted value's optional entity-kind args its emitter didn't bind take
+        # their defaults: they're Den's to supply, never the reading module
+        # system's (as for class modules, absentOptionalDenArgNames above).
+        absentOptionalOf =
+          m:
+          let
+            fa = builtins.functionArgs (m.__fn or (_: { }));
+          in
+          lib.optionals (m ? __boundArgs) (
+            builtins.filter (
+              k: builtins.elem k den.lib.schemaUtil.schemaArgKinds && fa.${k} && !(m.__boundArgs ? ${k})
+            ) (builtins.attrNames fa)
+          );
+
         # Extract arguments requested by config thunks that cannot be fulfilled from context.
         thunkArgs = lib.foldl' (
           acc: m:
@@ -222,6 +236,7 @@ let
               removeAttrs args (
                 [ "config" ]
                 ++ builtins.attrNames (m.__boundArgs or { })
+                ++ absentOptionalOf m
                 ++ lib.optional (pArg != null) pArg
                 ++ builtins.filter (k: ctx ? ${k}) (builtins.attrNames args)
               )
@@ -317,7 +332,7 @@ let
                       builtins.addErrorContext "while resolving ${source}" (
                         v.__fn (
                           ctxArgs
-                          // moduleArgs
+                          // removeAttrs moduleArgs (absentOptionalOf v)
                           // {
                             config = producerConfig;
                           }

@@ -37,23 +37,28 @@ let
       missing = builtins.filter (k: !fa.${k} && builtins.elem k denArgNames && !(scopeCtx ? ${k})) (
         builtins.attrNames fa
       );
+      # Checked here, where every path (local, exposed, collected, broadcast)
+      # starts: a quirk value reading another quirk would get some other
+      # scope's view of it.
+      quirkArg = lib.findFirst (k: pipeRegistry ? ${k}) null (builtins.attrNames fa);
       loc = entry.__loc or "?";
       from = lib.last (lib.splitString "@" loc);
-    in
-    # A deferred marker, not an eager throw: a host-scope value can still be
-    # projected to its users (host-aspects), which bind the arg; only a consumer
-    # that actually reads it here fails.
-    if missing == [ ] then
-      val
-    else
-      {
+      # A deferred marker, not an eager throw: a host-scope value can still be
+      # projected to its users (host-aspects), which bind the arg; only a
+      # consumer that actually reads it here fails.
+      failing = msg: {
         __configThunk = true;
         __producerClass = null;
         __producerName = null;
-        __fn =
-          _:
-          throw "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
+        __fn = _: throw msg;
       };
+    in
+    if quirkArg != null then
+      failing "den: quirk '${pipeName}' value from ${from} at ${scopeId} takes the quirk '${quirkArg}' as an argument; a quirk value can't read another quirk. Read both where they're consumed."
+    else if missing == [ ] then
+      val
+    else
+      failing "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
 
   # Emitted values with their Den args checked against the emitting scope.
   extractChecked =
