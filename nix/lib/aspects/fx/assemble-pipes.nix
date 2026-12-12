@@ -31,7 +31,7 @@ let
   # such arg either, and fail there without saying where it came from.
   denArgNames = builtins.attrNames (den.schema or { });
   checkDenArgs =
-    pipeName: scopeId: scopeCtx: entry: val:
+    allowQuirks: pipeName: scopeId: scopeCtx: entry: val:
     let
       fa = if builtins.isFunction val then builtins.functionArgs val else { };
       missing = builtins.filter (k: !fa.${k} && builtins.elem k denArgNames && !(scopeCtx ? ${k})) (
@@ -40,7 +40,8 @@ let
       # Checked here, where every path (local, exposed, collected, broadcast)
       # starts: a quirk value reading another quirk would get some other
       # scope's view of it.
-      quirkArg = lib.findFirst (k: pipeRegistry ? ${k}) null (builtins.attrNames fa);
+      quirkArg =
+        if allowQuirks then null else lib.findFirst (k: pipeRegistry ? ${k}) null (builtins.attrNames fa);
       loc = entry.__loc or "?";
       from = lib.last (lib.splitString "@" loc);
       # A deferred marker, not an eager throw: a host-scope value can still be
@@ -99,21 +100,35 @@ let
   extractChecked =
     pipeName: scopeId: scopeCtx: entries:
     builtins.concatMap (
-      e: map (checkDenArgs pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
+      e: map (checkDenArgs false pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
     ) entries;
 
   # Emitted values resolved at their own scope and type-checked there, each
   # named by the aspect that emitted it.
-  extractResolved =
-    pipeName: scopeId: scopeCtx: entries:
+  extractResolvedWith =
+    allowQuirks: pipeName: scopeId: scopeCtx: entries:
     builtins.concatMap (
       e:
       map (checkValue pipeName "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${scopeId}") (
         builtins.concatMap (resolveLocalParametric scopeCtx) (
-          map (checkDenArgs pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
+          map (checkDenArgs allowQuirks pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
         )
       )
     ) entries;
+  extractResolved = extractResolvedWith false;
+
+  # Quirks the values emitted for a pipe take as arguments, read from their
+  # argument sets without calling them.
+  quirkArgsOf =
+    entries:
+    lib.unique (
+      lib.concatMap (
+        v:
+        lib.optionals (builtins.isFunction v) (
+          builtins.filter (k: pipeRegistry ? ${k}) (builtins.attrNames (builtins.functionArgs v))
+        )
+      ) (flattenAndExtract entries)
+    );
 
   # Values crossing to another scope (collect, broadcast), resolved at their
   # source and type-checked per entry, so each keeps the aspect that emitted it.
@@ -1177,17 +1192,43 @@ let
             scopeEffects = scopedPipeEffects.${scopeId} or [ ];
             exposedForScope = allExposed.${scopeId} or { };
 
+            # A value emitted here may read other quirks: it gets this scope's own
+            # piped view of them (localPipeData), bound where it's emitted like
+            # any other Den argument. Only on this local path; a value exposed,
+            # collected or broadcast is still refused one.
+            viewCtx = scopeCtx // localPipeData;
+            quirkEdges = lib.genAttrs pipeNames (pn: quirkArgsOf (scopeImports.${pn} or [ ]));
+            # The cycle through `start`, found from argument names alone, so it's
+            # named before anything is forced (Nix would only say "infinite
+            # recursion encountered").
+            cycleThrough =
+              start:
+              let
+                go =
+                  path: node:
+                  if builtins.elem node path then
+                    if node == start then path ++ [ node ] else null
+                  else
+                    lib.findFirst (p: p != null) null (map (go (path ++ [ node ])) quirkEdges.${node});
+              in
+              go [ ] start;
+
             # Resolve and mark a pipe's base values (imports + exposed), used by pipe.as routing.
             mkCombinedBase =
               pn:
               let
                 rawEntries = scopeImports.${pn} or [ ];
-                resolvedBase = extractResolved pn scopeId scopeCtx rawEntries;
+                cycle = cycleThrough pn;
+                resolvedBase =
+                  if cycle != null then
+                    throw "den: quirk values at ${scopeId} read each other in a cycle: ${lib.concatStringsSep " → " cycle}"
+                  else
+                    extractResolvedWith true pn scopeId viewCtx rawEntries;
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
                 producer = producerOf scopeEntityClass enrichedScopeContexts scopeId;
                 markedBase =
-                  markConfigThunks pn "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                  markConfigThunks pn "quirk '${pn}' value emitted at ${scopeId}" viewCtx producer
                     resolvedBase;
                 exposedValues = exposedForScope.${pn} or [ ];
                 markedExposed =
