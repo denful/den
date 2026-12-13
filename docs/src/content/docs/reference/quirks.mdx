@@ -464,6 +464,15 @@ config-dependent thunks.
 - **Nested classes**: a producer in a nested class (home-manager) also
   receives the owning host's config under the class's `parentArg`
   (`osConfig`).
+- **Scopes without config**: `config` is only meaningful on an instantiated
+  entity (a host, a home, or a kind a policy instantiates), or a scope under
+  one. A value emitted at a scope with no config of its own, such as a fleet or
+  an environment, fails when it reads `config` or a parent config such as
+  `osConfig`: reading it is what triggers the error. The error names the quirk,
+  the aspect and the scope, and says the value reads `config`, but a fleet scope
+  has no config of its own. Taking `config` or `osConfig` without reading it
+  works, and so does taking it as an optional argument. Values that take neither
+  are unaffected.
 - **Local scope**: Marked for deferred resolution inside `evalModules`,
   against the producer's config in the same fixpoint. The pipe's stages
   (`filter`, `transform`, `fold`, `append`, `for`, `withProvenance`) still

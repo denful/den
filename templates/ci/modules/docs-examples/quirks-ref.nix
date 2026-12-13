@@ -85,6 +85,92 @@ let
         environment.etc."preserve.json".text = builtins.toJSON preserveHome;
       };
   };
+  # "Scopes without config": a fleet above igloo emits `homeDirs` and
+  # broadcasts it to hosts; igloo's NixOS module (or tux's Home Manager
+  # module) reads it.
+  fleetValue =
+    {
+      value,
+      hmReader ? false,
+    }:
+    outcome:
+    denTest (
+      {
+        den,
+        igloo,
+        tuxHm,
+        ...
+      }:
+      let
+        inherit (den.lib.policy) pipe resolve instantiate;
+      in
+      {
+        den.quirks.homeDirs.description = "settings";
+        den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
+        den.policies.fleet-to-hosts =
+          { fleet, ... }:
+          lib.concatMap (
+            name:
+            let
+              host = den.hosts.x86_64-linux.${name};
+            in
+            [
+              (resolve.to "host" { inherit host; })
+              (instantiate host)
+            ]
+          ) (builtins.attrNames den.hosts.x86_64-linux);
+        den.policies.broadcast =
+          {
+            fleet,
+            host ? null,
+            ...
+          }:
+          lib.optional (host == null) (
+            pipe.from "homeDirs" [
+              (pipe.broadcast (
+                {
+                  host,
+                  user ? null,
+                  ...
+                }:
+                user == null
+              ))
+            ]
+          );
+        den.aspects.fleetvals.homeDirs = value;
+        den.schema.flake.includes = [ den.policies.to-fleet ];
+        den.schema.fleet.includes = [
+          den.policies.fleet-to-hosts
+          den.policies.broadcast
+          den.aspects.fleetvals
+        ];
+        den.schema.flake-system.excludes = [
+          den.policies.system-to-os-outputs
+          den.policies.system-to-hm-outputs
+        ];
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.aspects.igloo.nixos =
+          { homeDirs, ... }:
+          {
+            options.hostSees = lib.mkOption { type = lib.types.raw; };
+            config.hostSees = homeDirs;
+          };
+        den.aspects.tux.homeManager =
+          { homeDirs, ... }:
+          {
+            options.userSees = lib.mkOption { type = lib.types.raw; };
+            config.userSees = homeDirs;
+          };
+        expr = if hmReader then tuxHm.userSees else igloo.hostSees;
+      }
+      // outcome
+    );
+  readsAtFleet = arg: {
+    expectedError = {
+      type = "ThrownError";
+      msg = "quirk 'homeDirs' value from fleetvals at fleet=fleet reads `${arg}`, but a fleet scope has no config of its own";
+    };
+  };
   errCase =
     mkStages: typ: msg:
     denTest (
@@ -856,6 +942,39 @@ in
         };
       }
     );
+  };
+
+  flake.tests.docs-quirks-ref-configless = {
+    # Reading config, or a parent config, at a fleet fails, naming it.
+    test-fleet-value-reads-config = fleetValue {
+      value = { config, ... }: [ config.networking.hostName ];
+    } (readsAtFleet "config");
+    test-fleet-value-reads-parent-config = fleetValue {
+      hmReader = true;
+      value = { osConfig, ... }: [ osConfig.networking.hostName ];
+    } (readsAtFleet "osConfig");
+    # Taking config without reading it is fine.
+    test-fleet-value-takes-config-unread = fleetValue {
+      value = { config, ... }: [ "fleet-wide" ];
+    } { expected = [ "fleet-wide" ]; };
+    # Taking osConfig without reading it, or config as an optional argument,
+    # works too.
+    test-fleet-value-takes-parent-config-unread = fleetValue {
+      hmReader = true;
+      value = { osConfig, ... }: [ "fleet-wide" ];
+    } { expected = [ "fleet-wide" ]; };
+    test-fleet-value-takes-optional-config = fleetValue {
+      value =
+        {
+          config ? null,
+          ...
+        }:
+        [ "optional" ];
+    } { expected = [ "optional" ]; };
+    # A value that doesn't take config is unaffected.
+    test-fleet-value-without-config = fleetValue {
+      value = [ "plain" ];
+    } { expected = [ "plain" ]; };
   };
 
   flake.tests.docs-quirks-ref-nix-unit.test-for-attrset = errCase (pipe: [

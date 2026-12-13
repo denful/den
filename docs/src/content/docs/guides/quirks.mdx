@@ -521,6 +521,12 @@ node uses the host's config when a host-level pipe binds the quirk at the host,
 as in `pipe.from "tags" [ ]`. Without that binding, `host-aspects` projects the
 value's emission onto the user, which emits it in its own context, so it reads
 the user's config.
+
+`config` only exists on an instantiated entity, such as a host or a home, and
+on the scopes under it. A value emitted at a scope with no config of its own,
+such as a fleet or an environment you define, fails if it reads `config` or a
+parent config such as `osConfig`. Taking either without reading it works; see
+[Scopes without config](/reference/quirks/#config-dependent-thunks).
 A producer in a nested class such as Home Manager can also take `osConfig` to
 read its host's config — even when exposed up to the host's `nixos` module
 (requires `home-manager` in `inputs`):
