@@ -26,6 +26,55 @@ let
       if builtins.isList val then val else [ val ]
     ) entries;
 
+  # Den context args are the entity kinds. A value naming one that its
+  # emitting scope doesn't bind would otherwise reach a consumer that has no
+  # such arg either, and fail there without saying where it came from.
+  denArgNames = builtins.attrNames (den.schema or { });
+  checkDenArgs =
+    pipeName: scopeId: scopeCtx: entry: val:
+    let
+      fa = if builtins.isFunction val then builtins.functionArgs val else { };
+      missing = builtins.filter (k: !fa.${k} && builtins.elem k denArgNames && !(scopeCtx ? ${k})) (
+        builtins.attrNames fa
+      );
+      # Checked here, where every path (local, exposed, collected, broadcast)
+      # starts: a quirk value reading another quirk would get some other
+      # scope's view of it.
+      quirkArg = lib.findFirst (k: pipeRegistry ? ${k}) null (builtins.attrNames fa);
+      loc = entry.__loc or "?";
+      from = lib.last (lib.splitString "@" loc);
+      # A deferred marker, not an eager throw: a host-scope value can still be
+      # projected to its users (host-aspects), which bind the arg; only a
+      # consumer that actually reads it here fails.
+      failing = msg: {
+        __configThunk = true;
+        __producerClass = null;
+        __producerName = null;
+        __fn = _: throw msg;
+      };
+    in
+    if quirkArg != null then
+      failing "den: quirk '${pipeName}' value from ${from} at ${scopeId} takes the quirk '${quirkArg}' as an argument; a quirk value can't read another quirk. Read both where they're consumed."
+    else if missing == [ ] then
+      val
+    else
+      failing "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
+
+  # Emitted values with their Den args checked against the emitting scope.
+  extractChecked =
+    pipeName: scopeId: scopeCtx: entries:
+    builtins.concatMap (
+      e: map (checkDenArgs pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
+    ) entries;
+
+  # The Den args a deferred value names, taken from the scope that emitted it;
+  # the consumer supplies only module args (config and the like).
+  scopeArgsOf =
+    scopeCtx: fn:
+    lib.genAttrs (builtins.filter (k: k != "lib" && scopeCtx ? ${k}) (
+      builtins.attrNames (builtins.functionArgs fn)
+    )) (k: scopeCtx.${k});
+
   # Parent-config arg names registered by nested classes (home-manager exposes
   # the owner config as `osConfig`). A thunk reading `config` or any of these
   # binds to the evalModules fixpoint.
@@ -88,13 +137,15 @@ let
   # not the consuming module's. Already-marked values (re-mark on an exposed/
   # inherited path) pass through unchanged, keeping their original producer tag.
   markConfigThunks =
-    scopeCtx: producer: values:
+    where: scopeCtx: producer: values:
     builtins.map (
       v:
       if isConfigDependent scopeCtx v then
         {
           __configThunk = true;
           __fn = v;
+          __boundArgs = scopeArgsOf scopeCtx v;
+          __source = where;
           __producerClass = producer.class or null;
           __producerName = producer.name or null;
         }
@@ -461,7 +512,7 @@ let
           sid:
           let
             entries = (scopedClassImports.${sid} or { }).${pipeName} or [ ];
-            rawValues = flattenAndExtract entries;
+            rawValues = extractChecked pipeName sid (scopeContexts.${sid} or { }) entries;
             resolved = resolveThunks hostConfigs producerConfigFor scopeContexts sid rawValues;
             # Also collect data that sid's children exposed UP into sid (pipe.expose).
             # collectAllExposed already resolved these at the exposing node, so they
@@ -775,16 +826,19 @@ let
               let
                 inherit (effect) pipeName;
                 rawEntries = scopeImports.${pipeName} or [ ];
-                baseValues = flattenAndExtract rawEntries;
+                baseValues = extractChecked pipeName scopeId scopeCtx rawEntries;
                 # Resolve pipeline-parametric local emits at the exposing node so the
                 # value crosses the P edge upward as data; mark config-dependent emits
                 # so they carry __configThunk as they cross (consumers re-mark
                 # idempotently via mkCombinedBase, but marking at the source keeps
                 # multi-level expose chains correct without relying on every consumer
                 # to re-mark). Mirrors mkCombinedBase on the local path.
-                resolvedBase = markConfigThunks scopeCtx (producerOf scopeEntityClass scopeContexts scopeId) (
-                  builtins.concatMap (resolveLocalParametric scopeCtx) baseValues
-                );
+                resolvedBase = markConfigThunks "quirk '${pipeName}' value emitted at ${scopeId}" scopeCtx (
+                  producerOf
+                  scopeEntityClass
+                  scopeContexts
+                  scopeId
+                ) (builtins.concatMap (resolveLocalParametric scopeCtx) baseValues);
                 # Child-exposed data is already concrete — each child resolved its
                 # own at its own node — so include it as-is for transform stages.
                 exposedValues = exposedForScope.${pipeName} or [ ];
@@ -911,7 +965,7 @@ let
           let
             inherit (effect) pipeName;
             rawEntries = scopeImports.${pipeName} or [ ];
-            baseValues = flattenAndExtract rawEntries;
+            baseValues = extractChecked pipeName sourceId (scopeContexts.${sourceId} or { }) rawEntries;
             # Resolve the source value to data as it crosses to the receiver:
             # pipeline-parametric eagerly, config-dependent against the SOURCE's
             # PRODUCER class config (host→nixos, user/home→home-manager) — NOT
@@ -1042,14 +1096,18 @@ let
               pn:
               let
                 rawEntries = scopeImports.${pn} or [ ];
-                baseValues = flattenAndExtract rawEntries;
+                baseValues = extractChecked pn scopeId scopeCtx rawEntries;
                 resolvedBase = builtins.concatMap (resolveLocalParametric scopeCtx) baseValues;
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
                 producer = producerOf scopeEntityClass enrichedScopeContexts scopeId;
-                markedBase = markConfigThunks scopeCtx producer resolvedBase;
+                markedBase =
+                  markConfigThunks "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                    resolvedBase;
                 exposedValues = exposedForScope.${pn} or [ ];
-                markedExposed = markConfigThunks scopeCtx producer exposedValues;
+                markedExposed =
+                  markConfigThunks "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                    exposedValues;
               in
               markedBase ++ markedExposed;
 

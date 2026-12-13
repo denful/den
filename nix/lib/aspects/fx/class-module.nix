@@ -209,6 +209,20 @@ let
           || (pa != null && (builtins.functionArgs (m.__fn or (_: { }))) ? ${pa});
         needsOwner = consumerNested && hasConfigThunks && builtins.any markerNeedsOwner allMarkers;
 
+        # An emitted value's optional entity-kind args its emitter didn't bind take
+        # their defaults: they're Den's to supply, never the reading module
+        # system's (as for class modules, absentOptionalDenArgNames above).
+        absentOptionalOf =
+          m:
+          let
+            fa = builtins.functionArgs (m.__fn or (_: { }));
+          in
+          lib.optionals (m ? __boundArgs) (
+            builtins.filter (
+              k: builtins.elem k den.lib.schemaUtil.schemaArgKinds && fa.${k} && !(m.__boundArgs ? ${k})
+            ) (builtins.attrNames fa)
+          );
+
         # Extract arguments requested by config thunks that cannot be fulfilled from context.
         thunkArgs = lib.foldl' (
           acc: m:
@@ -216,10 +230,16 @@ let
             args = builtins.functionArgs (m.__fn or (_: { }));
             pcls = m.__producerClass or null;
             pArg = classParentArg pcls;
-            filteredArgs = removeAttrs args (
-              [ "config" ]
-              ++ lib.optional (pArg != null) pArg
-              ++ builtins.filter (k: ctx ? ${k}) (builtins.attrNames args)
+            # Optional: a name the module system lacks then reaches the check in
+            # resolveOne instead of failing as a bare module argument.
+            filteredArgs = lib.mapAttrs (_: _: true) (
+              removeAttrs args (
+                [ "config" ]
+                ++ builtins.attrNames (m.__boundArgs or { })
+                ++ absentOptionalOf m
+                ++ lib.optional (pArg != null) pArg
+                ++ builtins.filter (k: ctx ? ${k}) (builtins.attrNames args)
+              )
             );
           in
           acc // filteredArgs
@@ -261,9 +281,23 @@ let
               else if v ? __configThunk then
                 let
                   thunkArgs = builtins.functionArgs v.__fn;
-                  ctxArgs = lib.genAttrs (builtins.filter (k: ctx ? ${k}) (builtins.attrNames thunkArgs)) (
-                    k: ctx.${k}
+                  # An emitted value's Den args come from where it was emitted
+                  # (__boundArgs), never from the scope reading it.
+                  emitted = v ? __boundArgs;
+                  ctxArgs = lib.optionalAttrs (!emitted) (
+                    lib.genAttrs (builtins.filter (k: ctx ? ${k}) (builtins.attrNames thunkArgs)) (k: ctx.${k})
                   );
+                  source = v.__source or "a quirk value";
+                  required = builtins.filter (k: !thunkArgs.${k}) (builtins.attrNames thunkArgs);
+                  quirkArg = lib.findFirst (k: (den.quirks or { }) ? ${k}) null (builtins.attrNames thunkArgs);
+                  unbound = builtins.filter (k: ctx ? ${k} && !((v.__boundArgs or { }) ? ${k})) required;
+                  checked =
+                    if emitted && quirkArg != null then
+                      throw "den: ${source} takes the quirk '${quirkArg}' as an argument; a quirk value can't read another quirk. Read both where they're consumed."
+                    else if emitted && unbound != [ ] then
+                      throw "den: ${source} needs '${builtins.head unbound}', which isn't bound where it was emitted."
+                    else
+                      true;
                   pcls = v.__producerClass or null;
                   pPath = classParentPath pcls;
                   pArg = classParentArg pcls;
@@ -294,16 +328,21 @@ let
                   [ v ]
                 else
                   let
-                    result = v.__fn (
-                      ctxArgs
-                      // moduleArgs
-                      // {
-                        config = producerConfig;
-                      }
-                      // lib.optionalAttrs (pArg != null) { ${pArg} = ownerCfg; }
-                      // {
-                        inherit lib;
-                      }
+                    result = builtins.seq checked (
+                      builtins.addErrorContext "while resolving ${source}" (
+                        v.__fn (
+                          ctxArgs
+                          // removeAttrs moduleArgs (absentOptionalOf v)
+                          // {
+                            config = producerConfig;
+                          }
+                          // lib.optionalAttrs (pArg != null) { ${pArg} = ownerCfg; }
+                          // {
+                            inherit lib;
+                          }
+                          // (v.__boundArgs or { })
+                        )
+                      )
                     );
                   in
                   if builtins.isList result then result else [ result ]
