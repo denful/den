@@ -713,7 +713,10 @@ let
         inherit scopeParent;
       };
 
-      drainedForHostConfigs = (mkDrained tempAugmentedNoCfg).classImports;
+      # Over spawns built WITHOUT entity configs: these imports build the entity
+      # configs, so a spawn here must not read them (a spawned node's content
+      # can depend on collected values resolved with those configs: a cycle).
+      drainedForHostConfigs = (mkDrainedWith homeNodeSpawnsNoCfg tempAugmentedNoCfg).classImports;
 
       # §A #8/#2/#7 B′ raw-context ACCIDENT fix (option b: augmented-context build).
       #
@@ -756,7 +759,7 @@ let
         inherit scopeParent;
       };
 
-      drained = mkDrained tempAugmented;
+      drained = mkDrainedWith homeNodeSpawns tempAugmented;
       drainedClassImportsRaw = drained.classImports;
 
       augmentedScopeContexts = assemblePipes {
@@ -824,6 +827,17 @@ let
         homeNodeSpawns
         importsForPipes
         ;
+      homeNodeSpawnsNoCfg =
+        (materializeSpawns {
+          allHomeNodes = (result.state.scopedSpawns or (_: { })) null;
+          inherit
+            scopeContexts
+            scopeEntityKind
+            scopeParent
+            scopedClassImportsRaw
+            ;
+          spawnNode = spawnNodeNoCfg;
+        }).homeNodeSpawns;
 
       # Post-assembly drain: resolve deferred includes. Parameterized by the
       # augmented contexts the deferred-include resolution reads, so the SAME
@@ -839,8 +853,8 @@ let
       #    by a parent scope's policy enrichment but weren't available when
       #    the child scope was walked. The drain inherits parent scope context
       #    to resolve these.
-      mkDrained =
-        augmentedContexts:
+      mkDrainedWith =
+        homeNodeSpawns: augmentedContexts:
         let
           allDeferred = (result.state.scopedDeferredIncludes or (_: { })) null;
           # Build enriched context for a scope by inheriting parent enrichment.
