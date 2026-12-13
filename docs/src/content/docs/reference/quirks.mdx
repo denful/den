@@ -450,7 +450,17 @@ config-dependent thunks.
 - **Producer config**: `config` is the config of the class and scope that
   *produced* the value, not the consumer's. A host-produced value reads the
   host's NixOS/darwin config; a user-produced value reads that user's
-  home-manager config, even when consumed in the host's `nixos` module.
+  home-manager config, even when consumed in the host's `nixos` module. The
+  same holds for a value collected from another host and read in a spawned node
+  (a host's `homeManager` projected onto a user), and for a user's value exposed
+  to its host and collected by another host. That last case is one hop, from
+  the user to its host to the collecting host; the guarantee doesn't cover
+  module arguments that only the reading module provides, or a value the host
+  exposes again from its own scope. A host's own value read in a
+  spawned node uses the host's config when a host-level pipe binds the quirk at
+  the host (`pipe.from "tags" [ ]`); without that binding, `host-aspects`
+  projects the emission onto the user, which emits it in its own context and
+  reads the user's config.
 - **Nested classes**: a producer in a nested class (home-manager) also
   receives the owning host's config under the class's `parentArg`
   (`osConfig`).

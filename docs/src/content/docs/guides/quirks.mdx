@@ -511,6 +511,16 @@ On `igloo`, `networking.firewall.allowedTCPPorts` is `[ 2222 ]`. With
 `den.aspects.igloo.includes` leaves `allowedTCPPorts` as `[ ]`.
 
 `config` is always the **producer's** config, wherever the value is consumed.
+That includes a value collected from another host and read in a spawned node,
+such as a host's `homeManager` projected onto a user with
+[`host-aspects`](/reference/batteries/host-aspects/), and a user's value exposed
+to its host and collected by another host, in that one hop. It doesn't cover
+module arguments that only the reading module provides, or a value the host
+exposes again from its own scope. A host's own value read in a spawned
+node uses the host's config when a host-level pipe binds the quirk at the host,
+as in `pipe.from "tags" [ ]`. Without that binding, `host-aspects` projects the
+value's emission onto the user, which emits it in its own context, so it reads
+the user's config.
 A producer in a nested class such as Home Manager can also take `osConfig` to
 read its host's config — even when exposed up to the host's `nixos` module
 (requires `home-manager` in `inputs`):

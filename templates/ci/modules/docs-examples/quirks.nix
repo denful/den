@@ -426,9 +426,150 @@ let
         ++ extra
       )).environment.etc."firewall-rules".text;
 
+  # "config is always the producer's config": hosts igloo (user tux, Home
+  # Manager) and iceberg, each with the hostname battery. A value reading
+  # config resolves with its producer's config when it's collected from
+  # another host into a spawned node, and when a user's value is exposed to
+  # its host and collected by another host.
+  producerConfig =
+    {
+      spawned ? false,
+    }:
+    (evalReal [
+      (
+        { den, lib, ... }:
+        let
+          inherit (den.lib.policy) pipe;
+          pull =
+            from:
+            { host, ... }:
+            [
+              (pipe.from "tags" [ (pipe.collectAll ({ host, ... }: host.name == from)) ])
+            ];
+          show = tags: lib.concatStringsSep "," (lib.sort builtins.lessThan tags);
+        in
+        {
+          den.default.nixos.system.stateVersion = "25.11";
+          den.default.homeManager.home.stateVersion = "25.11";
+          den.default.includes = [
+            den.batteries.define-user
+            den.batteries.hostname
+          ];
+          den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
+          den.hosts.x86_64-linux.iceberg = { };
+          den.quirks.tags.description = "Tags";
+          den.policies.from-iceberg = pull "iceberg";
+          den.policies.from-igloo = pull "igloo";
+          imports = [
+            (
+              if spawned then
+                {
+                  # igloo collects iceberg's value; igloo's homeManager module,
+                  # projected onto tux, reads it.
+                  den.aspects.iceberg.tags = { config, ... }: [ "host:${config.networking.hostName}" ];
+                  den.aspects.igloo = {
+                    includes = [ den.policies.from-iceberg ];
+                    homeManager =
+                      { tags, ... }:
+                      {
+                        home.sessionVariables.TAGS = show tags;
+                      };
+                  };
+                  den.aspects.tux.includes = [ den.batteries.host-aspects ];
+                }
+              else
+                {
+                  # tux's value goes up to igloo; iceberg collects igloo's pool.
+                  den.aspects.igloo.tags = { config, ... }: [ "host:${config.networking.hostName}" ];
+                  den.aspects.tux.tags = { config, ... }: [ "user:${config.home.username}" ];
+                  den.policies.share =
+                    { user, ... }:
+                    [
+                      (pipe.from "tags" [ pipe.expose ])
+                    ];
+                  den.schema.user.includes = [ den.policies.share ];
+                  den.aspects.iceberg = {
+                    includes = [ den.policies.from-igloo ];
+                    nixos =
+                      { tags, ... }:
+                      {
+                        environment.etc."tags".text = show tags;
+                      };
+                  };
+                }
+            )
+          ];
+        }
+      )
+    ]).flake.nixosConfigurations;
+
+  # A host's own config-reading value, read in igloo's homeManager module
+  # projected onto tux. `bound` adds a host-level pipe on the quirk.
+  spawnedOwn =
+    bound:
+    (iglooOf [
+      (
+        { den, lib, ... }:
+        {
+          den.default.nixos.system.stateVersion = "25.11";
+          den.default.homeManager.home.stateVersion = "25.11";
+          den.default.includes = [
+            den.batteries.define-user
+            den.batteries.hostname
+          ];
+          den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
+          den.quirks.tags.description = "Tags";
+          # Reports whose config it reads.
+          den.aspects.igloo.tags =
+            { config, ... }:
+            [
+              (if config ? home then "home:${config.home.username}" else "host:${config.networking.hostName}")
+            ];
+          den.policies.bind-tags =
+            { host, ... }:
+            [
+              (den.lib.policy.pipe.from "tags" [ ])
+            ];
+          den.aspects.igloo.includes = lib.optional bound den.policies.bind-tags;
+          den.aspects.igloo.homeManager =
+            { tags, ... }:
+            {
+              home.sessionVariables.TAGS = lib.concatStringsSep "," tags;
+            };
+          den.aspects.tux.includes = [ den.batteries.host-aspects ];
+        }
+      )
+    ]).home-manager.users.tux.home.sessionVariables.TAGS;
+
 in
 {
   flake.tests.docs-quirks = {
+    # Bound at the host, a host's own value read in a spawned node uses the
+    # host's config; unbound, host-aspects projects the emission onto the
+    # user, which reads the user's config.
+    test-producer-config-spawned-own-value = {
+      expr = {
+        bound = spawnedOwn true;
+        unbound = spawnedOwn false;
+      };
+      expected = {
+        bound = "host:igloo";
+        unbound = "home:tux";
+      };
+    };
+    # Producer config in a spawned node, and for a user's value exposed to
+    # its host and collected by another host.
+    test-producer-config-spawned-and-collected = {
+      expr = {
+        spawned =
+          (producerConfig { spawned = true; }).igloo.config.home-manager.users.tux.home.sessionVariables.TAGS;
+        collected = (producerConfig { }).iceberg.config.environment.etc."tags".text;
+      };
+      expected = {
+        spawned = "host:iceberg";
+        collected = "host:igloo,user:tux";
+      };
+    };
     # A value takes another quirk by name.
     test-reading-other-quirks = {
       expr = readingQuirks [ ];
