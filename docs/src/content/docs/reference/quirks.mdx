@@ -351,8 +351,12 @@ pipe.collect ({ host, ... }: true)
 Entity kind filtering is automatic: a scope is considered only when its
 **own** entity kind is among the predicate's required args. `({ host, ... }: …)`
 matches host scopes and never user scopes, even though a user scope's context
-also holds `host`. A predicate with no entity args (`_: true`) matches no
-entity scope, so the scope keeps only its own values.
+also holds `host`. A kind named only with a default (`{ host ? null, ... }`)
+selects nothing; optional args after a required kind are extra context. A
+predicate with no entity args (`_: true`) matches no entity scope, so the scope
+keeps only its own values. To collect from several kinds, chain one
+`pipe.collect` or `pipe.collectAll` stage per kind; matches can overlap. See
+[Which scopes a predicate matches](/guides/quirks-cross-scope/#collect-with-provenance).
 
 `pipe.collect` is non-terminal — transform stages can follow it:
 
@@ -391,6 +395,8 @@ pipe.from "peer-dev" [ (pipe.broadcast ({ user, ... }: true)) ]
 
 - **Entity kind filtering is automatic**, same as `pipe.collect`: the
   predicate's required args restrict which scopes can receive.
+- **One broadcast per pipe**: only the first `pipe.broadcast` stage in a pipe
+  is used. Return a separate `pipe.from` effect for each kind you broadcast to.
 - **Source values are the broadcaster's own emits** — the sender's transform
   stages apply whether they come before or after `pipe.broadcast`
   (`[ (transform a) (broadcast …) (transform b) ]` sends `b (a v)`), but data

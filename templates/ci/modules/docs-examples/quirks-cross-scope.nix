@@ -342,9 +342,222 @@ let
         }
       )
     ] "once.json";
+  # "Which scopes a predicate matches": igloo (user tux) and iceberg emit
+  # ports igloo 1, iceberg 2, tux 3. `collectOn` collects on igloo (whose own 1
+  # is always there); `collectOnIceberg` does so on iceberg while tux exposes
+  # to igloo.
+  predicateSetup =
+    {
+      collector,
+      stages,
+      tuxExposes ? false,
+    }:
+    builtins.fromJSON
+      (lib.evalModules {
+        specialArgs.inputs = { inherit (inputs) den nixpkgs; };
+        modules = [
+          inputs.den.flakeModule
+          (
+            { den, lib, ... }:
+            {
+              den.default.nixos.system.stateVersion = "25.11";
+              den.hosts.x86_64-linux.igloo.users.tux = { };
+              den.hosts.x86_64-linux.iceberg = { };
+              den.quirks.ports.description = "Ports";
+              den.aspects.igloo.ports = 1;
+              den.aspects.iceberg.ports = 2;
+              den.aspects.tux.ports = 3;
+              den.policies.share =
+                { user, ... }:
+                [
+                  (den.lib.policy.pipe.from "ports" [ den.lib.policy.pipe.expose ])
+                ];
+              den.schema.user.includes = lib.optional tuxExposes den.policies.share;
+              den.policies.pull =
+                { host, ... }:
+                [
+                  (den.lib.policy.pipe.from "ports" (stages den.lib.policy.pipe))
+                ];
+            }
+          )
+          (
+            { den, lib, ... }:
+            {
+              den.aspects.${collector} = {
+                includes = [ den.policies.pull ];
+                nixos =
+                  { ports, ... }:
+                  {
+                    environment.etc."ports.json".text = builtins.toJSON (lib.sort builtins.lessThan ports);
+                  };
+              };
+            }
+          )
+        ];
+      }).config.flake.nixosConfigurations.${collector}.config.environment.etc."ports.json".text;
+  collectOn =
+    stages:
+    predicateSetup {
+      collector = "igloo";
+      inherit stages;
+    };
+  # igloo broadcasts its 1 with `stages`; iceberg (a host) and alice (a user
+  # on iceberg) report what they receive.
+  broadcastWith =
+    stages:
+    let
+      ice =
+        (lib.evalModules {
+          specialArgs.inputs = { inherit (inputs) den nixpkgs; };
+          modules = [
+            inputs.den.flakeModule
+            (
+              { den, lib, ... }:
+              {
+                den.default.nixos.system.stateVersion = "25.11";
+                den.hosts.x86_64-linux.igloo = { };
+                den.hosts.x86_64-linux.iceberg.users.alice = { };
+                den.quirks.ports.description = "Ports";
+                den.aspects.igloo.ports = 1;
+                den.policies.send =
+                  { host, ... }:
+                  lib.optional (host.name == "igloo") (den.lib.policy.pipe.from "ports" (stages den.lib.policy.pipe));
+                den.schema.host.includes = [ den.policies.send ];
+                den.aspects.iceberg.nixos =
+                  { ports, ... }:
+                  {
+                    environment.etc."ports.json".text = builtins.toJSON ports;
+                  };
+                den.aspects.alice.user =
+                  { ports, ... }:
+                  {
+                    description = builtins.toJSON ports;
+                  };
+              }
+            )
+          ];
+        }).config.flake.nixosConfigurations.iceberg.config;
+    in
+    {
+      host = builtins.fromJSON ice.environment.etc."ports.json".text;
+      user = builtins.fromJSON ice.users.users.alice.description;
+    };
 in
 {
   flake.tests.docs-quirks-cross-scope = {
+    # Only a required argument naming the scope's own kind selects scopes.
+    test-predicate-required-kind = {
+      expr = {
+        required = collectOn (pipe: [ (pipe.collectAll ({ host, ... }: true)) ]);
+        optional = collectOn (pipe: [
+          (pipe.collectAll (
+            {
+              host ? null,
+              ...
+            }:
+            true
+          ))
+        ]);
+      };
+      expected = {
+        required = [
+          1
+          2
+        ];
+        optional = [ 1 ];
+      };
+    };
+    # Optional args after a required kind are context: user is null on hosts.
+    test-predicate-optional-after-kind = {
+      expr = collectOn (pipe: [
+        (pipe.collectAll (
+          {
+            host,
+            user ? null,
+            ...
+          }:
+          user == null
+        ))
+      ]);
+      expected = [
+        1
+        2
+      ];
+    };
+    # A predicate that names no kind matches no entity scope.
+    test-predicate-no-kind = {
+      expr = map collectOn [
+        (pipe: [ (pipe.collectAll (_: true)) ])
+        (pipe: [ (pipe.collectAll ({ ... }: true)) ])
+      ];
+      expected = [
+        [ 1 ]
+        [ 1 ]
+      ];
+    };
+    # One stage per kind appends; overlapping matches can deliver a value
+    # twice (tux's exposed copy in igloo's pool, plus tux's own).
+    test-predicate-two-kinds = {
+      expr = {
+        union = collectOn (pipe: [
+          (pipe.collectAll ({ host, ... }: true))
+          (pipe.collectAll ({ user, ... }: true))
+        ]);
+        overlap = predicateSetup {
+          collector = "iceberg";
+          tuxExposes = true;
+          stages = pipe: [
+            (pipe.collectAll ({ host, ... }: true))
+            (pipe.collectAll ({ user, ... }: true))
+          ];
+        };
+      };
+      expected = {
+        union = [
+          1
+          2
+          3
+        ];
+        overlap = [
+          1
+          2
+          3
+          3
+        ];
+      };
+    };
+    # Only the first broadcast stage in a pipe is used.
+    test-broadcast-first-stage-only = {
+      expr = {
+        toHost = broadcastWith (pipe: [ (pipe.broadcast ({ host, ... }: true)) ]);
+        toUser = broadcastWith (pipe: [ (pipe.broadcast ({ user, ... }: true)) ]);
+        hostThenUser = broadcastWith (pipe: [
+          (pipe.broadcast ({ host, ... }: true))
+          (pipe.broadcast ({ user, ... }: true))
+        ]);
+        userThenHost = broadcastWith (pipe: [
+          (pipe.broadcast ({ user, ... }: true))
+          (pipe.broadcast ({ host, ... }: true))
+        ]);
+      };
+      expected =
+        let
+          hostOnly = {
+            host = [ 1 ];
+            user = [ ];
+          };
+          userOnly = {
+            host = [ ];
+            user = [ 1 ];
+          };
+        in
+        {
+          toHost = hostOnly;
+          toUser = userOnly;
+          hostThenUser = hostOnly;
+          userThenHost = userOnly;
+        };
+    };
     # An unchanged exposed value arrives once per origin, however many pipes
     # expose it. filter keeps origins; transform, fold and append make new
     # results that always arrive; an anonymous inline aspect has no origin.

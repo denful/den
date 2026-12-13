@@ -143,12 +143,37 @@ Read `nixosConfigurations.igloo.config.environment.etc."backends.json".text`.
 The array is `["iceberg:80","igloo:8080"]`. Iceberg shares Igloo’s
 parent and Floe belongs to another system.
 
-<Aside type="caution">
-Name the source scope’s own entity kind as a required argument of the
-predicate. `{ host, ... }: true` matches host scopes. A user scope’s
-`host` binding does not make it a host scope. A predicate such as
-`_: true` pulls from no entity scope, leaving the receiver’s local values.
+<Aside type="caution" title="Which scopes a predicate matches">
+A scope matches only when the predicate names the scope's own entity kind as a
+required argument: `{ host, ... }: true` matches host scopes. A user scope's
+`host` binding doesn't make it a host scope, and a kind named only with a
+default, as in `{ host ? null, ... }: true`, selects nothing.
+
+Optional arguments are still useful after a required kind, as extra context or
+defaults: `{ host, user ? null, ... }` matches host scopes, where `user` is
+`null`. They don't select scopes. A predicate that names no kind, such as
+`_: true` or `{ ... }: true`, matches no entity scope; it isn't "match
+everything", and the receiver keeps only its own values.
 </Aside>
+
+To collect from more than one kind, use one stage per kind. Their results are
+appended:
+
+```nix
+# Partial. Inside a host policy.
+(pipe.from "ports" [
+  (pipe.collectAll ({ host, ... }: true))
+  (pipe.collectAll ({ user, ... }: true))
+])
+```
+
+Matches can overlap, so the same value can arrive twice. For example, a host's
+pool includes what its users exposed to it, so collecting from hosts and from
+users gives that user's value once through its host and once from the user.
+
+Broadcast doesn't combine this way: a pipe uses only its first
+`pipe.broadcast` stage. To broadcast to more than one kind, return a separate
+`pipe.from` effect for each.
 
 ### Collect with provenance
 
