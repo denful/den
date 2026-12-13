@@ -339,9 +339,112 @@ let
           environment.etc.user-devs.text = builtins.toJSON dev;
         };
     };
+  # "Give a quirk a type": the printed type, with tux emitting `value` (as
+  # a user value) and igloo's NixOS module reading the pool through `read`.
+  typedGuide =
+    {
+      value,
+      read ? lib.id,
+    }:
+    builtins.fromJSON
+      (iglooOf [
+        (
+          { lib, ... }:
+          {
+            den.default.nixos.system.stateVersion = "25.11";
+            den.hosts.x86_64-linux.igloo.users.tux = { };
+            den.quirks.preserveHome = {
+              description = "Home paths a user keeps";
+              type = lib.types.submodule {
+                options.login = lib.mkOption { type = lib.types.str; };
+                options.directories = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                };
+              };
+            };
+            den.aspects.tux.preserveHome = value;
+          }
+        )
+        (
+          { den, ... }:
+          {
+            den.policies.share =
+              { user, ... }:
+              [
+                (den.lib.policy.pipe.from "preserveHome" [ den.lib.policy.pipe.expose ])
+              ];
+            den.schema.user.includes = [ den.policies.share ];
+            den.aspects.igloo.nixos =
+              { preserveHome, ... }:
+              {
+                environment.etc."preserve.json".text = builtins.toJSON (map read preserveHome);
+              };
+          }
+        )
+      ]).environment.etc."preserve.json".text;
+
 in
 {
   flake.tests.docs-quirks = {
+    # Defaults fill in.
+    test-typed-defaults-fill-in = {
+      expr = typedGuide { value.login = "alice"; };
+      expected = [
+        {
+          login = "alice";
+          directories = [ ];
+        }
+      ];
+    };
+    # A missing field fails, naming the emitting aspect and scope.
+    test-typed-error-names-source = {
+      expr = typedGuide {
+        value.directories = [ ".ssh" ];
+      };
+      expectedError = {
+        type = "ThrownError";
+        msg = "den\\.quirks\\.preserveHome\\.\"tux at host=igloo,system=x86_64-linux,user=tux\"\\.login.*has no value defined";
+      };
+    };
+    # A value of the wrong type fails with "is not of type".
+    test-typed-wrong-type = {
+      expr = typedGuide {
+        value = {
+          login = "alice";
+          directories = ".ssh";
+        };
+      };
+      expectedError = {
+        type = "ThrownError";
+        msg = "\"tux at [^\"]*\"\\.directories.*is not of type";
+      };
+    };
+    # Nested values are checked when read.
+    test-typed-nested-when-read = {
+      expr = typedGuide {
+        value = {
+          login = "alice";
+          directories = [ 1 ];
+        };
+        read = e: e.login;
+      };
+      expected = [ "alice" ];
+    };
+    test-typed-nested-read-fails = {
+      expr = typedGuide {
+        value = {
+          login = "alice";
+          directories = [ 1 ];
+        };
+        read = e: e.directories;
+      };
+      expectedError = {
+        type = "ThrownError";
+        msg = "\"tux at [^\"]*\"\\.directories.*is not of type";
+      };
+    };
+
     test-quickstart-firewall = {
       expr = (iglooOf [ quickstart ]).networking.firewall.allowedTCPPorts;
       expected = [

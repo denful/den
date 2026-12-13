@@ -65,14 +65,16 @@ and `allowedTCPPorts` is `[ ]`.
 
 ## Give a quirk a type
 
-A quirk can declare the type of its values. Den checks each value against it
-with its producer's config and fills in the type's defaults, so a reader always
-gets the shape it expects:
+Any aspect can emit a value for a quirk, and the aspect that reads the quirk
+trusts every value to have the shape it expects. A typo in one producer, such
+as `directory` instead of `directories` or a missing field, would otherwise
+show up later as a confusing error in the reader, far from its cause. Give the
+quirk a type, and Den checks every value against it where it comes from:
 
 ```nix
 # Partial. Add to a Den module taking { lib, ... }.
 den.quirks.preserveHome = {
-  description = "per-user directories to preserve";
+  description = "Home paths a user keeps";
   type = lib.types.submodule {
     options.login = lib.mkOption { type = lib.types.str; };
     options.directories = lib.mkOption {
@@ -83,9 +85,36 @@ den.quirks.preserveHome = {
 };
 ```
 
-A value that doesn't fit fails with the aspect and scope it came from in the
-error. See [Typed values](/reference/quirks/#typed-values) for when values are
-checked.
+The type is an ordinary module-system option type, so anything you'd write for
+an option works: a `submodule`, `listOf`, `attrsOf`, `str` and so on.
+
+**Defaults fill in.** A value `{ login = "alice"; }` reaches its readers as
+`{ login = "alice"; directories = [ ]; }`, so a reader can use
+`entry.directories` without `or [ ]`.
+
+**An error names its source.** Suppose `tux`'s aspect emits
+`{ directories = [ ".ssh" ]; }` and forgets `login`. Evaluating the host fails
+with:
+
+```text
+… while checking quirk 'preserveHome' value from tux at host=igloo,system=x86_64-linux,user=tux
+error: The option `den.quirks.preserveHome."tux at host=igloo,system=x86_64-linux,user=tux".login'
+       was accessed but has no value defined. Try setting the option.
+```
+
+Read the quoted part of the option path back to its source: `tux` is the aspect
+that emitted the value, and `host=igloo,…,user=tux` is the scope it was emitted
+in. The last segment, `.login`, is the field that's wrong. A value of the wrong
+type fails the same way, with `is not of type` and the value it got.
+
+**Nested values are checked when read.** Den checks each top-level field when
+the value arrives, and a nested value, such as one element of `directories`,
+only when something reads it.
+
+See [Typed values](/reference/quirks/#typed-values) for exactly when values are
+checked, and the
+[per-user Preservation recipe](/guides/quirk-recipes/#per-user-paths-in-a-host-option)
+for a typed quirk in a full configuration.
 
 ## Scoping: who sees what
 

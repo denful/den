@@ -148,17 +148,17 @@ Some modules keep per-user settings in a host option. For example,
 [Preservation](https://github.com/nix-community/preservation) reads each user's
 directories and files from `preservation.preserveAt."/persist".users.<login>`
 in the NixOS configuration, with no Home Manager involved; add it as an input
-for this recipe. A path a user's
-aspect emits stays with that user, so each user exposes its paths to the host,
-and the host reads its pool with provenance and groups the paths by the user
-who sent them. Group by `userName`, the OS account name: Den's
-`name` for the user can differ from it.
+for this recipe. A path a user's aspect emits stays with that user, so the host
+takes its users' values with
+[`den.batteries.user-quirks`](/reference/batteries/user-quirks/). Give the quirk
+a [type](/guides/quirks/#give-a-quirk-a-type) with a `login` field, and let each
+user's value fill it in from its own context: the host can then group by
+`login`, and a value without one fails at the user that emitted it. Use
+`userName`, the OS account name, for `login`: Den's `name` for the user can
+differ from it.
 
 ```nix
 { den, inputs, lib, ... }:
-let
-  inherit (den.lib.policy) pipe;
-in
 {
   den.default.includes = [ den.batteries.define-user ];
   den.default.nixos = {
@@ -169,43 +169,71 @@ in
     tux.userName = "alice";
     pingu = { };
   };
-  den.quirks.preserveHome.description = "Home paths each user keeps";
 
-  den.aspects.tux.preserveHome = {
+  den.quirks.preserveHome = {
+    description = "Home paths a user keeps";
+    type = lib.types.submodule {
+      options.login = lib.mkOption { type = lib.types.str; };
+      options.directories = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+      options.files = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+    };
+  };
+
+  # The value names its owner, filled in where tux emits it.
+  den.aspects.tux.preserveHome = { user, ... }: {
+    login = user.userName;
     directories = [ ".ssh" ];
     files = [ ".bash_history" ];
   };
 
-  den.policies.share-preserve-home = { user, ... }: [
-    (pipe.from "preserveHome" [ pipe.expose ])
+  den.aspects.igloo.includes = [
+    (den.batteries.user-quirks { quirks = [ "preserveHome" ]; })
   ];
-  den.schema.user.includes = [ den.policies.share-preserve-home ];
-
-  den.policies.read-preserve-home = { host, ... }: [
-    (pipe.from "preserveHome" [ pipe.withProvenance ])
-  ];
-  den.aspects.igloo.includes = [ den.policies.read-preserve-home ];
-
   den.aspects.igloo.nixos = { preserveHome, ... }: {
     preservation.preserveAt."/persist".users = lib.mapAttrs
       (_: entries: {
-        directories = lib.concatMap (entry: entry.value.directories or [ ]) entries;
-        files = lib.concatMap (entry: entry.value.files or [ ]) entries;
+        directories = lib.concatMap (entry: entry.directories) entries;
+        files = lib.concatMap (entry: entry.files) entries;
       })
-      (lib.groupBy (entry: entry.source.user.userName) preserveHome);
+      (lib.groupBy (entry: entry.login) preserveHome);
   };
 }
 ```
 
 `preservation.preserveAt."/persist".users` has a single entry, `alice`, and
 Preservation resolves its paths against alice's home: `/home/alice/.ssh` and
-`/home/alice/.bash_history`. `pingu` set no paths and gets no entry. Without
-`pipe.withProvenance` in the host's pipe, the host receives bare entries and
-can't tell whose they are. Without the sharing policy, the host receives
-nothing. Including `(den.batteries.user-quirks { quirks = [ "preserveHome" ]; })`
-on the host does the same as the sharing policy; see
-[`den.batteries.user-quirks`](/reference/batteries/user-quirks/). See
-[Cross-Scope Pipes](/guides/quirks-cross-scope/) for `expose` and provenance.
+`/home/alice/.bash_history`. `pingu` set no paths and gets no entry. Because the
+type fills in `directories` and `files`, the host needs no `or [ ]`. If `tux`
+emits a value without `login`, evaluating `igloo` fails with an error naming
+`den.quirks.preserveHome."tux at host=igloo,…,user=tux".login`.
+
+#### How it works, and for other kinds of scopes
+
+The battery adds, in every user's scope, a policy that exposes the user's
+values up to its host. Written by hand, in place of the `user-quirks` include,
+it is:
+
+```nix
+# Partial. Replaces the user-quirks include above.
+den.policies.share-preserve-home = { user, ... }: [
+  (den.lib.policy.pipe.from "preserveHome" [ den.lib.policy.pipe.expose ])
+];
+den.schema.user.includes = [ den.policies.share-preserve-home ];
+```
+
+The result is the same. `pipe.expose` sends a value from a scope to its parent,
+so the hand-written form is the one to adapt for other kinds of scopes, such as
+an entity kind you define above or below hosts. See
+[Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose).
+To tell users apart without a `login` field, read the pool with
+`pipe.withProvenance` and group by `entry.source.user.userName` instead (see
+[Collect with provenance](/guides/quirks-cross-scope/#collect-with-provenance)).
 
 ## Overlays contributed by the aspects that need them
 

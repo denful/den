@@ -262,19 +262,16 @@ let
   };
   perUserPaths =
     {
-      form ? "provenance",
+      # "battery": den.batteries.user-quirks on the host (the recipe's form).
+      # "policy": the hand-written expose policy that replaces it.
+      # "provenance": the policy, with the host grouping by source instead.
+      # "none": no sharing at all.
+      form ? "policy",
+      withLogin ? true,
     }:
     { den, lib, ... }:
     let
       inherit (den.lib.policy) pipe;
-      # "provenance": the documented form. "tag": the user writes its login into
-      # each entry, which works before provenance survives expose.
-      userStages = {
-        provenance = [ pipe.expose ];
-        tag = [ ];
-        none = [ ];
-        battery = [ ];
-      };
     in
     {
       den.default.includes = [ den.batteries.define-user ];
@@ -286,27 +283,34 @@ let
         tux.userName = "alice";
         pingu = { };
       };
-      den.quirks.preserveHome.description = "Home paths each user keeps";
-      den.aspects.tux.preserveHome = {
-        directories = [ ".ssh" ];
-        files = [ ".bash_history" ];
+      den.quirks.preserveHome = {
+        description = "Home paths a user keeps";
+        type = lib.types.submodule {
+          options.login = lib.mkOption { type = lib.types.str; };
+          options.directories = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+          };
+          options.files = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+          };
+        };
       };
+      den.aspects.tux.preserveHome =
+        { user, ... }:
+        lib.optionalAttrs withLogin { login = user.userName; }
+        // {
+          directories = [ ".ssh" ];
+          files = [ ".bash_history" ];
+        };
       den.policies.share-preserve-home =
         { user, ... }:
         [
-          (pipe.from "preserveHome" (
-            if form == "tag" then
-              [
-                (pipe.transform (entry: entry // { login = user.userName; }))
-                pipe.expose
-              ]
-            else
-              userStages.${form}
-          ))
+          (pipe.from "preserveHome" [ pipe.expose ])
         ];
-      # "battery": den.batteries.user-quirks on the host replaces the sharing policy.
       den.schema.user.includes = lib.optional (
-        form != "none" && form != "battery"
+        form == "policy" || form == "provenance"
       ) den.policies.share-preserve-home;
       den.policies.read-preserve-home =
         { host, ... }:
@@ -314,21 +318,21 @@ let
           (pipe.from "preserveHome" [ pipe.withProvenance ])
         ];
       den.aspects.igloo.includes =
-        lib.optional (form != "tag") den.policies.read-preserve-home
-        ++ lib.optional (form == "battery") (den.batteries.user-quirks { quirks = [ "preserveHome" ]; });
+        lib.optional (form == "battery") (den.batteries.user-quirks { quirks = [ "preserveHome" ]; })
+        ++ lib.optional (form == "provenance") den.policies.read-preserve-home;
       den.aspects.igloo.nixos =
         { preserveHome, ... }:
         let
           byLogin =
-            if form == "tag" then
-              lib.mapAttrs (_: map (lib.flip removeAttrs [ "login" ])) (lib.groupBy (e: e.login) preserveHome)
+            if form == "provenance" then
+              lib.mapAttrs (_: map (e: e.value)) (lib.groupBy (e: e.source.user.userName) preserveHome)
             else
-              lib.mapAttrs (_: map (e: e.value)) (lib.groupBy (e: e.source.user.userName) preserveHome);
+              lib.groupBy (e: e.login) preserveHome;
         in
         {
           preservation.preserveAt."/persist".users = lib.mapAttrs (_: entries: {
-            directories = lib.concatMap (e: e.directories or [ ]) entries;
-            files = lib.concatMap (e: e.files or [ ]) entries;
+            directories = lib.concatMap (e: e.directories) entries;
+            files = lib.concatMap (e: e.files) entries;
           }) byLogin;
         };
     };
@@ -352,19 +356,9 @@ in
     # Runs on main: the user tags each entry with its login (user.userName),
     # and the host groups by it. Only alice gets an entry, and Preservation
     # resolves her paths against alice's home.
-    test-per-user-paths-real-module-tagged = {
-      expr = preservedUsers [ (perUserPaths { form = "tag"; }) ];
-      expected = {
-        aliceHome = "/home/alice";
-        users.alice = {
-          directories = [ "/home/alice/.ssh" ];
-          files = [ "/home/alice/.bash_history" ];
-        };
-      };
-    };
-    # The documented form, grouping by entry.source.user.userName, gives the
-    # same. Needs den's expose-provenance fix.
-    test-per-user-paths-by-provenance = {
+    # The hand-written expose policy: typed preserveHome, login filled in
+    # from tux's context, the host grouping by login.
+    test-per-user-paths-policy = {
       expr = preservedUsers [ (perUserPaths { }) ];
       expected = {
         aliceHome = "/home/alice";
@@ -374,9 +368,27 @@ in
         };
       };
     };
-    # Without the sharing policy, the host's pool is empty.
-    # den.batteries.user-quirks in place of the sharing policy: the same
-    # result. Needs den.batteries.user-quirks (#879).
+    # The same pool, grouped by provenance instead of login.
+    test-per-user-paths-by-provenance = {
+      expr = preservedUsers [ (perUserPaths { form = "provenance"; }) ];
+      expected = {
+        aliceHome = "/home/alice";
+        users.alice = {
+          directories = [ "/home/alice/.ssh" ];
+          files = [ "/home/alice/.bash_history" ];
+        };
+      };
+    };
+    # A value without login fails at the user that emitted it.
+    test-per-user-paths-missing-login = {
+      expr = preservedUsers [ (perUserPaths { withLogin = false; }) ];
+      expectedError = {
+        type = "ThrownError";
+        msg = "den\\.quirks\\.preserveHome\\.\"tux at host=igloo,[^\"]*user=tux\"\\.login.*has no value defined";
+      };
+    };
+    # The recipe's form: den.batteries.user-quirks on the host. Needs a #879
+    # that composes with typed quirks (pending a rebase).
     test-per-user-paths-with-user-quirks = {
       expr = preservedUsers [ (perUserPaths { form = "battery"; }) ];
       expected = {

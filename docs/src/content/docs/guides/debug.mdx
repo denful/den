@@ -200,6 +200,13 @@ See [Host instantiation](/reference/output/#host-instantiation) for how
 - **Missing argument.** Check the function’s required arguments and
   the bindings available at its scope. See [Parametric Aspects](/explanation/parametric/).
 - **Wrong class.** Check the entity’s `class` and the aspect’s class key.
+- **A quirk value fails with `… has no value defined` or `is not of type`.**
+  The quirk declares a `type`, and one producer's value doesn't fit it. The
+  option path names the producer: in
+  `den.quirks.preserveHome."tux at host=igloo,…".login`, the aspect `tux` in
+  that scope emitted a value without `login`. Fix that producer's value, or
+  give the field a default in the type. See
+  [Give a quirk a type](/guides/quirks/#give-a-quirk-a-type).
 - **Module omitted.** Check the flake’s imports. If you use an import-tree
   loader, check whether its directory and filters include the file.
 
