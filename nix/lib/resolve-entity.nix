@@ -14,6 +14,23 @@ let
   aspectKinds = builtins.filter (k: k != "default") schemaEntityKinds;
   aspectKindSet = lib.genAttrs aspectKinds (_: true);
 
+  # An entity's `aspect` option takes its value as is, so a function nested
+  # under another aspect's key arrives still inside its definition wrapper.
+  # Convert it as an include would be, so the function is called; a static
+  # root, nested or not, passes through unchanged.
+  inherit (import ./aspects/fx/aspect/normalize.nix { inherit lib den; }) wrapChild;
+  rootAspect =
+    a:
+    if
+      builtins.isAttrs a
+      && a ? __contentValues
+      && !(a ? name)
+      && builtins.any den.lib.aspects.isParametricContent a.__contentValues
+    then
+      wrapChild a
+    else
+      a;
+
   resolveEntity =
     name: ctx:
     let
@@ -100,7 +117,7 @@ let
         else if aspectKindSet ? ${name} then
           [
             {
-              __fn = c: (if name == "host" then markOwnBodies else lib.id) (c.${name}.aspect or { });
+              __fn = c: (if name == "host" then markOwnBodies else lib.id) (rootAspect (c.${name}.aspect or { }));
               __args = {
                 ${name} = false;
               };
