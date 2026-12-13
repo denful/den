@@ -78,6 +78,31 @@ let
 in
 {
   flake.tests.docs-entities = {
+    # An entity's aspect can be a function nested under another aspect's key;
+    # Den calls it with the entity's arguments.
+    test-nested-function-as-entity-aspect = {
+      expr =
+        (output (evaluate [
+          (
+            { den, lib, ... }:
+            {
+              den.default.nixos.system.stateVersion = "25.11";
+              den.hosts.x86_64-linux.igloo.users.tux = { };
+              den.schema.user =
+                { user, ... }:
+                {
+                  aspect = lib.mkDefault den.aspects.people.users.${user.userName};
+                };
+              den.aspects.people.users.tux =
+                { host, user }:
+                {
+                  user.description = "${user.userName} on ${host.name}";
+                };
+            }
+          )
+        ]) "igloo").users.users.tux.description;
+      expected = "tux on igloo";
+    };
     test-entity-records = {
       expr = {
         hostClass = basic.den.hosts.x86_64-linux.igloo.class;

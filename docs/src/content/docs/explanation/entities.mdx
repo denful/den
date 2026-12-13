@@ -41,6 +41,9 @@ separately from the shared user registry.
 
 The entity’s `aspect` selects its configuration. By default, a host looks up
 its own name. Hosted users and standalone homes can combine several matches.
+You can set `aspect` to any aspect value, including a function nested under
+another aspect's key, such as `den.aspects.people.users.tux = { host, user }: …`;
+Den calls it with the entity's arguments, as it would an include.
 
 | Entity | Default aspect candidates |
 | --- | --- |
