@@ -62,6 +62,85 @@
         expected = "iceberg-cfg,igloo-cfg";
       }
     );
+    # The same collected values read in the host's own NixOS config (the
+    # ordinary path) and in its spawned home agree.
+    test-spawned-home-and-host-read-the-same-values = denTest (
+      {
+        den,
+        tuxHm,
+        igloo,
+        ...
+      }:
+      let
+        inherit (den.lib.policy) pipe resolve instantiate;
+      in
+      {
+        den.quirks.homeDirs.description = "per-host settings";
+        den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
+        den.policies.fleet-to-hosts =
+          { fleet, ... }:
+          lib.concatMap (
+            system:
+            lib.concatMap (
+              hostName:
+              let
+                host = den.hosts.${system}.${hostName};
+              in
+              [
+                (resolve.to "host" { inherit host; })
+                (instantiate host)
+              ]
+            ) (builtins.attrNames (den.hosts.${system} or { }))
+          ) (builtins.attrNames (den.hosts or { }));
+        den.policies.collect = _: [ (pipe.from "homeDirs" [ (pipe.collectAll ({ host, ... }: true)) ]) ];
+        den.schema.flake.includes = [ den.policies.to-fleet ];
+        den.schema.fleet.includes = [ den.policies.fleet-to-hosts ];
+        den.schema.host.includes = [ den.policies.collect ];
+        den.schema.flake-system.excludes = [
+          den.policies.system-to-os-outputs
+          den.policies.system-to-hm-outputs
+        ];
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.hosts.x86_64-linux.iceberg.users.alice = { };
+        den.aspects.igloo.nixos.networking.hostName = "igloo-cfg";
+        den.aspects.iceberg.nixos.networking.hostName = "iceberg-cfg";
+        den.aspects.igloo.homeDirs =
+          { config, ... }:
+          {
+            directories = [ config.networking.hostName ];
+          };
+        den.aspects.iceberg.homeDirs =
+          { config, ... }:
+          {
+            directories = [ config.networking.hostName ];
+          };
+        den.aspects.igloo.homeManager =
+          { homeDirs, lib, ... }:
+          {
+            home.sessionVariables.DIRS = lib.concatStringsSep "," (
+              lib.sort (a: b: a < b) (lib.concatMap (e: e.directories) homeDirs)
+            );
+          };
+        den.aspects.hostread.nixos =
+          { homeDirs, lib, ... }:
+          {
+            options.hostSees = lib.mkOption { type = lib.types.str; };
+            config.hostSees = lib.concatStringsSep "," (
+              lib.sort (a: b: a < b) (lib.concatMap (e: e.directories) homeDirs)
+            );
+          };
+        den.aspects.igloo.includes = [ den.aspects.hostread ];
+        den.aspects.tux.includes = [ den.batteries.host-aspects ];
+        expr = {
+          spawnedHome = tuxHm.home.sessionVariables.DIRS;
+          host = igloo.hostSees;
+        };
+        expected = {
+          spawnedHome = "iceberg-cfg,igloo-cfg";
+          host = "iceberg-cfg,igloo-cfg";
+        };
+      }
+    );
 
     # A user's value exposed to its host, reading the user's own config, is
     # collected by another host and read in a spawned node too.
