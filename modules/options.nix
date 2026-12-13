@@ -108,6 +108,17 @@ let
         description = "Human-readable description of this pipe.";
         type = lib.types.str;
       };
+      options.type = lib.mkOption {
+        description = ''
+          Optional type of every value emitted for this quirk. A value that
+          doesn't fit fails where it was emitted, naming the aspect and scope;
+          a value that fits reaches readers with the type's defaults filled in.
+          Values a pipe stage makes (`transform`, `fold`, `for`, `append`) are
+          new results and aren't checked.
+        '';
+        type = lib.types.nullOr lib.types.optionType;
+        default = null;
+      };
     }
   );
 in
@@ -338,7 +349,10 @@ in
   };
   options.den.quirks = lib.mkOption {
     description = "Quirk declarations — named data routes for structured quirk flow";
-    type = lib.types.lazyAttrsOf pipeSchemaType;
+    # A bare string is a quirk's description (`den.quirks.persist = "…";`).
+    type = lib.types.lazyAttrsOf (
+      lib.types.coercedTo lib.types.str (description: { inherit description; }) pipeSchemaType
+    );
     default = { };
     apply =
       quirks:

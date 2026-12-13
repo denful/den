@@ -136,6 +136,7 @@ in
         scopeParent = mergedScopeParent;
         scopeEntityKind = parentState.scopeEntityKind;
         hostConfigs = null;
+        finalSpawn = true;
       });
 
       # The subtree-membership universe: the merged

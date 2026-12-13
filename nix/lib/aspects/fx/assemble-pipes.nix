@@ -60,11 +60,85 @@ let
     else
       failing "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
 
+  # A quirk's declared value type, null when it has none.
+  typeOf = pipeName: (pipeRegistry.${pipeName} or { }).type or null;
+
+  # Check a concrete emitted value against its quirk's type and return it typed
+  # (defaults filled). Each top-level attribute is forced once, so a missing
+  # submodule option fails here, at the source, not where a reader touches it.
+  # Functions and deferred (config-dependent) values are checked once resolved.
+  checkValue =
+    pipeName: where: v:
+    let
+      t = typeOf pipeName;
+    in
+    if
+      t == null || builtins.isFunction v || (builtins.isAttrs v && (v ? __configThunk || v ? __pv))
+    then
+      v
+    else
+      builtins.addErrorContext "while checking quirk '${pipeName}' value from ${where}" (
+        let
+          merged =
+            # The source is part of the option path, so every type error, a
+            # missing field's included, names where the value came from.
+            (lib.mergeDefinitions [ "den" "quirks" pipeName where ] t [
+              {
+                file = where;
+                value = v;
+              }
+            ]).mergedValue;
+        in
+        if builtins.isAttrs merged then
+          lib.foldl' (acc: k: builtins.seq merged.${k} acc) merged (builtins.attrNames merged)
+        else
+          merged
+      );
+
   # Emitted values with their Den args checked against the emitting scope.
   extractChecked =
     pipeName: scopeId: scopeCtx: entries:
     builtins.concatMap (
       e: map (checkDenArgs pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
+    ) entries;
+
+  # Emitted values resolved at their own scope and type-checked there, each
+  # named by the aspect that emitted it.
+  extractResolved =
+    pipeName: scopeId: scopeCtx: entries:
+    builtins.concatMap (
+      e:
+      map (checkValue pipeName "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${scopeId}") (
+        builtins.concatMap (resolveLocalParametric scopeCtx) (
+          map (checkDenArgs pipeName scopeId scopeCtx e) (flattenAndExtract [ e ])
+        )
+      )
+    ) entries;
+
+  # Values crossing to another scope (collect, broadcast), resolved at their
+  # source and type-checked per entry, so each keeps the aspect that emitted it.
+  crossResolved =
+    finalSpawn: hostConfigs: producerConfigFor: scopeContexts: pipeName: sid: entries:
+    builtins.concatMap (
+      e:
+      let
+        source = "${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${sid}";
+        # A spawned node's own pass has no host configs, so a value that reads
+        # `config` crosses unresolved and can't be checked with its producer's
+        # config. For a typed quirk that's refused, lazily: only a reader that
+        # demands it fails. Den's peer-config prepass doesn't set finalSpawn.
+        check =
+          v:
+          if finalSpawn && typeOf pipeName != null && builtins.isFunction v then
+            throw "den: quirk '${pipeName}' has a type, but a value that reads `config` collected from ${source} into a spawned node can't be resolved with its producer's config, so it can't be checked."
+          else
+            checkValue pipeName source v;
+      in
+      map check (
+        resolveThunks hostConfigs producerConfigFor scopeContexts sid (
+          extractChecked pipeName sid (scopeContexts.${sid} or { }) [ e ]
+        )
+      )
     ) entries;
 
   # The Den args a deferred value names, taken from the scope that emitted it;
@@ -137,7 +211,7 @@ let
   # not the consuming module's. Already-marked values (re-mark on an exposed/
   # inherited path) pass through unchanged, keeping their original producer tag.
   markConfigThunks =
-    where: scopeCtx: producer: values:
+    pipeName: where: scopeCtx: producer: values:
     builtins.map (
       v:
       if isConfigDependent scopeCtx v then
@@ -148,6 +222,9 @@ let
           __source = where;
           __producerClass = producer.class or null;
           __producerName = producer.name or null;
+        }
+        // lib.optionalAttrs (typeOf pipeName != null) {
+          __check = checkValue pipeName where;
         }
       else
         v
@@ -476,6 +553,7 @@ let
       currentScopeId,
       pipeName,
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     initialValues: stages:
     let
@@ -512,8 +590,9 @@ let
           sid:
           let
             entries = (scopedClassImports.${sid} or { }).${pipeName} or [ ];
-            rawValues = extractChecked pipeName sid (scopeContexts.${sid} or { }) entries;
-            resolved = resolveThunks hostConfigs producerConfigFor scopeContexts sid rawValues;
+            resolved =
+              crossResolved finalSpawn hostConfigs producerConfigFor scopeContexts pipeName sid
+                entries;
             # Also collect data that sid's children exposed UP into sid (pipe.expose).
             # collectAllExposed already resolved these at the exposing node, so they
             # cross as concrete data — a peer's collect sees a host's exposed-up
@@ -610,6 +689,7 @@ let
       currentScopeId,
       pipeName,
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     baseValues: stages:
     if
@@ -633,6 +713,7 @@ let
           currentScopeId
           pipeName
           hostConfigs
+          finalSpawn
           ;
       } baseValues stages
     else
@@ -649,6 +730,7 @@ let
       allExposed ? { },
       scopeEntityClass ? { },
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     pipeName: scopeId: baseValues: effects:
     let
@@ -673,6 +755,7 @@ let
           allExposed
           scopeEntityClass
           hostConfigs
+          finalSpawn
           ;
         currentScopeId = scopeId;
         inherit pipeName;
@@ -698,6 +781,7 @@ let
       scopeEntityClass ? { },
       currentScopeId,
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     baseValues: effects:
     let
@@ -715,6 +799,7 @@ let
               scopeEntityClass
               currentScopeId
               hostConfigs
+              finalSpawn
               ;
             pipeName = effect.pipeName;
           } baseValues (effect.stages or [ ]);
@@ -826,19 +911,16 @@ let
               let
                 inherit (effect) pipeName;
                 rawEntries = scopeImports.${pipeName} or [ ];
-                baseValues = extractChecked pipeName scopeId scopeCtx rawEntries;
                 # Resolve pipeline-parametric local emits at the exposing node so the
                 # value crosses the P edge upward as data; mark config-dependent emits
                 # so they carry __configThunk as they cross (consumers re-mark
                 # idempotently via mkCombinedBase, but marking at the source keeps
                 # multi-level expose chains correct without relying on every consumer
                 # to re-mark). Mirrors mkCombinedBase on the local path.
-                resolvedBase = markConfigThunks "quirk '${pipeName}' value emitted at ${scopeId}" scopeCtx (
-                  producerOf
-                  scopeEntityClass
-                  scopeContexts
-                  scopeId
-                ) (builtins.concatMap (resolveLocalParametric scopeCtx) baseValues);
+                resolvedBase =
+                  markConfigThunks pipeName "quirk '${pipeName}' value emitted at ${scopeId}" scopeCtx
+                    (producerOf scopeEntityClass scopeContexts scopeId)
+                    (extractResolved pipeName scopeId scopeCtx rawEntries);
                 # Child-exposed data is already concrete — each child resolved its
                 # own at its own node — so include it as-is for transform stages.
                 exposedValues = exposedForScope.${pipeName} or [ ];
@@ -942,6 +1024,7 @@ let
       scopeEntityKind ? { },
       scopeEntityClass ? { },
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     let
       allScopeIds = builtins.attrNames scopeContexts;
@@ -965,14 +1048,15 @@ let
           let
             inherit (effect) pipeName;
             rawEntries = scopeImports.${pipeName} or [ ];
-            baseValues = extractChecked pipeName sourceId (scopeContexts.${sourceId} or { }) rawEntries;
             # Resolve the source value to data as it crosses to the receiver:
             # pipeline-parametric eagerly, config-dependent against the SOURCE's
             # PRODUCER class config (host→nixos, user/home→home-manager) — NOT
             # deferred, since the receiver may be on another host. Then apply the
             # source-side transform stages (the broadcast routing stage is
             # ignored by applyTransformStages).
-            resolvedBase = resolveThunks hostConfigs producerConfigFor scopeContexts sourceId baseValues;
+            resolvedBase =
+              crossResolved finalSpawn hostConfigs producerConfigFor scopeContexts pipeName sourceId
+                rawEntries;
             transformed = applyTransformStages resolvedBase (effect.stages or [ ]);
             receivers = findMatchingAll {
               inherit scopeContexts scopeEntityKind;
@@ -1008,6 +1092,7 @@ let
       scopeEntityKind ? { },
       scopeEntityClass ? { },
       hostConfigs ? null,
+      finalSpawn ? false,
     }:
     let
       # Inherit parent scope contexts recursively
@@ -1052,6 +1137,7 @@ let
             scopeEntityKind
             scopeEntityClass
             hostConfigs
+            finalSpawn
             ;
         };
 
@@ -1096,17 +1182,16 @@ let
               pn:
               let
                 rawEntries = scopeImports.${pn} or [ ];
-                baseValues = extractChecked pn scopeId scopeCtx rawEntries;
-                resolvedBase = builtins.concatMap (resolveLocalParametric scopeCtx) baseValues;
+                resolvedBase = extractResolved pn scopeId scopeCtx rawEntries;
                 # Own emits are produced at THIS scope; exposed values keep the
                 # producer tag set at their exposing node (re-mark is a no-op).
                 producer = producerOf scopeEntityClass enrichedScopeContexts scopeId;
                 markedBase =
-                  markConfigThunks "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                  markConfigThunks pn "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
                     resolvedBase;
                 exposedValues = exposedForScope.${pn} or [ ];
                 markedExposed =
-                  markConfigThunks "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                  markConfigThunks pn "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
                     exposedValues;
               in
               markedBase ++ markedExposed;
@@ -1155,6 +1240,7 @@ let
                       allExposed
                       scopeEntityClass
                       hostConfigs
+                      finalSpawn
                       ;
                     currentScopeId = scopeId;
                     pipeName = e.pipeName;
@@ -1177,6 +1263,7 @@ let
                         allExposed
                         scopeEntityClass
                         hostConfigs
+                        finalSpawn
                         ;
                     } pipeName scopeId combinedBase untargetedEffects;
 
@@ -1239,6 +1326,7 @@ let
                             allExposed
                             scopeEntityClass
                             hostConfigs
+                            finalSpawn
                             ;
                           currentScopeId = scopeId;
                         } combinedBase targetedEffects;
@@ -1257,6 +1345,7 @@ let
                             allExposed
                             scopeEntityClass
                             hostConfigs
+                            finalSpawn
                             ;
                           currentScopeId = scopeId;
                         } combinedSrc [ (e // { stages = stripAsStage (e.stages or [ ]); }) ];
