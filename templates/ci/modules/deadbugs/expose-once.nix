@@ -16,13 +16,19 @@ let
       ],
       sorted ? true,
       extraTux ? { },
+      qType ? null,
+      expectedError ? null,
+      secondQ ? [ "a" ],
     }:
     expected:
     denTest (
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.quirks.q = {
+          description = "probe quirk";
+        }
+        // lib.optionalAttrs (qType != null) { type = qType; };
         den.aspects = {
           tux = extraTux // {
             q = tuxQ;
@@ -31,7 +37,7 @@ let
               ++ lib.optional secondOrigin den.aspects.second
               ++ lib.optional secondTwice den.aspects.second;
           };
-          second.q = [ "a" ];
+          second.q = secondQ;
           igloo.nixos =
             { q, ... }:
             {
@@ -48,8 +54,8 @@ let
         ) policies;
         den.schema.user.includes = map (n: den.policies.${n}) (builtins.attrNames policies);
         expr = igloo.hostSees;
-        inherit expected;
       }
+      // (if expectedError != null then { inherit expectedError; } else { inherit expected; })
     );
   bare = pipe: [ pipe.expose ];
   only = n: pipe: [
@@ -60,6 +66,34 @@ let
     (pipe.filter (v: builtins.elem v ns))
     pipe.expose
   ];
+  # A typed element whose type fills a default, for dedup over checked values.
+  portType = lib.types.submodule {
+    options.name = lib.mkOption { type = lib.types.str; };
+    options.port = lib.mkOption {
+      type = lib.types.int;
+      default = 22;
+    };
+  };
+  named = ns: pipe: [
+    (pipe.filter (v: builtins.elem v.name ns))
+    pipe.expose
+  ];
+  ports = [
+    { name = "a"; }
+    { name = "b"; }
+    { name = "c"; }
+  ];
+  checkedPorts =
+    map
+      (n: {
+        name = n;
+        port = 22;
+      })
+      [
+        "a"
+        "b"
+        "c"
+      ];
   shout = pipe: [
     (pipe.transform (v: "${v}!"))
     pipe.expose
@@ -579,5 +613,102 @@ in
           "b"
           "b"
         ];
+    # Origin dedup composes with typed values: each element is checked and its
+    # default filled at the source, and an element both routes carry arrives once.
+    test-typed-list-two-overlapping-routes = cell {
+      policies = {
+        p = named [
+          "a"
+          "b"
+        ];
+        r = named [
+          "b"
+          "c"
+        ];
+      };
+      qType = portType;
+      tuxQ = ports;
+      sorted = false;
+    } checkedPorts;
+    test-typed-config-dependent-list-two-overlapping-routes = cell {
+      policies = {
+        p = named [
+          "a"
+          "b"
+        ];
+        r = named [
+          "b"
+          "c"
+        ];
+      };
+      qType = portType;
+      tuxQ = { config, ... }: ports;
+      sorted = false;
+    } checkedPorts;
+    # An equal typed element from a second aspect is a distinct origin: both arrive.
+    test-typed-equal-values-two-origins-both-arrive =
+      cell
+        {
+          policies = {
+            p = named [
+              "a"
+              "b"
+            ];
+            r = named [
+              "b"
+              "c"
+            ];
+          };
+          qType = portType;
+          tuxQ = ports;
+          secondOrigin = true;
+          secondQ = [ { name = "a"; } ];
+          sorted = false;
+        }
+        [
+          {
+            name = "a";
+            port = 22;
+          }
+          {
+            name = "b";
+            port = 22;
+          }
+          {
+            name = "a";
+            port = 22;
+          }
+          {
+            name = "c";
+            port = 22;
+          }
+        ];
+    # Dedup doesn't skip the check: an element that doesn't fit still fails.
+    test-typed-two-routes-bad-element-fails = cell {
+      policies = {
+        p = bare;
+        r = bare;
+      };
+      qType = portType;
+      tuxQ = [ { port = 1; } ];
+      sorted = false;
+      expectedError = {
+        type = "ThrownError";
+        msg = "den\\.quirks\\.q\\..*\\.name.*has no value defined";
+      };
+    } null;
+    test-typed-config-dependent-two-routes-bad-element-fails = cell {
+      policies = {
+        p = bare;
+        r = bare;
+      };
+      qType = portType;
+      tuxQ = { config, ... }: [ { port = 1; } ];
+      sorted = false;
+      expectedError = {
+        type = "ThrownError";
+        msg = "den\\.quirks\\.q\\..*\\.name.*has no value defined";
+      };
+    } null;
   };
 }

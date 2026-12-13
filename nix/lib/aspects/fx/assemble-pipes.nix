@@ -1125,8 +1125,8 @@ let
                             }
                           )
                           (
-                            markConfigThunks scopeCtx producer (
-                              builtins.concatMap (resolveLocalParametric scopeCtx) (flattenAndExtract [ e ])
+                            markConfigThunks pipeName "quirk '${pipeName}' value emitted at ${scopeId}" scopeCtx producer (
+                              extractResolved pipeName scopeId scopeCtx [ e ]
                             )
                           )
                       ) rawEntries;
