@@ -94,6 +94,61 @@ let
         "b"
         "c"
       ];
+  # A pet emits a typed list; two filter-only routes at the pet overlap, and
+  # the user relays everything with one more filter-only hop.
+  twoHopCell =
+    {
+      userStages ? named [
+        "a"
+        "b"
+        "c"
+      ],
+      expected ? [
+        "a"
+        "b"
+        "c"
+      ],
+    }:
+    tuxValue:
+    denTest (
+      { den, igloo, ... }:
+      let
+        inherit (den.lib.policy) pipe resolve;
+      in
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.schema.pet = {
+          isEntity = true;
+          parent = "user";
+        };
+        den.quirks.q = {
+          description = "probe quirk";
+          type = portType;
+        };
+        den.aspects.rexvals.q = tuxValue;
+        den.policies.tux-pets = { user, ... }: [ (resolve.to "pet" { pet.name = "rex"; }) ];
+        den.policies.pet-ab = _: [ (pipe.from "q" (named [ "a" "b" ] pipe)) ];
+        den.policies.pet-bc = _: [ (pipe.from "q" (named [ "b" "c" ] pipe)) ];
+        den.policies.user-all = _: [ (pipe.from "q" (userStages pipe)) ];
+        den.schema.user.includes = [
+          den.policies.tux-pets
+          den.policies.user-all
+        ];
+        den.schema.pet.includes = [
+          den.policies.pet-ab
+          den.policies.pet-bc
+          den.aspects.rexvals
+        ];
+        den.aspects.igloo.nixos =
+          { q, ... }:
+          {
+            options.hostSees = lib.mkOption { type = lib.types.raw; };
+            config.hostSees = map (v: v.name) q;
+          };
+        expr = igloo.hostSees;
+        inherit expected;
+      }
+    );
   shout = pipe: [
     (pipe.transform (v: "${v}!"))
     pipe.expose
@@ -710,5 +765,26 @@ in
         msg = "den\\.quirks\\.q\\..*\\.name.*has no value defined";
       };
     } null;
+    # Two filter-only hops: each element keeps its position from before the
+    # first filter, so the pet's two overlapping routes don't collide after the
+    # user's filter, and every selected element arrives once.
+    test-typed-two-filter-hops-overlapping-routes = twoHopCell { } ports;
+    test-typed-config-dependent-two-filter-hops-overlapping-routes = twoHopCell { } (
+      { config, ... }: ports
+    );
+    # A transform at the second hop makes new results: each route's copy
+    # delivers, so the shared element arrives twice, as a transform always has.
+    test-typed-config-dependent-transform-hop-delivers-each = twoHopCell {
+      userStages = pipe: [
+        (pipe.transform (v: v // { name = "${v.name}!"; }))
+        pipe.expose
+      ];
+      expected = [
+        "a!"
+        "b!"
+        "b!"
+        "c!"
+      ];
+    } ({ config, ... }: ports);
   };
 }

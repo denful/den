@@ -372,11 +372,14 @@ let
               v:
               if v ? __pv && builtins.isAttrs v.__pv && v.__pv ? __dedupOrigin then
                 map (e: e // { out = map (r: v // { __pv = r; }) e.out; }) (elementsOf v.__pv)
+              # A group expands its members element by element, so a filter
+              # hop over an earlier filter hop keeps the positions from before
+              # the first filter; dropped elements stay as empty slots.
               else if v ? __group then
-                lib.imap0 (i: x: {
+                lib.imap0 (i: e: {
                   inherit i;
-                  out = v.__post [ x ];
-                }) (builtins.concatMap resolveOne v.__group)
+                  out = if e.out == [ ] then [ ] else v.__post e.out;
+                }) (builtins.concatMap elementsOf v.__group)
               else
                 lib.imap0 (i: x: {
                   inherit i;
