@@ -318,5 +318,58 @@
         expected = "hello@igloo-cfg";
       }
     );
+    # A producer of a custom entity kind, instantiated by a policy with an
+    # output: its config-reading value, collected by a host, resolves with the
+    # kind's own config when read in the host's spawned home.
+    test-custom-kind-producer-in-spawned-home = denTest (
+      { den, tuxHm, ... }:
+      let
+        inherit (den.lib.policy) pipe resolve instantiate;
+      in
+      {
+        den.quirks.homeDirs.description = "per-host settings";
+        den.schema.box = {
+          isEntity = true;
+          parent = "fleet";
+        };
+        den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
+        den.policies.fleet-to =
+          { fleet, ... }:
+          [
+            (resolve.to "host" { host = den.hosts.x86_64-linux.igloo; })
+            (instantiate den.hosts.x86_64-linux.igloo)
+            (resolve.to "box" { box = den.hosts.x86_64-linux.boxhost; })
+            (instantiate den.hosts.x86_64-linux.boxhost)
+          ];
+        den.policies.collect =
+          {
+            host,
+            user ? null,
+            ...
+          }:
+          lib.optional (user == null) (pipe.from "homeDirs" [ (pipe.collectAll ({ box, ... }: true)) ]);
+        den.schema.flake.includes = [ den.policies.to-fleet ];
+        den.schema.fleet.includes = [ den.policies.fleet-to ];
+        den.schema.host.includes = [ den.policies.collect ];
+        den.schema.box.includes = [ den.aspects.boxvals ];
+        den.schema.flake-system.excludes = [
+          den.policies.system-to-os-outputs
+          den.policies.system-to-hm-outputs
+        ];
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.hosts.x86_64-linux.boxhost = { };
+        den.aspects.boxhost.nixos.networking.hostName = "box-cfg";
+        den.aspects.igloo.nixos.networking.hostName = "igloo-cfg";
+        den.aspects.boxvals.homeDirs = { config, ... }: [ config.networking.hostName ];
+        den.aspects.igloo.homeManager =
+          { homeDirs, lib, ... }:
+          {
+            home.sessionVariables.DIRS = lib.concatStringsSep "," homeDirs;
+          };
+        den.aspects.tux.includes = [ den.batteries.host-aspects ];
+        expr = tuxHm.home.sessionVariables.DIRS;
+        expected = "box-cfg";
+      }
+    );
   };
 }
