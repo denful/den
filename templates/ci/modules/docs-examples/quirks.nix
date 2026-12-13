@@ -384,9 +384,171 @@ let
         )
       ]).environment.etc."preserve.json".text;
 
+  # "Reading other quirks": the printed module, plus `extra` modules. Reads
+  # igloo's /etc/firewall-rules as a list of lines.
+  readingQuirks =
+    extra:
+    lib.splitString "\n"
+      (iglooOf (
+        [
+          (
+            { den, lib, ... }:
+            {
+              den.default.nixos.system.stateVersion = "25.11";
+              den.hosts.x86_64-linux.igloo = { };
+              den.quirks.ports.description = "Ports to open";
+              den.quirks.firewallRules.description = "Firewall rules";
+
+              den.aspects.ssh.ports = [ 22 ];
+              den.aspects.web.ports = [
+                80
+                443
+              ];
+              den.aspects.firewall.firewallRules = { ports, ... }: map (port: "allow ${toString port}") ports;
+
+              den.aspects.igloo = {
+                includes = [
+                  den.aspects.ssh
+                  den.aspects.web
+                  den.aspects.firewall
+                ];
+                nixos =
+                  { firewallRules, ... }:
+                  {
+                    environment.etc."firewall-rules".text = lib.concatStringsSep "\n" (
+                      lib.sort builtins.lessThan firewallRules
+                    );
+                  };
+              };
+            }
+          )
+        ]
+        ++ extra
+      )).environment.etc."firewall-rules".text;
+
 in
 {
   flake.tests.docs-quirks = {
+    # A value takes another quirk by name.
+    test-reading-other-quirks = {
+      expr = readingQuirks [ ];
+      expected = [
+        "allow 22"
+        "allow 443"
+        "allow 80"
+      ];
+    };
+    # It sees what children exposed to the emitting scope, after that scope's
+    # pipe stages, and can take config too.
+    test-reading-other-quirks-scope-view = {
+      expr = {
+        exposed = readingQuirks [
+          (
+            { den, ... }:
+            {
+              den.hosts.x86_64-linux.igloo.users.tux = { };
+              den.aspects.tux.ports = [ 2222 ];
+              den.policies.share =
+                { user, ... }:
+                [
+                  (den.lib.policy.pipe.from "ports" [ den.lib.policy.pipe.expose ])
+                ];
+              den.schema.user.includes = [ den.policies.share ];
+            }
+          )
+        ];
+        staged = readingQuirks [
+          (
+            { den, ... }:
+            {
+              den.policies.only-web =
+                { host, ... }:
+                [
+                  (den.lib.policy.pipe.from "ports" [ (den.lib.policy.pipe.filter (port: port != 22)) ])
+                ];
+              den.aspects.igloo.includes = [ den.policies.only-web ];
+            }
+          )
+        ];
+        withConfig = readingQuirks [
+          (
+            { den, lib, ... }:
+            {
+              # The hostname battery sets networking.hostName to "igloo".
+              den.aspects.igloo.includes = [ den.batteries.hostname ];
+              den.aspects.firewall.firewallRules = lib.mkForce (
+                { ports, config, ... }: [ "${config.networking.hostName}: ${toString (builtins.length ports)}" ]
+              );
+            }
+          )
+        ];
+      };
+      expected = {
+        exposed = [
+          "allow 22"
+          "allow 2222"
+          "allow 443"
+          "allow 80"
+        ];
+        staged = [
+          "allow 443"
+          "allow 80"
+        ];
+        withConfig = [ "igloo: 3" ];
+      };
+    };
+    # Values reading each other in a cycle fail, naming it.
+    test-reading-other-quirks-cycle = {
+      expr = readingQuirks [
+        {
+          den.aspects.ssh.ports = lib.mkForce ({ firewallRules, ... }: [ (builtins.length firewallRules) ]);
+        }
+      ];
+      expectedError = {
+        type = "ThrownError";
+        msg = "read each other in a cycle: firewallRules → ports → firewallRules";
+      };
+    };
+    # Reading only the length doesn't get past a value in a cycle.
+    test-reading-other-quirks-partial-read-cycle = {
+      expr = readingQuirks [
+        {
+          den.aspects.firewall.firewallRules = lib.mkForce (
+            { ports, ... }: [ (toString (builtins.length ports)) ]
+          );
+          den.aspects.ssh.ports = lib.mkForce ({ firewallRules, ... }: [ 1 ]);
+        }
+      ];
+      expectedError = {
+        type = "ThrownError";
+        msg = "read each other in a cycle: firewallRules → ports → firewallRules";
+      };
+    };
+    # An exposed value can't take a quirk argument.
+    test-reading-other-quirks-exposed-refused = {
+      expr = readingQuirks [
+        (
+          { den, ... }:
+          {
+            den.hosts.x86_64-linux.igloo.users.tux = { };
+            den.aspects.tux = {
+              ports = [ 2222 ];
+              firewallRules = { ports, ... }: map (port: "user ${toString port}") ports;
+            };
+            den.policies.share =
+              { user, ... }:
+              [
+                (den.lib.policy.pipe.from "firewallRules" [ den.lib.policy.pipe.expose ])
+              ];
+            den.schema.user.includes = [ den.policies.share ];
+          }
+        )
+      ];
+      expectedError = {
+        type = "ThrownError";
+        msg = "takes the quirk 'ports' as an argument";
+      };
+    };
     # Defaults fill in.
     test-typed-defaults-fill-in = {
       expr = typedGuide { value.login = "alice"; };

@@ -554,6 +554,53 @@ cross-host thunks (`pipe.collect` or `pipe.broadcast`) resolve eagerly against
 the source's instantiated config; see
 [Config-dependent thunks in the reference](/reference/quirks/#config-dependent-thunks).
 
+## Reading other quirks
+
+A quirk value can read another quirk: take it by name as an argument, as you
+would take `host` or `config`. Here `firewallRules` builds one rule for each
+port in `ports`:
+
+```nix
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.quirks.ports.description = "Ports to open";
+  den.quirks.firewallRules.description = "Firewall rules";
+
+  den.aspects.ssh.ports = [ 22 ];
+  den.aspects.web.ports = [ 80 443 ];
+  den.aspects.firewall.firewallRules =
+    { ports, ... }: map (port: "allow ${toString port}") ports;
+
+  den.aspects.igloo = {
+    includes = [ den.aspects.ssh den.aspects.web den.aspects.firewall ];
+    nixos = { firewallRules, ... }: {
+      environment.etc."firewall-rules".text =
+        lib.concatStringsSep "\n" (lib.sort builtins.lessThan firewallRules);
+    };
+  };
+}
+```
+
+On `igloo`, `/etc/firewall-rules` lists `allow 22`, `allow 443` and
+`allow 80`. The value returns a list, so its elements join the
+`firewallRules` pool.
+
+The value gets the view of the quirk in the scope that emitted it: the values
+emitted there plus what its children exposed to it, after that scope's pipe
+stages. It can take `config` as well.
+
+Values that read each other in a cycle fail, naming the cycle:
+`… read each other in a cycle: firewallRules → ports → firewallRules`. Den finds
+the cycle from the quirk arguments each value takes. Reading only part of a
+pool, such as its length, doesn't get past a value in a cycle; the cycle is
+still reported.
+
+A value can read another quirk only in the scope that emitted it. A value that
+is exposed, collected or broadcast can't take a quirk argument; Den reports
+that it `takes the quirk '<name>' as an argument`.
+
 ## See also
 
 - [Quirks & Pipes explanation](/explanation/quirks-and-pipes/) — conceptual overview
