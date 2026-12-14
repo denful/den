@@ -84,6 +84,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Core concepts',
+					collapsed: true,
 					items: [
 						{ label: 'How Den works', slug: 'explanation/core-principles' },
 						{ label: 'Hosts, users and homes', slug: 'explanation/entities' },
