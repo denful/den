@@ -25,7 +25,7 @@ You don't have to upgrade one release at a time. Most old forms still work throu
 | [0.12–0.13](#012--013-2026-03) | 2026-03 | Every aspect is parametric. `den.base` becomes `den.schema`. Bidirectionality gives way to explicit `provides`. |
 | [0.14–0.16](#014--016-2026-03--04) | 2026-03 – 04 | Zero dependencies. `entity.aspect` is a reference. `hasAspect`. |
 | [0.17–0.18](#017--018-2026-05--06) | 2026-05 – 06 | Effects core, **policies** (relations between entities become rules) and **entity identity**. Quirks. `den.ctx` splits into `den.schema` plus `den.policies`. `den.batteries`. Scoped context. |
-| [0.19](#019-2026-09) | 2026-09 | Stabilisation: silent drops fixed. |
+| [0.19](#019-2026-09) | 2026-09 | Stabilization: silent drops fixed. |
 | [0.20](#020-2026-11) | 2026-11 | A user's aspects stop leaking into hosts. Hosts choose what they receive. |
 
 ## 0.1 (2025-10)
@@ -42,14 +42,12 @@ Parametric aspects arrived: an aspect, or an `includes` entry, can be a function
 - `den.default.host`, `den.default.user` and `den.default.home` merged into one `den.default`;
 - the nested `._.host`, `._.user` and `._.home` include paths went away, so `includes` always lives at the top of the aspect.
 
-```nix
-# Partial. Before 0.3 (historical; omits module header, host declaration, and `my-aspect`):
+```nix title="Before 0.3"
 den.default.host.nixos.system.stateVersion = "25.05";
 den.aspects.igloo._.host.includes = [ my-aspect ];
 ```
 
-```nix
-# Partial. From 0.3 (omits module header, host declaration, and `my-aspect`):
+```nix title="From 0.3"
 den.default.nixos.system.stateVersion = "25.05";
 den.aspects.igloo.includes = [ my-aspect ];
 ```
@@ -71,16 +69,14 @@ These releases settled how context flows into includes, and fixed the duplicate 
 
 Named contexts (`den.ctx`) made the host → user → home flow explicit, and the placeholder markers went away. A function now names the entities it needs, and that alone says where it applies:
 
-```nix
-# Partial. 0.8 (historical; placeholder markers removed in 0.9):
+```nix title="Before 0.9"
 [
   ({ OS, host }: { ${host.class}.networking.hostName = host.name; })
   ({ HM, host, user }: { homeManager.home.username = user.userName; })
 ]
 ```
 
-```nix
-# Partial. From 0.9 (pass inside an aspect's `includes` list):
+```nix title="From 0.9, inside an aspect's includes"
 [
   ({ host }: { nixos.networking.hostName = host.name; })
   ({ host, user }: { homeManager.home.username = user.userName; })
@@ -100,13 +96,11 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
 - **Every aspect is parametric by default** (0.12). You no longer wrap aspects to make their includes take context. `den.lib.parametric`, `.atLeast`, `.exactly` and `den.lib.take.exactly` still work, but each one is a passthrough that warns ([deprecated lib](/reference/lib-deprecated/)).
 - **`den.base` became `den.schema`** (0.12):
 
-  ```nix
-  # Partial. Before 0.12 (historical; omits `{ lib, ... }: { ... }`):
+  ```nix title="Before 0.12"
   den.base.conf.options.capabilities.docker = lib.mkEnableOption "docker";
   ```
 
-  ```nix
-  # Partial. From 0.12 (omits `{ lib, ... }: { ... }`):
+  ```nix title="From 0.12"
   den.schema.conf.options.capabilities.docker = lib.mkEnableOption "docker";
   ```
 - **Explicit crossing between hosts and users** (0.13). Hosts and users used to be wired both ways, which caused duplicate values. That was replaced by explicit channels, all delivered by the `mutual-provider` battery:
@@ -133,8 +127,7 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
 
   Policies live in the `den.policies` registry, and take effect once you include them, on an entity kind, an entity or an aspect. How a host reaches its users, how outputs reach `nixosConfigurations`, and your own fleet relations are all policies now:
 
-  ```nix
-  # Partial. Den's built-in host-to-users policy (already defined by Den; omits `{ lib, den, ... }: { ... }`):
+  ```nix title="Den's built-in host-to-users policy (already defined for you)"
   den.policies.host-to-users =
     { host, ... }:
     map (user: den.lib.policy.resolve { inherit user; })
@@ -155,11 +148,11 @@ Forward classes (`den._.forward`) also arrived, which deliver one class's settin
 
 ## 0.19 (2026-09)
 
-A stabilisation release. Many cases where a definition was silently dropped were fixed: nested aspect keys defined across files, conflicting entity definitions, and homes of the same name on different hosts. If something you defined was mysteriously missing before, 0.19 is worth a try.
+A stabilization release. Many cases where a definition was silently dropped were fixed: nested aspect keys defined across files, conflicting entity definitions, and homes of the same name on different hosts. If something you defined was mysteriously missing before, 0.19 is worth a try.
 
 ## 0.20 (2026-11)
 
-**A user's aspects stop leaking into hosts.** Before 0.20, a user aspect's `nixos`, `darwin` or `os` settings reached every host that user was on. From 2027-01-01 they stay with the user, and cross only through a channel that names its target, or because the host accepts them. Until then the old behaviour stays on by default, and den warns about each host that depends on it. The [announcement](https://github.com/denful/den/discussions/750) lists what to do with each warning, and [Crossing scopes](/explanation/crossing-scopes/) explains the channels.
+**A user's aspects stop leaking into hosts.** Before 0.20, a user aspect's `nixos`, `darwin` or `os` settings reached every host that user was on. From 2027-01-01 they stay with the user, and cross only through a channel that names its target, or because the host accepts them. Until then the old behavior stays on by default, and den warns about each host that depends on it. The [announcement](https://github.com/denful/den/discussions/750) lists what to do with each warning, and [Crossing scopes](/explanation/crossing-scopes/) explains the channels.
 
 The same release lets a host choose what it receives (`admits`), lets a policy name where its content lands (`include.at`), and makes an exclude remove exactly the rule it names. See [Receiving content](/explanation/receiving-content/).
 
