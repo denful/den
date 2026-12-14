@@ -1,6 +1,6 @@
 ---
 title: "Terranix demo"
-description: Generate Terraform configuration from den host definitions using terranix.
+description: Generate Terraform configuration from Den host definitions using terranix.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -28,7 +28,7 @@ The `nix run .#…` / `nix develop .#…` commands below assume you are inside t
 </Aside>
 
 The terranix demo shows how to generate Terraform/OpenTofu configuration directly
-from den host definitions. Each host aspect contributes NixOS config **and**
+from Den host definitions. Each host aspect contributes NixOS config **and**
 Terraform resources in a single declaration. The pipeline collects per-host
 `terranix` class modules via `policy.instantiate`, and terranix's
 [flake-module](https://flake.parts/options/terranix.html) generates all outputs.
@@ -90,7 +90,7 @@ provider, one `hcloud_server.web-1` (`server_type = "cx22"`,
 nothing from `web-2`.
 
 This demo uses terranix's own flake-module. To resolve Terranix modules with
-den's library alone, without terranix or the framework, see
+Den's library alone, without terranix or the framework, see
 [Library vs Framework](/explanation/library-vs-framework/#resolving-a-non-os-domain-with-inputsdenlib).
 
 ## Project Structure
@@ -113,7 +113,7 @@ templates/terranix-demo/
 
 ## Host Definitions
 
-Hosts carry infrastructure fields alongside standard den config:
+Hosts carry infrastructure fields alongside standard Den config:
 
 ```nix
 # Partial: excerpt of modules/den.nix, which also registers the class, sets

@@ -9,10 +9,10 @@ import { Aside } from '@astrojs/starlight/components';
 [`nix/lib/default.nix`](https://github.com/denful/den/blob/main/nix/lib/default.nix)
 </Aside>
 
-`den.lib` is available as `den.lib` in every den module. The examples on this
+`den.lib` is available as `den.lib` in every Den module. The examples on this
 page are checked by
 [`docs-examples/lib.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/lib.nix).
-Snippets marked *partial* go inside a den module and assume the declarations
+Snippets marked *partial* go inside a Den module and assume the declarations
 they name.
 
 ## `den.lib.__findFile`
@@ -88,7 +88,7 @@ parametric self-provide entry so the entity's root `.aspect` is resolved once it
 scope is established. The record carries `name`, `meta`, `includes`, `excludes`,
 `__entityKind`, and `__scopeHandlers`.
 
-Partial: an expression inside a den module.
+Partial: an expression inside a Den module.
 
 ```nix
 # Resolve an entity record, then run the pipeline for a class.
@@ -176,7 +176,7 @@ starts with `"host"` or `"user"`, followed by a field and optionally a nested
 path inside it: `[ "host" "environment" ]` or `[ "host" "loc" "city" ]`. Its
 first field must be one of the host's declared options or defined fields, or a
 field the registry sets for the user; any other path is an error.
-A condition den can't decide is an error, never a non-match. For example, an
+A condition Den can't decide is an error, never a non-match. For example, an
 `eq` on a field the host lacks fails with `… but host has no \`rack\`: neither a
 declared option nor a defined field`, and `predicate` inside `all` fails with
 `… is a condition den can't decide`.
@@ -206,7 +206,7 @@ den.users.alice = {
 # only `web` lists alice in its users.
 ```
 
-The terms are gen-algebra's; den re-exports the ones a membership test needs.
+The terms are gen-algebra's; Den re-exports the ones a membership test needs.
 
 ## `den.lib.nh`
 
@@ -303,7 +303,7 @@ den.schema.host = den.lib.strict;
 # equivalently: den.schema.host.isStrict = true;
 ```
 
-den reads `isStrict` for `host`, `user`, `home`, `aspect` and `flake`.
+Den reads `isStrict` for `host`, `user`, `home`, `aspect` and `flake`.
 `inputs.den.flakeModules.strict` sets all five.
 
 The refusal depends on the kind:
@@ -323,7 +323,7 @@ The refusal depends on the kind:
 [`nix/lib/schema.nix`](https://github.com/denful/den/blob/main/nix/lib/schema.nix)
 </Aside>
 
-gen-schema, resolved through the gen hub. den wraps `mkInstanceType`,
+gen-schema, resolved through the gen hub. Den wraps `mkInstanceType`,
 `mkInstanceRegistry` and `mkSchemaOption` to inject nixpkgs `lib` as a module
 argument. For an entity kind, `mkInstanceType` and `mkInstanceRegistry` also add
 the `resolved` and `collisionPolicy` options that host, user and home instances
@@ -352,9 +352,9 @@ registryUserType = den.lib.schema.mkInstanceType {
 
 `options` takes only `extraModules`, `strict` and `specialArgs`. Without
 `strict`, the type follows the kind value's own `strict`, which is `true` for
-den's kinds, so the type is closed even when `den.schema.<kind>.isStrict` is
+Den's kinds, so the type is closed even when `den.schema.<kind>.isStrict` is
 `false`. Pass `strict = den.schema.<kind>.isStrict` so the registry follows
-den's strict mode, or `strict = false` to keep it open. Importing a kind into a plain `types.submodule` still works, but
+Den's strict mode, or `strict = false` to keep it open. Importing a kind into a plain `types.submodule` still works, but
 that submodule stays open even when the kind is strict. See the
 [ACL guide](/guides/acl-environments/#1-schema) for a full registry.
 
@@ -364,11 +364,11 @@ that submodule stays open even when the kind is strict. See the
 [`nix/lib/fx.nix`](https://github.com/denful/den/blob/main/nix/lib/fx.nix)
 </Aside>
 
-The [nix-effects](https://docs.kleisli.io/nix-effects) library that den's
-pipeline runs on. den uses `inputs.nix-effects.lib` when your flake provides a
-`nix-effects` input, and otherwise the revision pinned in den's CI lock. Use it
+The [nix-effects](https://docs.kleisli.io/nix-effects) library that Den's
+pipeline runs on. Den uses `inputs.nix-effects.lib` when your flake provides a
+`nix-effects` input, and otherwise the revision pinned in Den's CI lock. Use it
 to write effect handlers, for example for `meta.handleWith`. Partial, an
-expression inside a den module:
+expression inside a Den module:
 
 ```nix
 (den.lib.fx.handle {
@@ -387,10 +387,10 @@ Trace capture for aspect resolution graphs. See
 
 ## Building blocks
 
-The exports below are what den's own batteries, schema and pipeline are built
+The exports below are what Den's own batteries, schema and pipeline are built
 from. They are public, but most configurations never call them directly. Each
 example is checked by `docs-examples/lib.nix`. Snippets are partial:
-expressions inside a den module.
+expressions inside a Den module.
 
 ### `den.lib.forward`
 
@@ -433,13 +433,13 @@ den.aspects.igloo = {
 
 ### `den.lib.cond` helpers
 
-Beside the condition formers above, `den.lib.cond` exports the functions den
+Beside the condition formers above, `den.lib.cond` exports the functions Den
 uses to decide `den.users.<name>.hosts` entries:
 
 | Function | Result |
 |---|---|
 | `isCondition v` | `true` when `v` is a condition term built from the formers |
-| `isRefusal v` | `true` when `v` is a term den refused to resolve |
+| `isRefusal v` | `true` when `v` is a term Den refused to resolve |
 | `isPredicate v` | `true` when `v` is a `predicate "<name>"` entry |
 | `paths t` | every `eq` path in `t`, as a list of paths |
 | `decide what context t` | the boolean value of `t` over `context` (`{ host = …; user = …; }`); throws, naming `what`, when `t` can't be decided or isn't a boolean |
@@ -456,13 +456,13 @@ in {
 
 ### `den.lib.schema.mkInstanceRegistry options kind`
 
-gen-schema's registry builder with den's wrapping (above). It returns an
+gen-schema's registry builder with Den's wrapping (above). It returns an
 option: `attrsOf` instances of `kind`, each stamped with `name` and `id_hash`.
 `options` takes `extraModules`, `refs`, `refinements`, `strict`,
 `description`, `derive`, `deriveEither` and `specialArgs`; see
 [gen-schema](https://github.com/sini/gen-schema) for `refs`, `derive` and the
 validators. As with `mkInstanceType`, omitting `strict` gives a closed
-registry for den's kinds.
+registry for Den's kinds.
 
 ```nix
 options.people = den.lib.schema.mkInstanceRegistry { strict = false; } den.schema.user;
@@ -474,13 +474,13 @@ config.people.alice.team = "ops";
 
 How a host records which of its users' host-class content it accepts, through
 [`user-aspects` and `mutual-provider`](/reference/batteries/). Keys are
-strings that den adds to a scope's context:
+strings that Den adds to a scope's context:
 
 | Function | Result |
 |---|---|
 | `mutualProviderKey host` / `mutualProviderDefaultKey host` | the context key `mutual-provider` sets for `host`, and the one its transition default sets |
 | `userAspectsKey host users` / `userAspectsDefaultKey host` | the same for `user-aspects`, one key per distinct `users` list |
-| `isAcceptanceKey key` | `true` for any of these keys, which den hides from exact-match functions |
+| `isAcceptanceKey key` | `true` for any of these keys, which Den hides from exact-match functions |
 | `acceptedUsers ctx host` | the users `host` accepts through `user-aspects`: a list, `null` for all, or `[ ]` |
 | `acceptsExplicitly ctx host user` / `accepts ctx host user` | whether `host` accepts `user`, without or with the transition default |
 | `atCtx ctx aspect` | `aspect` tagged with a scope handler for `ctx` (without `__entityKind`), so the pipeline resolves it in that context later; it resolves nothing itself |
@@ -521,7 +521,7 @@ when none is set. `strictest [ null "lenient" "strict" ]` is `"strict"`.
 
 The module that declares `den.lib`, `den.policies`, `den.aspects` and the pipe
 options, with `den` as a module argument. `inputs.den.flakeModule` imports it,
-and `inputs.den.nixModule` exposes it for building den into a module system of
+and `inputs.den.nixModule` exposes it for building Den into a module system of
 your own.
 
 ### `den.lib.nsTypes`

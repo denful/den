@@ -69,7 +69,7 @@ den.homes."tux@work" = { system = "aarch64-darwin"; };
 
 The part before `@` is the user (`home.userName`), the part after is the host
 (`home.hostName`, `null` for a plain home). The host after `@` **does not have
-to be declared in `den.hosts`**. It can be a machine den knows nothing about.
+to be declared in `den.hosts`**. It can be a machine Den knows nothing about.
 
 | Declaration | Flake output | `host` arg in aspects | `osConfig` |
 |---|---|---|---|
@@ -104,7 +104,7 @@ den.homes.aarch64-darwin.tux.intoAttr = [ "homeConfigurations" "tux@mac" ];
 ```
 
 Same-named homes on two systems stay apart as long as each is resolved from
-its own system's scope, as den's default walk does. A policy that resolves
+its own system's scope, as Den's default walk does. A policy that resolves
 both into one scope is refused, with an error naming both declarations; see
 [Fleet entity grouping](/explanation/fleet/#fleet-entity-grouping).
 
@@ -450,7 +450,7 @@ den.aspects.tux = {
 **`home-manager switch` builds an old generation or says nothing changed.**
 When Nix reads a Git-backed flake, it uses tracked files. Stage new modules with `git add` before switching. A user in
 [#639](https://github.com/denful/den/issues/639) saw this symptom, and it did
-not reproduce against den.
+not reproduce against Den.
 
 **`--flake .` picks the wrong configuration, or none.** Pass the published output key explicitly, for example `.#tux` or `nh home switch . -c tux`.
 

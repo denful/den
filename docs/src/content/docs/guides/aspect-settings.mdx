@@ -222,12 +222,12 @@ option, so `host.settings.disk.zfs.nixos` never exists and aspects without
 settings add nothing.
 
 An aspect below the root that is named like a class or quirk and declares
-settings (`services.foo.crds` with a `crds` quirk) is read by den as that
+settings (`services.foo.crds` with a `crds` quirk) is read by Den as that
 quirk's data, so the generator fails with an error naming the aspect path
 and the quirk or class, instead of silently dropping its settings. Rename one
 of the two.
 
-This generator is the definition to copy until den ships a builtin settings
+This generator is the definition to copy until Den ships a builtin settings
 type ([#776](https://github.com/denful/den/discussions/776)).
 
 ## Reading settings

@@ -25,7 +25,7 @@ this shared setup:
 }
 ```
 
-`acknowledged = true` turns off den's
+`acknowledged = true` turns off Den's
 [transition defaults](/explanation/crossing-scopes/#the-transition-defaults).
 While they are on, a host with `admits.default = "deny"` refuses the
 `user-aspects` transition default first (see below), so the default-deny
@@ -106,7 +106,7 @@ With plain `include.at`, an entity with no class is an error that points at
 den: include.at names prod, which has no class to deliver into; give one with include.atClass
 ```
 
-<Aside>`atClass` is a working name and may be renamed before den v2.</Aside>
+<Aside>`atClass` is a working name and may be renamed before Den v2.</Aside>
 
 ## `admits`: what a receiver accepts
 
@@ -126,12 +126,12 @@ den.aspects.igloo.admits = {
 ```
 
 `trusted`'s file lands on `igloo`, `to-host`'s `/etc/at` does not, and `tux`'s
-account settings still land through den's `user` channel.
+account settings still land through Den's `user` channel.
 
 - **`default`** is `null` unless set, which admits every delivery not
   denied. `"allow"` does the same.
 - **`deny`** withholds deliveries from the listed policies or aspects. Their
-  other content still lands. A `deny` entry can name one of den's channels,
+  other content still lands. A `deny` entry can name one of Den's channels,
   such as `den.policies.user-to-host`, and withholds it too.
 - **`default = "deny"`** refuses every delivery that isn't allowed, with an
   error naming the source, the policy and what to add:
@@ -166,9 +166,9 @@ included on `pingu` is refused, although it has the same name.
 
 **Den's channels land under `default = "deny"`.** They are the home
 environments (`home-manager`, `hjem`, `maid`), the `user` class, user shells
-and den's other built-in deliveries, and they count as allowed. A config
+and Den's other built-in deliveries, and they count as allowed. A config
 can't add to that list. A home environment you build yourself with
-`den.lib.home-env.makeHomeEnv` is not one of den's channels: on a
+`den.lib.home-env.makeHomeEnv` is not one of Den's channels: on a
 default-deny host it is refused unless allowed. Only an explicit `deny` entry
 withholds a channel.
 
@@ -211,7 +211,7 @@ siblings stay.
 Two kinds of delivery aren't checked:
 
 - a forward written as aspect content, outside a policy's include;
-- a forward built by a function at walk time, behind a `{ … }:` that den
+- a forward built by a function at walk time, behind a `{ … }:` that Den
   only calls when it walks it.
 
 ## `policyEnforcement`: who may exclude a policy
@@ -275,7 +275,7 @@ den.aspects.tux.excludes = [ den.policies.w ];
 ```
 
 The exclude also removes `sw`. Because `sw` is `strict`, only its registrant,
-`tux`, may exclude it. This holds only while the wrapper is exactly what den
+`tux`, may exclude it. This holds only while the wrapper is exactly what Den
 built: a wrapper changed with `//` afterwards is a different record, and an
 exclude of `w` no longer reaches it.
 

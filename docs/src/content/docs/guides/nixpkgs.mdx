@@ -1,13 +1,13 @@
 ---
 title: "nixpkgs, overlays and patches"
-description: Apply overlays from aspects, mix stable and unstable packages, patch nixpkgs, and allow unfree or insecure packages in a den flake.
+description: Apply overlays from aspects, mix stable and unstable packages, patch nixpkgs, and allow unfree or insecure packages in a Den flake.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 Den does not wrap nixpkgs. A NixOS or nix-darwin host builds its package set
 through that system's own `nixpkgs` module, and a Home Manager home through
-Home Manager's; this guide covers those three. What den adds is **where** you
+Home Manager's; this guide covers those three. What Den adds is **where** you
 write the configuration: in aspects, so an overlay can travel with the feature
 that needs it.
 
@@ -82,7 +82,7 @@ narrower choice for a host-level setting.
 
 <Aside type="caution" title="perSystem pkgs does not reach hosts">
 A flake-parts `perSystem._module.args.pkgs = import inputs.nixpkgs { overlays = …; }`
-configures the `pkgs` of `perSystem` (packages, devShells, checks). A den host
+configures the `pkgs` of `perSystem` (packages, devShells, checks). A Den host
 is built from its modules only, and its `nixpkgs` module builds its own package
 set. Put host overlays in `nixpkgs.overlays`, as above.
 </Aside>
@@ -118,11 +118,11 @@ others don't. The full recipe is in
 <Aside type="caution" title="Wrap the list: `_: [ overlay ]`">
 Den calls a function-valued quirk entry with the scope's context, and does the
 same to each function inside a list. An overlay is a function, so in an
-unwrapped `nixpkgs-overlays = [ overlay ];` den calls the overlay with the
+unwrapped `nixpkgs-overlays = [ overlay ];` Den calls the overlay with the
 context, and evaluation stops inside nixpkgs with an error such as
 `attempt to call something which is not a function but a set`. Write
 `_: [ overlay ]`, or `{ host, ... }: [ … ]` when the list depends on context.
-See [Quirks & Pipes](/explanation/quirks-and-pipes/) for how den reads quirk
+See [Quirks & Pipes](/explanation/quirks-and-pipes/) for how Den reads quirk
 values.
 </Aside>
 
@@ -349,7 +349,7 @@ aspect key, and evaluation succeeds with the default builder. Set it on
 ## Unfree and insecure packages
 
 Use this when an aspect needs an unfree or insecure package. nixpkgs refuses
-to evaluate those unless you allow them, and den's batteries allow them by name
+to evaluate those unless you allow them, and Den's batteries allow them by name
 from the aspect that uses them, so the permission goes away with the aspect
 (partial):
 

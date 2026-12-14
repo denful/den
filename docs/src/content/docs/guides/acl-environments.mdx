@@ -18,7 +18,7 @@ pattern, not a battery — copy it and adapt the data model to your fleet.
 
 ## The problem
 
-With den's defaults, users are declared per host:
+With Den's defaults, users are declared per host:
 
 ```nix
 # Partial. Host declarations only.
@@ -66,9 +66,9 @@ Labels are an open set. This guide consumes `posix`; an identity-provider
 module can consume `oauth-grant` from the same graph (see
 [Extending](#extending)).
 
-## How it maps onto den
+## How it maps onto Den
 
-| Piece | den primitive |
+| Piece | Den primitive |
 |---|---|
 | `environment` as a scope between flake and host | `den.schema.environment.isEntity` + a `resolve.to "environment"` policy ([Policies](/explanation/policies/)) |
 | Host-to-environment membership | `den.schema.host.imports` adding an `environment` option ([Schema](/reference/schema/)) |
@@ -89,12 +89,12 @@ flowchart TB
 Each arrow is one policy. Only the `acl-users` step consults the group graph.
 
 The groups, users and environments registries are plain `lib.types`
-options under a user-chosen `acl.*` namespace. They are **not** den API; den
+options under a user-chosen `acl.*` namespace. They are **not** Den API; Den
 only sees the entities the policies resolve.
 
 ## Worked example
 
-Three files, for any flake-parts + `import-tree` den flake with home-manager
+Three files, for any flake-parts + `import-tree` Den flake with home-manager
 wired (the [`default` template](/tutorials/default/) is enough). In the
 template, delete `modules/hosts.nix` and `modules/tux.nix`, which declare the
 sample host, user and a `tux` aspect whose `primary-user` battery adds other
@@ -192,7 +192,7 @@ entry type from the kind itself, so any `den.schema.environment.imports` /
 passing `strict = den.schema.<kind>.isStrict` closes the entries whenever
 the kind is [strict](/explanation/entities/#strict-mode). A plain
 `types.submodule` that imports the kind refuses every undeclared field
-whatever `isStrict` says, and its entries lack the `name` and `resolved` den's
+whatever `isStrict` says, and its entries lack the `name` and `resolved` Den's
 entities carry (see [Define Your Own Entity Kind](/guides/custom-entity-kinds/#2-the-registry-instances-of-the-kind)).
 
 An `mkInstanceType` entry already declares `name`, defaulting to its
@@ -292,7 +292,7 @@ in
 The POSIX groups are `nixos` content written in each user's scope. A user's
 host-class content stays with the user unless the host accepts it, so the
 hosts include [`den.batteries.user-aspects`](/reference/batteries/user-aspects/).
-Without it the groups reach a host only through den's
+Without it the groups reach a host only through Den's
 [transition default](/explanation/crossing-scopes/#the-transition-defaults),
 which warns, and once you set
 `den.migrations.user-host-content.acknowledged = true` every `extraGroups`
@@ -303,7 +303,7 @@ host resolved under an environment scope inherits that binding, so the policy
 sees the host's own environment without looking it up.
 
 <Aside>
-Excluding `host-to-users` stops den's default user walk, but a home
+Excluding `host-to-users` stops Den's default user walk, but a home
 environment battery still resolves its own class's users from
 `den.hosts.<sys>.<host>.users`. A user listed there with the `homeManager`
 class is not an `acl.users` record, so the POSIX-group aspect fails on it

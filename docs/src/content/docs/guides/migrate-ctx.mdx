@@ -5,7 +5,7 @@ description: Move deprecated den.ctx definitions to den.aspects, den.schema, and
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-`den.ctx` was replaced in den 0.17 by `den.aspects`, `den.schema.<kind>.includes`, and `den.policies`. A compatibility shim still forwards flat `den.ctx.<kind>` entries into `den.schema.<kind>.includes` with a deprecation warning, so basic configs keep evaluating. Follow the steps below to move off `den.ctx`, fix silent drops, and clear the warnings.
+`den.ctx` was replaced in Den 0.17 by `den.aspects`, `den.schema.<kind>.includes`, and `den.policies`. A compatibility shim still forwards flat `den.ctx.<kind>` entries into `den.schema.<kind>.includes` with a deprecation warning, so basic configs keep evaluating. Follow the steps below to move off `den.ctx`, fix silent drops, and clear the warnings.
 
 ## What changed
 

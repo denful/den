@@ -15,7 +15,7 @@ Quirks are named data channels between aspects: producers emit values on a
 quirk key, policies shape the values with pipe stages, and class modules read
 the result as a function argument. The examples on this page are checked by
 [`docs-examples/quirks-ref.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/quirks-ref.nix).
-Snippets are partial: they go inside a den module, and the stage snippets go
+Snippets are partial: they go inside a Den module, and the stage snippets go
 inside a `pipe.from` list in a policy. The user-scope examples read a Home
 Manager config, so they also need this setup:
 

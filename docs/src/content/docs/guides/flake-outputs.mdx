@@ -34,7 +34,7 @@ one of these names is output content, the same way `nixos` is NixOS content:
 | `legacyPackages` | `flake.legacyPackages.<system>` | nested package sets, e.g. `images.<host>` |
 | `flake` | `flake.*` | any top-level attribute: `deploy`, `images`, `lib`, ... |
 
-The first five are per-system: den evaluates the class once for each system
+The first five are per-system: Den evaluates the class once for each system
 and places the result under that system. The `flake` class is not per-system.
 Its content is a module over the whole flake, so it writes `flake.<attr>`
 itself, which is why it reads `flake.flake.deploy` on an aspect.
@@ -55,7 +55,7 @@ class doesn't.
 1. **Declare the output option.**
 
     Den routes a class only when `flake.<output>` is a declared option. Without
-    flake-parts nothing declares it, so import den's merge-aware definition:
+    flake-parts nothing declares it, so import Den's merge-aware definition:
 
     ```nix
     # modules/outputs.nix
@@ -89,7 +89,7 @@ class doesn't.
     };
     ```
 
-3. **Put the aspect where den collects outputs.**
+3. **Put the aspect where Den collects outputs.**
 
     ```nix
     # Partial. A module body, next to the aspect above.
@@ -145,7 +145,7 @@ An output class is **not** exported from:
 An aspect defined under `den.aspects` does nothing until something includes it.
 A package that shows up only while some host happens to include its aspect
 has this cause ([#586](https://github.com/denful/den/issues/586)). The flake
-scopes den walks are the root `flake` scope, one `flake-system` scope per
+scopes Den walks are the root `flake` scope, one `flake-system` scope per
 system, and `flake-parts` under flake-parts. `den.schema.default` is a
 registered key, not a walked scope: a package in
 `den.schema.default.includes` produces nothing. `den.schema` accepts any key,
@@ -253,11 +253,11 @@ replaces the first **with no error**. Declaring the attribute through
 - **`den.schema.flake.includes`** holds the root of the output tree. Aspects
   and policies listed there resolve once, at the `flake` scope. That's the
   place for `flake`-class content and for policies that fan out on their own.
-- **As a module**, it shapes the `flake` option den declares when flake-parts
+- **As a module**, it shapes the `flake` option Den declares when flake-parts
   is absent. It's where you set a type for your own attributes, or turn on
   strict mode (`den.schema.flake = den.lib.strict;` rejects undeclared
   attributes, see [`strict.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/public/c4-den-surface/strict.nix)).
-  A strict `flake` also closes den's own outputs: import the matching
+  A strict `flake` also closes Den's own outputs: import the matching
   `inputs.den.flakeOutputs.<name>` (for example `nixosConfigurations`, or
   `all`), or evaluation fails.
   With flake-parts, flake-parts owns the `flake` option instead.
@@ -278,7 +278,7 @@ You have two ways to export outputs from aspects. They conflict with each other.
 ### 1. The default routes (no extra setup)
 
 flake-parts already declares `flake.packages`, `apps`, `checks`, `devShells`
-and `legacyPackages`, so the `*-to-flake` routes are live as soon as den is
+and `legacyPackages`, so the `*-to-flake` routes are live as soon as Den is
 imported. Don't import `inputs.den.flakeOutputs.*` in this case: the option
 already exists. Everything in [Where outputs are collected
 from](#where-outputs-are-collected-from) applies unchanged. Den's
@@ -351,8 +351,8 @@ Den ships a `perSystem` route for `packages` only. For `devShells`,
 has one file per module, and [Custom Classes](/guides/custom-classes/)
 explains the pattern.
 
-You can also skip den for an output: a plain `perSystem.packages.vm = ...`
-next to your den modules works as usual (the `default` template does this).
+You can also skip Den for an output: a plain `perSystem.packages.vm = ...`
+next to your Den modules works as usual (the `default` template does this).
 For a standalone program built from aspects, such as an nvf neovim
 ([#322](https://github.com/denful/den/discussions/322)), see the
 [`nvf-standalone` template](https://github.com/denful/den/tree/main/templates/nvf-standalone):
@@ -373,9 +373,9 @@ it resolves a custom class into a package from a `flake-system` aspect.
 Den builds the whole `flake` attribute set in one evaluation, so several hosts
 or homes never collide ([#317](https://github.com/denful/den/discussions/317)),
 and a top-level attribute from your own module, such as a hand-written
-`flake.nixosConfigurations.other`, sits beside den's hosts. Without
+`flake.nixosConfigurations.other`, sits beside Den's hosts. Without
 flake-parts, import `inputs.den.flakeOutputs.<name>` only for the outputs you
-want den to route. With flake-parts, don't import them: flake-parts already
+want Den to route. With flake-parts, don't import them: flake-parts already
 declares those options, and the import fails with
 ``The option `flake.nixosConfigurations' … is already declared``.
 

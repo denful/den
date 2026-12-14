@@ -1,6 +1,6 @@
 ---
 title: "Roadmap"
-description: What gen is, how den uses it today through gen-schema, and what rebuilding den on pure gen is meant to unlock.
+description: What gen is, how Den uses it today through gen-schema, and what rebuilding Den on pure gen is meant to unlock.
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -21,11 +21,11 @@ attribute-grammar evaluation over a scope graph (gen-scope), graph queries
 incremental re-evaluation (gen-memo) and more. The libraries talk through
 plain functions and attrsets, so each can be used on its own.
 
-None of them knows what NixOS is. den is gen's primary consumer.
+None of them knows what NixOS is. Den is gen's primary consumer.
 
-## Today: gen-schema under den's entities
+## Today: gen-schema under Den's entities
 
-den already runs on one gen library. The typed registries behind
+Den already runs on one gen library. The typed registries behind
 `den.hosts`, `den.homes` and every `den.schema.<kind>` are **gen-schema
 instance types** (`mkInstanceType`, `mkSchemaOption` in
 [`nix/lib/schema.nix`](https://github.com/denful/den/blob/main/nix/lib/schema.nix)).
@@ -34,21 +34,21 @@ That is where two things you use every day come from:
 - **Kinds with shared options.** `den.schema.host` is a gen-schema kind, and
   each host is an instance of it.
 - **Content-addressed identity.** Every entity carries an `id_hash`
-  derived from its content. den compares entities by it instead of Nix `==`:
+  derived from its content. Den compares entities by it instead of Nix `==`:
   `den.lib.policy.for` matches on it, and the resolution pipeline uses it to
   tell entities apart.
 
-den declares no flake inputs of its own. It loads gen through the gen hub:
+Den declares no flake inputs of its own. It loads gen through the gen hub:
 your flake's `inputs.gen` if you declare one, otherwise the revision pinned
-in den's CI lock. Everything else (the aspect pipeline, policies, quirks) is
-den's own code on top of `nixpkgs.lib`, running on the
-[nix-effects](/explanation/effects/) library, which den loads the same way:
+in Den's CI lock. Everything else (the aspect pipeline, policies, quirks) is
+Den's own code on top of `nixpkgs.lib`, running on the
+[nix-effects](/explanation/effects/) library, which Den loads the same way:
 your flake's `inputs.nix-effects` if you declare one, otherwise the revision
-pinned in den's CI lock.
+pinned in Den's CI lock.
 
-## Next: den rebuilt on pure gen
+## Next: Den rebuilt on pure gen
 
-The plan is a den built fresh on gen instead of alongside it. In that
+The plan is a Den built fresh on gen instead of alongside it. In that
 design:
 
 - **aspects, hosts and users are nodes** in one graph;
@@ -60,7 +60,7 @@ design:
 
 <Aside type="caution" title="Planned, not shipped">
 This section describes a design in progress. Names, APIs and timelines are
-not settled, and nothing here is available in den today.
+not settled, and nothing here is available in Den today.
 </Aside>
 
 ## What it unlocks
@@ -68,7 +68,7 @@ not settled, and nothing here is available in den today.
 **Composition without nixpkgs.** Every gen library is free of `nixpkgs.lib`,
 and gen's pure module system (gen-merge + gen-types) reproduces
 `lib.evalModules` merging. nixpkgs enters only at the end, when a host's
-modules are handed to `nixosSystem` or its equivalents. On the six den
+modules are handed to `nixosSystem` or its equivalents. On the six Den
 composition shapes that gen's
 [live benchmark report](https://github.com/sini/gen/blob/main/BENCHMARKS.md)
 summarises (as of 2026-11-05), it measures its module system at 0.450× to 0.782× the thunks
@@ -102,8 +102,8 @@ today.
 
 The output is still ordinary NixOS, nix-darwin and home-manager modules. gen
 checks its merge behaviour against nixpkgs' module system byte for byte on
-every change, so the modules you write today are the modules a gen-based den
-builds. What changes is how den decides which modules each host gets, and
+every change, so the modules you write today are the modules a gen-based Den
+builds. What changes is how Den decides which modules each host gets, and
 how much you can ask it about that decision.
 
 ## Follow along
@@ -112,4 +112,4 @@ how much you can ask it about that decision.
   its trust record and its benchmarks
 - [sini/gen](https://github.com/sini/gen): the hub repository and library
   roster
-- [Community](/community/): where den development is discussed
+- [Community](/community/): where Den development is discussed

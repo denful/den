@@ -1,6 +1,6 @@
 ---
 title: "Kubernetes from a NixOS fleet"
-description: Drive nixidy (Kubernetes) manifests and NixOS host config from one den fleet with a custom class, quirks and pipes.
+description: Drive nixidy (Kubernetes) manifests and NixOS host config from one Den fleet with a custom class, quirks and pipes.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -82,7 +82,7 @@ both sides derive from it:
 
 ## Entity topology
 
-Every Nix block on this page is partial. Each one is the body of a den module
+Every Nix block on this page is partial. Each one is the body of a Den module
 that takes `{ den, lib, inputs, ... }`, with `nixidy` and `nixpkgs` among the
 flake inputs. The blocks leave out each host's hardware, boot loader and
 `den.default.nixos.system.stateVersion`; keep your own, or NixOS warns that
@@ -138,7 +138,7 @@ den.hosts.x86_64-linux.floe   = { addr = "10.0.1.1"; asn = 64514; env = "dev"; }
 Policies build the tree. The environments and clusters here are plain
 attrsets in a `let` binding. The source config keeps them in registry
 options of its own (`den.environments`, `den.clusters`), which are
-user-defined and not part of den.
+user-defined and not part of Den.
 
 ```nix
 # Partial. Builds the tree; the cluster's own policies follow below.
@@ -245,18 +245,18 @@ scope subtree, and nothing from sibling hosts. The result lands at
 config also passes `charts` and `extraSpecialArgs` there.
 
 The extra module declares a `warnings` option. When a class module takes
-den context together with a module-system argument, den adds a definition of
+Den context together with a module-system argument, Den adds a definition of
 `warnings` to it, which it uses to report argument-name collisions. Both
 `k8s-manifests` modules on this page do: `{ cluster, lib, ... }` in
 `nixidy-defaults` below and `{ bgp-peers, lib, ... }` in step 4. A module
-that takes only den context, such as `{ cluster, ... }`, gets no such
+that takes only Den context, such as `{ cluster, ... }`, gets no such
 definition. nixidy's module system has no `warnings` option, so without the
 declaration every value of the environment fails with
 ``The option `warnings' does not exist``. Declaring the option avoids this
-with den as it is today.
+with Den as it is today.
 
 <Aside type="caution" title="Leave `system` off a non-NixOS instantiate spec">
-If the spec has a `system` field, den appends
+If the spec has a `system` field, Den appends
 `{ nixpkgs.hostPlatform = system; }` to `modules`. nixidy's module system
 has no such option and rejects it. Put the system in `intoAttr` and pick
 `pkgs` inside the closure instead.
@@ -300,7 +300,7 @@ address. The generated `neighbor <addr> remote-as <asn>` lines peer with
 every other host. Port 179 is BGP's TCP port.
 </Aside>
 The `bgp-peers` value is **context-parametric**: it takes `{ host, ... }`,
-so den calls it on each host that includes the aspect, and consumers get a
+so Den calls it on each host that includes the aspect, and consumers get a
 plain record.
 
 ```nix

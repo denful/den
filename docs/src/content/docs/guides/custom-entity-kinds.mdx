@@ -37,7 +37,7 @@ Declare your kind the same way and add its own options:
 ```
 
 Every option on `den.schema.conf`, including your own shared options and
-den's `hasAspect`, now appears on every organization, as it does on every
+Den's `hasAspect`, now appears on every organization, as it does on every
 host. Put shared options on `conf` and kind-specific ones on the kind.
 `inherits` takes a list, so a kind can build on another kind too:
 `inherits = [ den.schema.conf den.schema.site ]`.
@@ -76,7 +76,7 @@ Declare an option for the instances. Build its element type from the kind with
 ```
 
 `den.organizations.acme` has `name = "acme"`, `label = "Acme"`, every option
-inherited from `conf`, and the `resolved` and `hasAspect` attributes den's own
+inherited from `conf`, and the `resolved` and `hasAspect` attributes Den's own
 entities carry.
 
 Calling `hasAspect`, or reading `.aspects`, needs a `class` or `classes`
@@ -107,7 +107,7 @@ freeform field.
 <Aside type="caution" title="Use mkInstanceType, not a plain submodule">
 `lib.types.submodule { imports = [ den.schema.organization ]; }` evaluates, but
 its instances have no `name` and no `resolved`, so they can't take part in
-resolution the way den's entities do. Such a submodule also refuses every
+resolution the way Den's entities do. Such a submodule also refuses every
 undeclared field, whatever the kind's `isStrict` says.
 </Aside>
 
