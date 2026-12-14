@@ -623,8 +623,12 @@ let
           lib.attrValues scopedClassImportsRaw
         );
 
-      # Pipe-data-free host configs for cross-host config-dependent thunk
-      # resolution.  Only computed when config-dependent thunks actually exist
+      # Pipe-data-free configs for cross-scope config-dependent thunk
+      # resolution. Despite the name, this is every instantiated entity with an
+      # output (NixOS or darwin host, standalone home, any custom kind), keyed by
+      # its scope id; a nested scope reads its config at its class's parentPath
+      # under the nearest one (assemble-pipes producerConfigs).
+      # Only computed when config-dependent thunks actually exist
       # in the pipe data.  When null, resolveThunks still resolves
       # pipeline-parametric emits, but config-dependent collected emits are
       # deferred (resolveEntry returns them unchanged).
@@ -682,7 +686,10 @@ let
                 ownEntityOf
                 provenanceLocs
                 ;
-              spawnNodeFn = spawnNode;
+              # Without entity configs: building them must not read them (a
+              # host's config holds its spawned nodes, which would read the
+              # others' configs, and back).
+              spawnNodeFn = spawnNodeNoCfg;
               inherit ctx;
             };
           in
@@ -706,7 +713,10 @@ let
         inherit scopeParent;
       };
 
-      drainedForHostConfigs = (mkDrained tempAugmentedNoCfg).classImports;
+      # Over spawns built WITHOUT entity configs: these imports build the entity
+      # configs, so a spawn here must not read them (a spawned node's content
+      # can depend on collected values resolved with those configs: a cycle).
+      drainedForHostConfigs = (mkDrainedWith homeNodeSpawnsNoCfg tempAugmentedNoCfg).classImports;
 
       # §A #8/#2/#7 B′ raw-context ACCIDENT fix (option b: augmented-context build).
       #
@@ -749,7 +759,7 @@ let
         inherit scopeParent;
       };
 
-      drained = mkDrained tempAugmented;
+      drained = mkDrainedWith homeNodeSpawns tempAugmented;
       drainedClassImportsRaw = drained.classImports;
 
       augmentedScopeContexts = assemblePipes {
@@ -779,6 +789,9 @@ let
         scopedClassImports = scopedClassImportsRaw;
         scopedPipeEffects = result.state.scopedPipeEffects null;
         scopedRoutes = result.state.scopedRoutes null;
+        # Each parent scope's entity class, so a spawned node resolves a value
+        # from it with its producer's config route (#884).
+        scopeEntityClass = result.state.scopeEntityClass or (_: { });
       };
       # Recursive: a nested complex forward inside a spawned node resolves its
       # source via this SAME threaded primitive (not an isolated pipeline), so
@@ -788,10 +801,16 @@ let
       # runtime when a resolved aspect carries a complex non-collected forward,
       # and a finite forward nesting terminates.
       spawnNode = mkSpawnNode {
-        inherit wrapPerScope;
+        inherit wrapPerScope hostConfigs;
         inherit (den.lib.aspects) normalizeRoot;
         inherit (den.lib.aspects.fx.aspect) ctxFromHandlers;
         selfRef = spawnNode;
+      } mkPipeline parentState;
+      spawnNodeNoCfg = mkSpawnNode {
+        inherit wrapPerScope;
+        inherit (den.lib.aspects) normalizeRoot;
+        inherit (den.lib.aspects.fx.aspect) ctxFromHandlers;
+        selfRef = spawnNodeNoCfg;
       } mkPipeline parentState;
 
       inherit
@@ -808,6 +827,17 @@ let
         homeNodeSpawns
         importsForPipes
         ;
+      homeNodeSpawnsNoCfg =
+        (materializeSpawns {
+          allHomeNodes = (result.state.scopedSpawns or (_: { })) null;
+          inherit
+            scopeContexts
+            scopeEntityKind
+            scopeParent
+            scopedClassImportsRaw
+            ;
+          spawnNode = spawnNodeNoCfg;
+        }).homeNodeSpawns;
 
       # Post-assembly drain: resolve deferred includes. Parameterized by the
       # augmented contexts the deferred-include resolution reads, so the SAME
@@ -823,8 +853,8 @@ let
       #    by a parent scope's policy enrichment but weren't available when
       #    the child scope was walked. The drain inherits parent scope context
       #    to resolve these.
-      mkDrained =
-        augmentedContexts:
+      mkDrainedWith =
+        homeNodeSpawns: augmentedContexts:
         let
           allDeferred = (result.state.scopedDeferredIncludes or (_: { })) null;
           # Build enriched context for a scope by inheriting parent enrichment.

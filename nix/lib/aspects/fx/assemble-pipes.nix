@@ -230,6 +230,52 @@ let
         v
     ) values;
 
+  # A deferred value can be resolved where it was emitted only if every arg it
+  # requires is there: its bound Den args, `config`, `lib` or a parent-config
+  # arg. One that needs a module arg only a reader supplies (`inputs'`, `pkgs`)
+  # stays deferred for that reader.
+  resolvableAtSource =
+    m:
+    if m ? __group then
+      builtins.all resolvableAtSource m.__group
+    else if m ? __configThunk then
+      let
+        fa = builtins.functionArgs m.__fn;
+        available = [
+          "config"
+          "lib"
+        ]
+        ++ parentArgNames
+        ++ builtins.attrNames (m.__boundArgs or { });
+      in
+      builtins.all (k: fa.${k} || builtins.elem k available) (builtins.attrNames fa)
+    else
+      true;
+
+  # Resolve a deferred value (a config-thunk marker, or a stage group over such
+  # markers) with the config of the scope `sid` that emitted it.
+  resolveDeferredAt =
+    producerConfigFor: sid: m:
+    if m ? __group then
+      m.__post (builtins.concatMap (resolveDeferredAt producerConfigFor sid) m.__group)
+    else if m ? __configThunk then
+      let
+        pc = producerConfigFor sid;
+        r = m.__fn (
+          (m.__boundArgs or { })
+          // {
+            config = pc.config;
+          }
+          // lib.optionalAttrs (pc.parentArg != null) { ${pc.parentArg} = pc.owner; }
+          // {
+            inherit lib;
+          }
+        );
+      in
+      map (m.__check or (x: x)) (if builtins.isList r then r else [ r ])
+    else
+      [ m ];
+
   # Producer tag (class + name) for a scope, read from pipeline state. The class
   # selects the producer's config-resolution route via den.classes.<class>.parentPath.
   producerOf =
@@ -597,7 +643,23 @@ let
             # collectAllExposed already resolved these at the exposing node, so they
             # cross as concrete data — a peer's collect sees a host's exposed-up
             # user data, not just its raw host-scope emits.
-            exposed = (allExposed.${sid} or { }).${pipeName} or [ ];
+            exposedRaw = (allExposed.${sid} or { }).${pipeName} or [ ];
+            # A deferred value a child exposed crosses to another scope here, so
+            # resolve it now, with the config of the scope that emitted it,
+            # rather than leave it to a reader with some other config (#884).
+            exposed =
+              if hostConfigs == null then
+                exposedRaw
+              else
+                lib.concatMap (
+                  v:
+                  if isExposed v && isDeferred v.__exposedValue && resolvableAtSource v.__exposedValue then
+                    map (r: v // { __exposedValue = r; }) (
+                      resolveDeferredAt producerConfigFor v.__exposedFrom v.__exposedValue
+                    )
+                  else
+                    [ v ]
+                ) exposedRaw;
           in
           map (functor.seed sid) (resolved ++ exposed)
         ) matchingScopes;

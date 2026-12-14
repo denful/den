@@ -61,7 +61,6 @@ let
       { den, tuxHm, ... }:
       let
         inherit (den.lib.policy) pipe resolve instantiate;
-        refusal = "quirk 'homeDirs' has a type, but a value that reads `config` collected from .* into a spawned node can't be resolved with its producer's config";
         emit =
           tag:
           { config, ... }:
@@ -108,22 +107,24 @@ let
         den.aspects.igloo.homeManager =
           { homeDirs, lib, ... }:
           {
-            home.sessionVariables.DIRS = lib.concatStringsSep "," (lib.concatMap (e: e.directories) homeDirs);
+            home.sessionVariables.DIRS = lib.concatStringsSep "," (
+              lib.sort (a: b: a < b) (lib.concatMap (e: e.directories) homeDirs)
+            );
           };
         den.aspects.tux.includes = [ den.batteries.host-aspects ];
         expr = tuxHm.home.sessionVariables.DIRS;
-        expectedError = {
-          type = "ThrownError";
-          # Invalid data may first meet the check in the host-scope pass the
-          # spawned node depends on, which resolves it with its producer's
-          # config; otherwise the spawned node refuses it.
-          msg =
-            if valid then
-              refusal
-            else
-              "(${refusal}|den\\.quirks\\.homeDirs\\.\"iceberg at [^\"]*\"\\.login.*has no value defined)";
-        };
       }
+      // (
+        if valid then
+          { expected = "iceberg-cfg,igloo-cfg"; }
+        else
+          {
+            expectedError = {
+              type = "ThrownError";
+              msg = "den\\.quirks\\.homeDirs\\.\"iceberg at [^\"]*\"\\.login.*has no value defined";
+            };
+          }
+      )
     );
 in
 {
@@ -408,11 +409,10 @@ in
       }
     );
 
-    # A spawned node's own pass can't resolve a collected value that reads
-    # `config` with its producer's config, so a typed one is refused there when
-    # a reader demands it, whether or not it would fit.
-    test-spawned-node-refused-valid = spawned { valid = true; };
-    test-spawned-node-refused-invalid = spawned { valid = false; };
+    # A spawned node resolves a value that reads `config` with its producer's
+    # config, so a typed one is checked there like anywhere else (#884).
+    test-spawned-node-fits = spawned { valid = true; };
+    test-spawned-node-mismatch-names-source = spawned { valid = false; };
 
     # A quirk declared by its description alone is untyped and unchanged.
     test-string-shorthand-declaration = denTest (
