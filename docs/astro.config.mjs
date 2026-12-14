@@ -221,6 +221,7 @@ export default defineConfig({
 						{ label: 'unfree', slug: 'reference/batteries/unfree' },
 						{ label: 'user class', slug: 'reference/batteries/user-class' },
 						{ label: 'user-aspects', slug: 'reference/batteries/user-aspects' },
+						{ label: 'user-quirks', slug: 'reference/batteries/user-quirks' },
 						{ label: 'user-shell', slug: 'reference/batteries/user-shell' },
 						{ label: 'vm-autologin', slug: 'reference/batteries/vm-autologin' },
 						{ label: 'wsl class', slug: 'reference/batteries/wsl-class' },
