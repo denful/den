@@ -139,6 +139,11 @@ const step4 = `nix build \\
 				You need Nix with flakes turned on. Step 4 builds a NixOS system for x86_64 Linux, so on a Mac or an ARM
 				machine, stop after step 3.
 			</p>
+			<div class="den-actions">
+				<span class="lead">Already have a configuration?</span>
+				<a class="den-btn quiet" href="/guides/from-zero-to-den/">Migrate a configuration.nix <Arrow /></a>
+				<a class="den-btn quiet" href="/guides/from-flake-to-den/">Migrate a flake <Arrow /></a>
+			</div>
 		</header>
 		<ol class="walk">
 			<li class="wstep">
@@ -369,6 +374,36 @@ const step4 = `nix build \\
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
 		color: var(--den-muted);
+	}
+	/* Same as the hero's quiet action (Hero.astro .den-actions, .den-btn.quiet). */
+	.den-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.625rem;
+		align-items: center;
+	}
+	.den-actions .lead {
+		color: var(--den-muted);
+	}
+	.den-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font: 600 0.9rem/1 var(--__sl-font);
+		padding: 0.7rem 1rem;
+		border-radius: 0.55rem;
+		border: 1px solid var(--den-line);
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.den-btn.quiet {
+		background: none;
+		border-color: transparent;
+		color: var(--den-fg);
+		padding-inline: 0.5rem;
+	}
+	.den-btn.quiet:hover {
+		color: var(--den-accent);
 	}
 	.more {
 		display: inline-flex;
