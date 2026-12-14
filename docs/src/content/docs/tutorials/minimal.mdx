@@ -88,8 +88,7 @@ one user, `tux`.
      .#nixosConfigurations.igloo.config.users.users.tux.extraGroups
    ```
 
-   You should see the groups below. Nix also warns that `system.stateVersion`
-   isn't set, which is fine for this example.
+   You should see the groups below.
 
    ```json nocopy
    ["audio","wheel","networkmanager"]
@@ -98,7 +97,9 @@ one user, `tux`.
 4. **Build it**
 
    This builds the whole system without switching to it, so your running
-   machine stays as it is.
+   machine stays as it is. It needs an x86_64 Linux machine, or a remote
+   builder for one. Nix warns that `system.stateVersion` isn't set, which is
+   fine for this example.
 
    ```sh title="Terminal"
    nix build \

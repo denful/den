@@ -135,6 +135,10 @@ const step4 = `nix build \\
 		<header class="sechead">
 			<span class="kicker">Quick start</span>
 			<h2>Your first feature in four steps</h2>
+			<p>
+				You need Nix with flakes turned on. Step 4 builds a NixOS system for x86_64 Linux, so on a Mac or an ARM
+				machine, stop after step 3.
+			</p>
 		</header>
 		<ol class="walk">
 			<li class="wstep">
@@ -166,8 +170,8 @@ const step4 = `nix build \\
 					<h3>Check it</h3>
 					<p>
 						Flakes only see files that Git tracks, so add the new file first. The first check prints{' '}
-						<code>true</code>. The second prints a path ending in <code>blueman-</code> and a version. Nix also
-						warns that <code>system.stateVersion</code> isn't set, which is fine for this example.
+						<code>true</code>. The second prints a list with one path, ending in <code>blueman-</code> and a
+						version.
 					</p>
 				</div>
 				<Code code={step3} lang="sh" title="Terminal" />
@@ -176,7 +180,10 @@ const step4 = `nix build \\
 				<div class="wtext">
 					<span class="wnum">04</span>
 					<h3>Build it</h3>
-					<p>This builds the whole system without switching to it, so your running machine stays as it is.</p>
+					<p>
+						This builds the whole system without switching to it, so your running machine stays as it is. Nix
+						warns that <code>system.stateVersion</code> isn't set, which is fine for this example.
+					</p>
 				</div>
 				<Code code={step4} lang="sh" title="Terminal" />
 			</li>
@@ -280,6 +287,7 @@ const step4 = `nix build \\
 		margin-bottom: 1.75rem;
 	}
 	.sechead p {
+		margin: 0;
 		color: var(--den-muted);
 		max-width: 60ch;
 	}

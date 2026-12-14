@@ -172,12 +172,16 @@ To let Den manage a user's Home Manager configuration, add the Home Manager
 input and give the user the `homeManager` class. Keep the state version from
 the user's existing home.
 
-```nix title="flake.nix"
+```nix title="flake.nix" "release-25.11"
 inputs.home-manager = {
-  url = "github:nix-community/home-manager";
+  url = "github:nix-community/home-manager/release-25.11";
   inputs.nixpkgs.follows = "nixpkgs";
 };
 ```
+
+Use the Home Manager branch that matches your nixpkgs: `release-25.11` for
+`nixos-25.11`, or `master` for `nixos-unstable`. Otherwise Home Manager warns
+that the versions don't match.
 
 ```nix title="modules/den.nix"
 den.hosts.x86_64-linux.igloo.users.tux.classes = [ "user" "homeManager" ];

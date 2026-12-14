@@ -185,11 +185,16 @@ so running `nix-channel --update` can change your system without any change to
 your files. [npins](https://github.com/andir/npins) records exact versions of
 both in `npins/sources.json`, which you can commit:
 
-```sh title="Terminal" "den" "with-inputs"
-npins init                                   # adds a nixpkgs channel pin
-npins add github denful den          -b main  # Den itself
-npins add github denful with-inputs  -b main  # flake-like inputs without Nix flakes
+```sh title="Terminal" "nixos-25.11" "den" "with-inputs"
+npins init --bare                                # an empty npins folder
+npins add --name nixpkgs channel nixos-25.11     # the channel you use now
+npins add github denful den          -b main     # Den itself
+npins add github denful with-inputs  -b main     # flake-like inputs without Nix flakes
 ```
+
+Pin the channel your system already follows, so this stage doesn't upgrade
+you. `sudo nix-channel --list` shows it. Plain `npins init` would pin
+nixpkgs-unstable instead.
 
 Pinning nixpkgs this way leaves no channel for
 `<nixpkgs/nixos/lib/eval-config.nix>` to read.
@@ -255,9 +260,13 @@ To keep them inside it, put them in a folder whose name starts with `_`, such as
 
 This stage gives `tux` a Home Manager configuration, which needs one more pin:
 
-```sh title="Terminal"
-npins add github nix-community home-manager --branch master
+```sh title="Terminal" "release-25.11"
+npins add github nix-community home-manager --branch release-25.11
 ```
+
+Use the Home Manager branch that matches your nixpkgs channel:
+`release-25.11` for `nixos-25.11`, or `master` for `nixos-unstable`. Otherwise
+Home Manager warns that the versions don't match.
 
 Replace `modules/den.nix`:
 
