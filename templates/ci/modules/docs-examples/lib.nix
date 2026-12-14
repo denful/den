@@ -457,6 +457,8 @@ in
           hosts = map (a: a.name) (den.lib.nh.hostApps { } pkgs);
           homes = builtins.length (den.lib.nh.homeApps { } pkgs);
           shell = builtins.length (den.lib.nh.denShell { } pkgs).buildInputs;
+          # The tux wrapper targets the published name `tux@x86_64-linux`.
+          tuxTarget = lib.hasInfix "-c tux@x86_64-linux" (den.lib.nh.denPackages { } pkgs).tux.text;
         };
         expected = {
           packages = [
@@ -465,8 +467,10 @@ in
             "tux-igloo"
           ];
           hosts = [ "igloo" ];
-          homes = 3;
-          shell = 5;
+          # Only this system's wrappers: the aarch64-linux tux is left out.
+          homes = 2;
+          shell = 4;
+          tuxTarget = true;
         };
       }
     );

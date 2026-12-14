@@ -224,9 +224,13 @@ none. Each wrapper is a shell application that calls `nh os`, `nh darwin`, or
 
 Returns an attrset of the host and home wrapper packages, keyed by package
 name. A host `igloo` and a home `tux` give `igloo` and `tux`; a home
-`tux@igloo` gives `tux-igloo`. Two wrappers with the same name, such as homes
-named `tux` on two systems, collapse into one key; `homeApps` keeps both. It
-suits `perSystem.packages` (partial):
+`tux@igloo` gives `tux-igloo`. Like a flake's per-system packages,
+`denPackages`, `denApps`, `hostApps`, `homeApps` and `denShell` return only
+the wrappers for the system of `pkgs`. A wrapper targets the name Den publishes
+for its host or home: its plain name, unless the same name is used on more
+than one system. For example, when homes named `tux` exist on two systems, Den
+publishes them as `tux@<system>`, so each system's `tux` wrapper targets its
+own `tux@<system>`. `denPackages` suits `perSystem.packages` (partial):
 
 ```nix
 perSystem = { pkgs, ... }: {
