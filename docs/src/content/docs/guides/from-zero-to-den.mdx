@@ -316,6 +316,66 @@ Here's what each part does:
   account and make `tux` the main user, and a Home Manager module that installs
   `htop`.
 
+<details>
+<summary>Classes, and the aspects Den creates for you</summary>
+
+An aspect holds one module for each class it configures:
+
+```nix
+# Partial: fill in the modules for the classes you use.
+gaming = { nixos = ...; homeManager = ...; hjem = ...; }
+```
+
+Classes aren't something Den invented: `nixos`, `darwin` and `homeManager`
+are the names those module systems already give their modules. See
+[Classes](/explanation/class-modules/).
+
+For each host and user you declare, Den creates an aspect with an empty module
+for each of its classes. For `igloo`, that is:
+
+```nix "igloo"
+# Partial: this shows the stub Den creates for igloo.
+den.aspects.igloo.nixos = {};
+```
+
+Anything you write under `den.aspects.igloo` adds to that aspect.
+
+</details>
+
+<details>
+<summary>Using hjem or nix-maid instead of Home Manager</summary>
+
+Each user's `classes` chooses its home environments, and users can choose
+differently:
+
+```nix "homeManager" "hjem" "maid"
+# Partial: add the hjem and nix-maid inputs before using these classes.
+den.hosts.x86_64-linux.igloo.users = {
+  tux = {
+    likes = [ "fishes" ];
+    classes = [ "homeManager" "hjem" ];
+  };
+  pingu = {
+    likes = [ "music" ];
+    classes = [ "maid" ];
+  };
+};
+```
+
+Den creates the matching user aspects:
+
+```nix "homeManager" "hjem" "maid"
+# Partial: these are the stubs Den creates for the user classes above.
+den.aspects.tux.homeManager = {};
+den.aspects.tux.hjem = {};
+den.aspects.pingu.maid = {};
+```
+
+[Home Manager, hjem and nix-maid](/guides/home-manager/) shows how to add each
+one.
+
+</details>
+
 Any file can add to any aspect, so you don't have to keep everything in
 `modules/den.nix`. This guide uses one file to stay short. In your own setup,
 split it however makes sense to you, for example one file per feature.
