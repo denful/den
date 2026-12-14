@@ -15,8 +15,7 @@
 <p align="center">
   <a href="https://den.denful.dev"><b>Read the docs →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://matrix.to/#/#den-lib:matrix.org"><b>Matrix →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/denful/den/discussions"><b>Discussions →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://denful.dev/sponsor"><b>Sponsor →</b></a>
+  <a href="https://github.com/denful/den/discussions"><b>Discussions →</b></a>
 </p>
 
 In most Nix setups, one feature is spread across several files: a line in each
@@ -81,8 +80,8 @@ features come first, and hosts pick them.
 
 **Den works with your Nix.** You write ordinary options for NixOS, nix-darwin,
 Home Manager, hjem or nix-maid, and build with the commands you already use.
-Flakes and flake-parts are optional, you pick which home manager to use, if
-any, and Den has no inputs of its own.
+Flakes and flake-parts are optional. You pick how to manage user homes (Home
+Manager, hjem or nix-maid), if at all, and Den has no inputs of its own.
 
 <table>
 <tr>
@@ -159,13 +158,15 @@ for more.
 Den was created by [`@vic`](https://github.com/vic) and is developed by its
 community. Ask questions in [Discussions](https://github.com/denful/den/discussions)
 or the [Matrix room](https://matrix.to/#/#den-lib:matrix.org), and see
-[Contributing](https://den.denful.dev/contributing/) to send a change. If Den or
-other [denful libraries](https://github.com/denful) help you, consider
-[sponsoring](https://denful.dev/sponsor).
+[Contributing](https://den.denful.dev/contributing/) to send a change.
 
 <a href="https://github.com/denful/den/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=denful/den" alt="Den's contributors on GitHub" />
 </a>
+
+### Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=denful/den&type=date&legend=top-left)](https://github.com/denful/den)
 
 ---
 
@@ -173,6 +174,5 @@ other [denful libraries](https://github.com/denful) help you, consider
   <a href="https://den.denful.dev"><b>Read the docs →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://matrix.to/#/#den-lib:matrix.org"><b>Matrix →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://github.com/denful/den/discussions"><b>Discussions →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://denful.dev/sponsor"><b>Sponsor →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="LICENSE"><b>Apache-2.0 →</b></a>
 </p>
