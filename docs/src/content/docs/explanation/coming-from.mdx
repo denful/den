@@ -33,13 +33,14 @@ covers writing modules.
 | In Home Manager | In Den |
 | --- | --- |
 | A [standalone](https://nix-community.github.io/home-manager/nix-flakes/standalone.html) `homeManagerConfiguration` | Declare it in `den.homes.<system>.<name>`. `home-manager switch` works against the same name. |
-| Home Manager [as a NixOS module](https://nix-community.github.io/home-manager/nix-flakes/nixos.html), under `home-manager.users.<name>` | Declare the user on its host with `classes = [ "homeManager" ]`. Users get `[ "user" ]` by default, which doesn't include Home Manager. |
+| Home Manager [as a NixOS module](https://nix-community.github.io/home-manager/nix-flakes/nixos.html), under `home-manager.users.<name>` | Declare the user on its host with `classes = [ "homeManager" ]`. Users get `[ "user" ]` by default, which doesn't include Home Manager. See [Declaring hosts and users](/guides/declare-hosts/#user-declaration). |
 | A Home Manager module for one feature | Put it under `den.aspects.<feature>.homeManager`. |
 
 An aspect can hold both a `nixos` module and a `homeManager` module. Which one
 applies depends on where you include it: a host receives NixOS settings, and a
 user receives Home Manager settings. Until 2027-01-01, a user's NixOS settings
-also reach the user's hosts, with a warning.
+also reach the user's hosts, with a warning. To keep that delivery after then,
+include [`user-aspects`](/reference/batteries/user-aspects/) on the host.
 [Where config lands](/explanation/where-config-lands/) explains the rules, and
 [Standalone Home Manager](/guides/standalone-home-manager/) covers naming
 standalone homes.
