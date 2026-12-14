@@ -144,10 +144,10 @@ for more.
 > I'm super impressed with den so far, I'm excited to try out some new patterns that Unify couldn't easily do.\
 > `@quasigod`, author of [Unify](https://codeberg.org/quasigod/unify)
 
-> Thanks for the awesome library and the support for non-flakes... it's positively brilliant! I really hope this gets wider adoption.\
+> Thanks for the awesome library and the support for non-flakes… it's positively brilliant! I really hope this gets wider adoption.\
 > `@vczf`, in [`#den-lib:matrix.org`](https://matrix.to/#/#den-lib:matrix.org)
 
-> Den is a playground for some very advanced concepts... some of its ideas will play a role in future Nix areas. There are some raw diamonds in Den.\
+> Den is a playground for some very advanced concepts… some of its ideas will play a role in future Nix areas. There are some raw diamonds in Den.\
 > `@Doc-Steve`, author of the [Dendritic Design Guide](https://github.com/Doc-Steve/dendritic-design-with-flake-parts)
 
 > Massive work you did here!\

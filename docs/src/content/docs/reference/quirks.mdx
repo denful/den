@@ -59,7 +59,7 @@ A quirk can be declared by its description alone:
 
 `den.quirks.<name>.type` (optional, default `null`) is the type every value
 emitted for this quirk must have, as a module-system option type
-(`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, …). Any option
+(`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, ...). Any option
 type works, including `submodule`, `listOf`, `attrsOf`, `either` and `nullOr`;
 Den evaluates the value as the definition of an option of that type.
 
@@ -139,7 +139,7 @@ Function values are interpreted, not carried:
   or one taking no named arguments such as `_:` or `final: prev:`) is
   **called** with the scope context, and its result is the value. On a host
   `igloo`, `{ host, ... }: host.name` contributes `"igloo"`;
-- a function asking for anything else (`config`, `pkgs`, …) is a
+- a function asking for anything else (`config`, `pkgs`, ...) is a
   [config-dependent thunk](#config-dependent-thunks).
 
 To deliver a function itself (an overlay, a helper), wrap it:

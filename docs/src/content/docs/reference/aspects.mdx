@@ -202,7 +202,7 @@ The NixOS config has `environment.variables.GIT_ENABLED = "true"` when the host 
 (`meta.guard = predicate; meta.aspects = [ … ]`). Key semantics:
 
 - **Guard context** -- the predicate receives `hasAspect ref` (bool) directly,
-  plus entity-shaped stubs (`host.hasAspect ref`, `user.hasAspect ref`, …) for
+  plus entity-shaped stubs (`host.hasAspect ref`, `user.hasAspect ref`, ...) for
   the kinds bound in the current scope. Membership is **structural** (the
   in-flight tree, scoped to this entity's own subtree + ancestors -- not
   fleet-wide) and **exclude-aware** (excluded aspects read as absent).
