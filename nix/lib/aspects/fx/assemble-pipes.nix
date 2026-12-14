@@ -652,7 +652,6 @@ let
       ) allScopeIds;
       predArgs = builtins.functionArgs predicate;
       requiredArgs = builtins.filter (k: !predArgs.${k}) (builtins.attrNames predArgs);
-      predEntityArgs = builtins.filter (k: builtins.elem k entityKinds) requiredArgs;
       predicateMatches =
         sid:
         let
@@ -666,7 +665,9 @@ let
           ownKind = scopeEntityKind.${sid} or null;
           scopeOwnEntityKinds =
             if ownKind != null then [ ownKind ] else builtins.filter (k: ctx ? ${k}) entityKinds;
-          extraEntityKinds = builtins.filter (k: !builtins.elem k predEntityArgs) scopeOwnEntityKinds;
+          # The scope's own kind must be one the predicate requires: any kind,
+          # an entity's (`host`) or not (`fleet`).
+          extraEntityKinds = builtins.filter (k: !builtins.elem k requiredArgs) scopeOwnEntityKinds;
         in
         hasRequired && extraEntityKinds == [ ] && predicate ctx;
     in
@@ -686,7 +687,6 @@ let
       candidates = builtins.filter (sid: sid != currentScopeId) allScopeIds;
       predArgs = builtins.functionArgs predicate;
       requiredArgs = builtins.filter (k: !predArgs.${k}) (builtins.attrNames predArgs);
-      predEntityArgs = builtins.filter (k: builtins.elem k entityKinds) requiredArgs;
       predicateMatches =
         sid:
         let
@@ -695,7 +695,9 @@ let
           ownKind = scopeEntityKind.${sid} or null;
           scopeOwnEntityKinds =
             if ownKind != null then [ ownKind ] else builtins.filter (k: ctx ? ${k}) entityKinds;
-          extraEntityKinds = builtins.filter (k: !builtins.elem k predEntityArgs) scopeOwnEntityKinds;
+          # The scope's own kind must be one the predicate requires: any kind,
+          # an entity's (`host`) or not (`fleet`).
+          extraEntityKinds = builtins.filter (k: !builtins.elem k requiredArgs) scopeOwnEntityKinds;
         in
         hasRequired && extraEntityKinds == [ ] && predicate ctx;
     in
