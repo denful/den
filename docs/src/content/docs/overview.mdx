@@ -76,6 +76,29 @@ in [Kubernetes from a NixOS fleet](/tutorials/case-study-kubernetes/).
 - You build with the commands you already use, such as `nixos-rebuild`.
 - Den works with or without flakes, and with or without flake-parts.
 
+## Ideas the rest of the docs build on
+
+- **[Entities](/explanation/entities/)** are what you declare, such as
+  hosts, users, standalone homes, or instances of kinds you define. Each
+  kind's schema defines the data its entities carry.
+- **[Aspects](/explanation/aspects/)** hold the configuration for one
+  feature. An aspect can carry class modules and include other aspects.
+- **[Classes](/explanation/class-modules/)** name where a module goes, such
+  as `nixos`, `darwin`, or `homeManager`, so one aspect can configure
+  several module systems.
+- **[Context](/explanation/parametric/)** is the set of named values, such
+  as `host` and `user`, available while Den resolves a configuration. Den
+  passes it to aspects, class modules, and policies written as functions.
+- **[Policies](/explanation/policies/)** read context and return effects:
+  what Den resolves next, and where content goes.
+- **[Quirks and pipes](/explanation/quirks-and-pipes/)** share named data
+  between aspects. Pipes filter, transform, or move that data between
+  scopes.
+- **[Namespaces](/guides/namespaces/)** group aspects under
+  `den.ful.<name>`, so a flake can publish them and another can import them.
+
+The [Glossary](/reference/glossary/) defines each term.
+
 ## <span id="im-new"></span><span id="im-migrating-or-upgrading"></span><span id="im-looking-something-up"></span><span id="i-want-to-do-a-task"></span><span id="i-want-to-understand-how-it-works"></span><span id="project"></span>Next steps
 
 <CardGrid>
