@@ -276,6 +276,7 @@ let
           __source = where;
           __producerClass = producer.class or null;
           __producerName = producer.name or null;
+          __producerScope = producer.sid or null;
         }
         // lib.optionalAttrs (noConfigAt != null) { __noConfigAt = noConfigAt; }
         // lib.optionalAttrs (typeOf pipeName != null) {
@@ -308,14 +309,16 @@ let
       true;
 
   # Resolve a deferred value (a config-thunk marker, or a stage group over such
-  # markers) with the config of the scope `sid` that emitted it.
+  # markers) with the config of the scope that emitted it: the marker's own
+  # producer scope, else `sid`. A group combined at a relaying scope can hold
+  # values from several producers, so each member resolves with its own.
   resolveDeferredAt =
     producerConfigFor: sid: m:
     if m ? __group then
       m.__post (builtins.concatMap (resolveDeferredAt producerConfigFor sid) m.__group)
     else if m ? __configThunk then
       let
-        pc = producerConfigFor sid;
+        pc = producerConfigFor (m.__producerScope or sid);
         r = m.__fn (
           (m.__boundArgs or { })
           // {
@@ -331,6 +334,28 @@ let
     else
       [ m ];
 
+  # Bind a deferred value's `config` (and a parent config) to its producer's,
+  # lazily, keeping it deferred: the reader still supplies the module arguments
+  # only it has (`pkgs`, `inputs'`), but `config` can't become the reader's.
+  bindProducerConfig =
+    producerConfigFor: sid: m:
+    if m ? __group then
+      m // { __group = map (bindProducerConfig producerConfigFor sid) m.__group; }
+    else if m ? __configThunk then
+      let
+        pc = producerConfigFor (m.__producerScope or sid);
+        fa = builtins.functionArgs m.__fn;
+        producerArgs = {
+          config = pc.config;
+        }
+        // lib.optionalAttrs (pc.parentArg != null) { ${pc.parentArg} = pc.owner; };
+      in
+      # Bound args are applied last wherever a marker is resolved, so these win
+      # over the reader's own `config`.
+      m // { __boundArgs = (m.__boundArgs or { }) // builtins.intersectAttrs fa producerArgs; }
+    else
+      m;
+
   # Producer tag (class + name) for a scope, read from pipeline state. The class
   # selects the producer's config-resolution route via den.classes.<class>.parentPath.
   producerOf =
@@ -339,6 +364,7 @@ let
       ctx = scopeContexts.${sid} or { };
     in
     {
+      inherit sid;
       class = scopeEntityClass.${sid} or null;
       name = ctx.user.name or ctx.home.name or null;
     };
@@ -1348,6 +1374,34 @@ let
       # whatever scope it lands in.
       ownsConfig =
         sid: sid != null && (builtins.elem sid ownedScopes || ownsConfig (scopeParent.${sid} or null));
+      producerConfigFor = producerConfigs {
+        inherit
+          hostConfigs
+          scopeContexts
+          scopeParent
+          scopeEntityClass
+          ownedScopes
+          ;
+      };
+      # A scope with no config can't resolve what its children exposed to it, and
+      # whatever reads its pool (a descendant inheriting it, another entity) has
+      # a different config. So a deferred value exposed into such a scope is
+      # resolved here, with its producer's config, as a collected one is; one
+      # that also needs an argument only its reader has stays deferred with its
+      # producer's config bound.
+      resolveExposedAtSource =
+        v:
+        if isExposed v && isDeferred v.__exposedValue then
+          if resolvableAtSource v.__exposedValue then
+            map (r: v // { __exposedValue = r; }) (
+              resolveDeferredAt producerConfigFor v.__exposedFrom v.__exposedValue
+            )
+          else
+            [
+              (v // { __exposedValue = bindProducerConfig producerConfigFor v.__exposedFrom v.__exposedValue; })
+            ]
+        else
+          [ v ];
       # Inherit parent scope contexts recursively
       enrichedScopeContexts = lib.genAttrs (builtins.attrNames scopeContexts) (
         scopeId:
@@ -1429,7 +1483,11 @@ let
           let
             scopeImports = scopedClassImports.${scopeId} or { };
             scopeEffects = scopedPipeEffects.${scopeId} or [ ];
-            exposedForScope = allExposed.${scopeId} or { };
+            exposedForScope =
+              if hostConfigs == null || ownedScopes == null || ownsConfig scopeId then
+                allExposed.${scopeId} or { }
+              else
+                lib.mapAttrs (_: builtins.concatMap resolveExposedAtSource) (allExposed.${scopeId} or { });
 
             # A value emitted here may read other quirks: it gets this scope's own
             # piped view of them (localPipeData), bound where it's emitted like
