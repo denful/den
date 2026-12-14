@@ -632,6 +632,25 @@ let
       # in the pipe data.  When null, resolveThunks still resolves
       # pipeline-parametric emits, but config-dependent collected emits are
       # deferred (resolveEntry returns them unchanged).
+      # Scopes that own a config: those instantiated with an output, by an entity
+      # or by a policy's `instantiate` (e.g. a cluster). Their descendants read
+      # theirs; every other scope has no config for a quirk value to read.
+      ownedScopes = lib.concatLists (
+        lib.mapAttrsToList (
+          emitSid: specs:
+          lib.concatMap (
+            spec:
+            let
+              hasOutput = (spec.intoAttr or [ ]) != [ ];
+              entitySid = entityScopeFor scopeByEntity spec;
+            in
+            # An entity's own scope; a policy's instantiate that names no
+            # entity (e.g. a cluster's nixidy env) owns the scope that emitted it.
+            lib.optional hasOutput (if entitySid != null then entitySid else emitSid)
+          ) specs
+        ) (result.state.scopedInstantiates null)
+      );
+
       hostConfigs =
         if !hasAnyConfigThunk then
           null
@@ -752,7 +771,12 @@ let
       };
 
       tempAugmented = assemblePipes {
-        inherit scopeContexts hostConfigs scopeEntityKind;
+        inherit
+          scopeContexts
+          hostConfigs
+          scopeEntityKind
+          ownedScopes
+          ;
         scopeEntityClass = scopeEntityClassMap;
         scopedClassImports = importsForPipes;
         scopedPipeEffects = result.state.scopedPipeEffects null;
@@ -763,7 +787,12 @@ let
       drainedClassImportsRaw = drained.classImports;
 
       augmentedScopeContexts = assemblePipes {
-        inherit scopeContexts hostConfigs scopeEntityKind;
+        inherit
+          scopeContexts
+          hostConfigs
+          scopeEntityKind
+          ownedScopes
+          ;
         scopeEntityClass = scopeEntityClassMap;
         scopedClassImports = drainedClassImportsRaw;
         scopedPipeEffects = result.state.scopedPipeEffects null;
@@ -792,6 +821,7 @@ let
         # Each parent scope's entity class, so a spawned node resolves a value
         # from it with its producer's config route (#884).
         scopeEntityClass = result.state.scopeEntityClass or (_: { });
+        inherit ownedScopes;
       };
       # Recursive: a nested complex forward inside a spawned node resolves its
       # source via this SAME threaded primitive (not an isolated pipeline), so

@@ -145,6 +145,7 @@ in
         scopeParent = mergedScopeParent;
         scopeEntityKind = parentState.scopeEntityKind;
         scopeEntityClass = mergedScopeEntityClass;
+        ownedScopes = parentState.ownedScopes or null;
         inherit hostConfigs;
         finalSpawn = true;
       });
