@@ -292,7 +292,7 @@ let
                   quirkArg = lib.findFirst (k: (den.quirks or { }) ? ${k}) null (builtins.attrNames thunkArgs);
                   unbound = builtins.filter (k: ctx ? ${k} && !((v.__boundArgs or { }) ? ${k})) required;
                   checked =
-                    if emitted && quirkArg != null then
+                    if emitted && quirkArg != null && !(v.__boundArgs ? ${quirkArg}) then
                       throw "den: ${source} takes the quirk '${quirkArg}' as an argument; a quirk value can't read another quirk. Read both where they're consumed."
                     else if emitted && unbound != [ ] then
                       throw "den: ${source} needs '${builtins.head unbound}', which isn't bound where it was emitted."
