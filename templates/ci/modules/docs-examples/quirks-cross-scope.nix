@@ -442,9 +442,85 @@ let
       host = builtins.fromJSON ice.environment.etc."ports.json".text;
       user = builtins.fromJSON ice.users.users.alice.description;
     };
+  # A kind used only with `resolve.to`: a fleet resolves and instantiates
+  # igloo and iceberg and emits "from-fleet"; iceberg emits "from-iceberg".
+  # igloo collects with `pred` and reports what it got.
+  fleetCollect =
+    pred:
+    (host (plain [
+      (
+        { den, lib, ... }:
+        let
+          inherit (den.lib.policy) pipe resolve instantiate;
+        in
+        {
+          den.default.nixos.system.stateVersion = "25.11";
+          den.hosts.x86_64-linux.igloo = { };
+          den.hosts.x86_64-linux.iceberg = { };
+          den.quirks.q.description = "Probe";
+          den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
+          den.policies.fleet-hosts =
+            { fleet, ... }:
+            lib.concatMap
+              (
+                n:
+                let
+                  h = den.hosts.x86_64-linux.${n};
+                in
+                [
+                  (resolve.to "host" { host = h; })
+                  (instantiate h)
+                ]
+              )
+              [
+                "igloo"
+                "iceberg"
+              ];
+          den.aspects.fleet-values.q = [ "from-fleet" ];
+          den.schema.flake.includes = [ den.policies.to-fleet ];
+          den.schema.fleet.includes = [
+            den.policies.fleet-hosts
+            den.aspects.fleet-values
+          ];
+          # The fleet instantiates the hosts, so skip the default outputs.
+          den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+          den.aspects.iceberg.q = [ "from-iceberg" ];
+          den.policies.pull = { host, ... }: [ (pipe.from "q" [ (pipe.collectAll pred) ]) ];
+          den.aspects.igloo = {
+            includes = [ den.policies.pull ];
+            nixos =
+              { q, ... }:
+              {
+                environment.etc."q.json".text = builtins.toJSON q;
+              };
+          };
+        }
+      )
+    ]) "igloo").environment.etc."q.json".text;
 in
 {
   flake.tests.docs-quirks-cross-scope = {
+    # Any kind counts, even one used only with `resolve.to`: a required
+    # `fleet` reaches the fleet (not the hosts, which only inherit it); an
+    # optional one selects nothing.
+    test-predicate-fleet-kind = {
+      expr = {
+        required = builtins.fromJSON (fleetCollect ({ fleet, ... }: true));
+        optional = builtins.fromJSON (
+          fleetCollect (
+            {
+              fleet ? null,
+              ...
+            }:
+            true
+          )
+        );
+      };
+      expected = {
+        required = [ "from-fleet" ];
+        optional = [ ];
+      };
+    };
     # Only a required argument naming the scope's own kind selects scopes.
     test-predicate-required-kind = {
       expr = {

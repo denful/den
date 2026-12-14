@@ -349,11 +349,13 @@ pipe.collect ({ host, ... }: true)
 ```
 
 Entity kind filtering is automatic: a scope is considered only when its
-**own** entity kind is among the predicate's required args. `({ host, ... }: …)`
-matches host scopes and never user scopes, even though a user scope's context
-also holds `host`. A kind named only with a default (`{ host ? null, ... }`)
-selects nothing; optional args after a required kind are extra context. A
-predicate with no entity args (`_: true`) matches no entity scope, so the scope
+**own** kind is among the predicate's required args. Any kind counts, including
+one used only with `resolve.to`: `({ fleet, ... }: …)` reaches fleet scopes.
+`({ host, ... }: …)` matches host scopes and never user scopes, even though a
+user scope's context also holds `host`; a kind the scope only inherits doesn't
+select it. A kind named only with a default (`{ host ? null, ... }`) selects
+nothing; optional args after a required kind are extra context. A predicate
+with no kind args (`_: true`) matches no scope that has a kind, so the scope
 keeps only its own values. To collect from several kinds, chain one
 `pipe.collect` or `pipe.collectAll` stage per kind; matches can overlap. See
 [Which scopes a predicate matches](/guides/quirks-cross-scope/#collect-with-provenance).

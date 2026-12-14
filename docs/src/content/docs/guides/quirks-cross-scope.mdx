@@ -144,16 +144,20 @@ The array is `["iceberg:80","igloo:8080"]`. Iceberg shares Igloo’s
 parent and Floe belongs to another system.
 
 <Aside type="caution" title="Which scopes a predicate matches">
-A scope matches only when the predicate names the scope's own entity kind as a
-required argument: `{ host, ... }: true` matches host scopes. A user scope's
-`host` binding doesn't make it a host scope, and a kind named only with a
-default, as in `{ host ? null, ... }: true`, selects nothing.
+A scope matches only when the predicate names the scope's own kind as a
+required argument: `{ host, ... }: true` matches host scopes. This holds for
+any kind, including one used only with `resolve.to`, such as a fleet:
+`{ fleet, ... }: true` reaches fleet scopes. A kind the scope only inherits
+doesn't select it: a user scope's `host` binding doesn't make it a host scope,
+and a host under a fleet isn't a fleet scope. A kind named only with a
+default, as in `{ host ? null, ... }: true` or `{ fleet ? null, ... }: true`,
+selects nothing.
 
 Optional arguments are still useful after a required kind, as extra context or
 defaults: `{ host, user ? null, ... }` matches host scopes, where `user` is
 `null`. They don't select scopes. A predicate that names no kind, such as
-`_: true` or `{ ... }: true`, matches no entity scope; it isn't "match
-everything", and the receiver keeps only its own values.
+`_: true` or `{ ... }: true`, matches no scope that has a kind; it isn't
+"match everything", and the receiver keeps only its own values.
 </Aside>
 
 To collect from more than one kind, use one stage per kind. Their results are
