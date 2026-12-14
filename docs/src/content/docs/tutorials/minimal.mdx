@@ -114,6 +114,17 @@ builds anywhere. Replace those lines with your machine's real filesystem and
 boot settings before you switch to it.
 </Aside>
 
+**How the files work**
+
+- `flake.nix` uses import-tree to load the Nix files in `modules/`. It returns
+  `config.flake` as the flake outputs.
+- `modules/den.nix` is the file shown above. Den uses the names `igloo` and
+  `tux` to find their aspects.
+- `modules/nh.nix` adds an `igloo` package that wraps `nh` for the host.
+
+See the [template source](https://github.com/denful/den/tree/main/templates/minimal)
+for the complete files.
+
 To add more, edit `den.aspects.igloo` or add new `.nix` files under `modules/`.
 The template loads every file in that folder. For Home Manager, start from the
 [Default template](/tutorials/default/) instead.
