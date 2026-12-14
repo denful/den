@@ -453,10 +453,13 @@ config-dependent thunks.
   home-manager config, even when consumed in the host's `nixos` module. The
   same holds for a value collected from another host and read in a spawned node
   (a host's `homeManager` projected onto a user), and for a user's value exposed
-  to its host and collected by another host. That last case is one hop, from
-  the user to its host to the collecting host; the guarantee doesn't cover
-  module arguments that only the reading module provides, or a value the host
-  exposes again from its own scope. A host's own value read in a
+  to its host and collected by another host. It also holds for a value passed
+  on into a scope with no config of its own (a fleet) and read by a host
+  through that scope's pool or a broadcast, including values a relaying host
+  combined with `append` or `fold`: each keeps its producer, and what the
+  relaying host added stays the host's. A value that also takes a module
+  argument only the reader has (such as `pkgs`) gets that argument from the
+  reader, with `config` still bound to the producer. A host's own value read in a
   spawned node uses the host's config when a host-level pipe binds the quirk at
   the host (`pipe.from "tags" [ ]`); without that binding, `host-aspects`
   projects the emission onto the user, which emits it in its own context and

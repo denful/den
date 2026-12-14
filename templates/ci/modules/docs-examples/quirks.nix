@@ -541,9 +541,89 @@ let
       )
     ]).home-manager.users.tux.home.sessionVariables.TAGS;
 
+  # A value passed on past its first parent: iceberg exposes its value to a
+  # fleet (a scope with no config of its own), which broadcasts it to igloo.
+  # Hostnames come from the hostname battery, so producer and reader differ.
+  relayed =
+    icebergValue:
+    (iglooOf [
+      (
+        { den, lib, ... }:
+        let
+          inherit (den.lib.policy) pipe resolve instantiate;
+        in
+        {
+          den.default.nixos.system.stateVersion = "25.11";
+          den.default.includes = [ den.batteries.hostname ];
+          den.hosts.x86_64-linux.igloo = { };
+          den.hosts.x86_64-linux.iceberg = { };
+          den.quirks.tags.description = "Tags";
+          den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
+          den.policies.fleet-hosts =
+            { fleet, ... }:
+            lib.concatMap
+              (
+                n:
+                let
+                  host = den.hosts.x86_64-linux.${n};
+                in
+                [
+                  (resolve.to "host" { inherit host; })
+                  (instantiate host)
+                ]
+              )
+              [
+                "igloo"
+                "iceberg"
+              ];
+          den.policies.to-igloo =
+            {
+              fleet,
+              host ? null,
+              ...
+            }:
+            lib.optional (host == null) (
+              pipe.from "tags" [ (pipe.broadcast ({ host, ... }: host.name == "igloo")) ]
+            );
+          den.policies.share = { host, ... }: [ (pipe.from "tags" [ pipe.expose ]) ];
+          den.schema.flake.includes = [ den.policies.to-fleet ];
+          den.schema.fleet.includes = [
+            den.policies.fleet-hosts
+            den.policies.to-igloo
+          ];
+          # The fleet instantiates the hosts, so skip the default outputs.
+          den.schema.flake-system.excludes = [ den.policies.system-to-os-outputs ];
+          den.aspects.iceberg = {
+            includes = [ den.policies.share ];
+            tags = icebergValue;
+          };
+          den.aspects.igloo.nixos =
+            { tags, ... }:
+            {
+              environment.etc."tags".text = lib.concatStringsSep "," tags;
+            };
+        }
+      )
+    ]).environment.etc."tags".text;
+
 in
 {
   flake.tests.docs-quirks = {
+    # A value relayed through a fleet keeps its producer's config; one that
+    # also takes `pkgs` gets `pkgs` from the reader and `config` from the
+    # producer.
+    test-producer-config-relayed-through-fleet = {
+      expr = {
+        relayed = relayed ({ config, ... }: [ "host:${config.networking.hostName}" ]);
+        readerArgument = relayed (
+          { config, pkgs, ... }: [ "${pkgs.hello.pname}@${config.networking.hostName}" ]
+        );
+      };
+      expected = {
+        relayed = "host:iceberg";
+        readerArgument = "hello@iceberg";
+      };
+    };
     # Bound at the host, a host's own value read in a spawned node uses the
     # host's config; unbound, host-aspects projects the emission onto the
     # user, which reads the user's config.

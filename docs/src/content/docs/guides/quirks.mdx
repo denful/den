@@ -514,10 +514,15 @@ On `igloo`, `networking.firewall.allowedTCPPorts` is `[ 2222 ]`. With
 That includes a value collected from another host and read in a spawned node,
 such as a host's `homeManager` projected onto a user with
 [`host-aspects`](/reference/batteries/host-aspects/), and a user's value exposed
-to its host and collected by another host, in that one hop. It doesn't cover
-module arguments that only the reading module provides, or a value the host
-exposes again from its own scope. A host's own value read in a spawned
-node uses the host's config when a host-level pipe binds the quirk at the host,
+to its host and collected by another host. It also holds for a value passed
+on into a scope with no config of its own, such as a fleet, and read by a host
+from there, through the fleet's pool or a broadcast. If a host in between
+combined values with `append` or `fold` before passing them on, each value
+keeps its own producer, and what that host added stays the host's. A value
+that also takes a module argument only the reader has, such as `pkgs`, gets
+that argument from the reader, but its `config` is still the producer's. A
+host's own value read in a spawned node uses the host's config when a
+host-level pipe binds the quirk at the host,
 as in `pipe.from "tags" [ ]`. Without that binding, `host-aspects` projects the
 value's emission onto the user, which emits it in its own context, so it reads
 the user's config.
