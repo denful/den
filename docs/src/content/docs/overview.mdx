@@ -76,6 +76,19 @@ in [Kubernetes from a NixOS fleet](/tutorials/case-study-kubernetes/).
 - You build with the commands you already use, such as `nixos-rebuild`.
 - Den works with or without flakes, and with or without flake-parts.
 
+## Library and framework
+
+Most of these docs use Den as a framework. It ships schemas for hosts, users
+and homes, policies that connect them, and batteries for Home Manager, hjem,
+nix-maid, WSL and common host and user patterns. It builds each host or home
+into `nixosConfigurations`, `darwinConfigurations` or `homeConfigurations`.
+
+Underneath is a library, `inputs.den.lib`, that composes aspects for any Nix
+module system, such as [Terranix](/tutorials/terranix-demo/) or
+[nvf](/tutorials/nvf-standalone/), on its own or next to your hosts.
+[Library or framework](/explanation/library-vs-framework/) explains the layers
+and when to use each.
+
 ## Ideas the rest of the docs build on
 
 - **[Entities](/explanation/entities/)** are what you declare, such as
