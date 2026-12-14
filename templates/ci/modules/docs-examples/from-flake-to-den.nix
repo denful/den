@@ -77,10 +77,11 @@ let
         }
       )
     ]).flake.nixosConfigurations.igloo.config;
-  legacy =
+  legacyWith =
+    file:
     (evaluate inputs [
       starter
-      ./_from-flake-to-den/modules/legacy.nix
+      file
       (
         { den, ... }:
         {
@@ -93,6 +94,8 @@ let
         }
       )
     ]).flake.nixosConfigurations.igloo.config;
+  legacy = legacyWith ./_from-flake-to-den/modules/legacy.nix;
+  legacyByName = legacyWith ./_from-flake-to-den/modules/legacy-by-name.nix;
   extracted =
     (evaluate inputs [
       starter
@@ -173,6 +176,23 @@ in
         homeGit = legacy.home-manager.users.tux.home.sessionVariables.LEGACY_GIT;
         group = builtins.elem "audio" legacy.users.users.tux.extraGroups;
         account = legacy.users.users.tux.isNormalUser;
+      };
+      expected = {
+        hardware = "hardware";
+        networking = "network";
+        homeGit = "yes";
+        group = true;
+        account = true;
+      };
+    };
+    # The form the page prints: one import-tree call per host and user name.
+    test-legacy-import-tree-by-name = {
+      expr = {
+        hardware = legacyByName.environment.etc.from-hardware.text;
+        networking = legacyByName.environment.etc.from-networking.text;
+        homeGit = legacyByName.home-manager.users.tux.home.sessionVariables.LEGACY_GIT;
+        group = builtins.elem "audio" legacyByName.users.users.tux.extraGroups;
+        account = legacyByName.users.users.tux.isNormalUser;
       };
       expected = {
         hardware = "hardware";
