@@ -266,6 +266,7 @@ export default defineConfig({
 				SocialIcons: './src/components/SocialIcons.astro',
 				PageFrame: './src/components/PageFrame.astro',
 				Hero: './src/components/Hero.astro',
+				MobileTableOfContents: './src/components/MobileTableOfContents.astro',
 			},
 			plugins: [
 				// A broken cross-reference renders as ordinary text, so nothing on the

@@ -25,6 +25,7 @@ SOFTWARE.
 */
 import TopNavigation from './TopNavigation.astro';
 import MobileMenuToggle from '@astrojs/starlight/components/MobileMenuToggle.astro';
+import MobileMenuFooter from '@astrojs/starlight/components/MobileMenuFooter.astro';
 
 const { hasSidebar } = Astro.locals.starlightRoute;
 ---
@@ -32,7 +33,8 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 <div class="page sl-flex">
 	<header class="header"><slot name="header" /></header>
 	{/* Pages without a sidebar, like the homepage, still get the menu button on
-	   narrow screens. It opens the top navigation links on their own. */}
+	   narrow screens. It opens the top navigation links and the same theme and
+	   GitHub row that docs pages show, in the same place as Starlight's sidebar. */}
 	{
 		(
 			<nav
@@ -72,6 +74,13 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 					<div class="sidebar-content sl-flex">
 						<TopNavigation mobile />
 						{hasSidebar && <slot name="sidebar" />}
+						{
+							!hasSidebar && (
+								<div class="md:sl-hidden">
+									<MobileMenuFooter />
+								</div>
+							)
+						}
 					</div>
 				</sl-sidebar-pane>
 			</nav>
@@ -160,6 +169,67 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 				background-color: var(--sl-color-bg-sidebar);
 				border-inline-end: 1px solid var(--sl-color-hairline-shade);
 			}
+		}
+	}
+
+	/* The narrow-screen menu, the same on the home page and docs pages: the
+	   GitHub and theme row at the top, aligned right, then the top links as a
+	   vertical list in large type. Not the docs sidebar view (see
+	   MobileTableOfContents.astro). */
+	@media (max-width: 71.99rem) {
+		.sidebar-pane:not([data-den-view='sidebar']) :global(div:has(> .mobile-preferences)) {
+			order: -1;
+		}
+		/* Starlight hides this row from 50rem, where its header shows the same
+		   controls; keep it in the menu at every width the menu exists, so the
+		   menu is the same on phones and tablets. */
+		.sidebar-pane :global(div.md\:sl-hidden:has(> .mobile-preferences)) {
+			display: block;
+		}
+		.sidebar-pane :global(.mobile-preferences) {
+			justify-content: flex-end;
+			align-items: center;
+			border-top: 0;
+			padding: 0;
+		}
+		.sidebar-pane :global(.mobile-preferences .social-icons) {
+			margin-inline-end: 0;
+			padding-block: 0;
+		}
+		/* A full-size tap target around the GitHub icon. */
+		.sidebar-pane :global(.mobile-preferences .social-icons a) {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 2.75rem;
+			min-height: 2.75rem;
+		}
+		.sidebar-pane :global(.top-navigation.mobile) {
+			flex-direction: column;
+			align-items: stretch;
+			flex-wrap: nowrap;
+			gap: 0.5rem;
+			border-block-end: 0;
+			padding-block-end: 0;
+			font-size: 1.5rem;
+			font-weight: 700;
+			letter-spacing: -0.02em;
+		}
+		/* #starlight__sidebar, to outrank the sidebar link colours in layout.css. */
+		:global(#starlight__sidebar .top-navigation.mobile a) {
+			display: flex;
+			align-items: center;
+			min-height: 3.5rem;
+			color: var(--den-fg);
+		}
+		:global(#starlight__sidebar .top-navigation.mobile a:hover) {
+			color: var(--sl-color-text-accent);
+		}
+		/* The current section in accent text, as in the wide-screen header. */
+		:global(#starlight__sidebar .top-navigation.mobile a[aria-current]) {
+			color: var(--sl-color-text-accent);
+			font-weight: inherit;
+			box-shadow: none;
 		}
 	}
 </style>

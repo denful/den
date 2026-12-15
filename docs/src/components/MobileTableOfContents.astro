@@ -1,0 +1,119 @@
+---
+// Starlight's mobile "On this page" bar, with a button at its start that opens
+// the docs sidebar. The sidebar is Starlight's own popover (#starlight__sidebar,
+// see PageFrame.astro); this button opens it showing only the docs sidebar,
+// while the header menu button opens it showing the top links.
+import Default from '@astrojs/starlight/components/MobileTableOfContents.astro';
+---
+
+<div class="den-mobile-toc">
+	<button
+		type="button"
+		class="den-sidebar-btn"
+		popovertarget="starlight__sidebar"
+		aria-controls="starlight__sidebar"
+		aria-expanded="false"
+		aria-label="Docs sidebar"
+	>
+		<svg
+			viewBox="0 0 16 16"
+			width="1rem"
+			height="1rem"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.5"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"></rect><path d="M6 2.5v11"></path></svg
+		>
+	</button>
+	<Default />
+</div>
+
+<script>
+	const button = document.querySelector<HTMLButtonElement>('.den-sidebar-btn');
+	const pane = document.getElementById('starlight__sidebar');
+	const menuButton = document.querySelector<HTMLButtonElement>('.sl-menu-button');
+	if (button && pane) {
+		// Which part of the shared popover to show: set before the popover opens.
+		button.addEventListener('click', () => {
+			if (!pane.matches(':popover-open')) pane.dataset.denView = 'sidebar';
+		});
+		menuButton?.addEventListener('click', () => {
+			if (!pane.matches(':popover-open')) pane.dataset.denView = 'nav';
+		});
+		pane.addEventListener('toggle', (event) => {
+			const open = (event as ToggleEvent).newState === 'open';
+			const fromButton = pane.dataset.denView === 'sidebar';
+			button.setAttribute('aria-expanded', String(open && fromButton));
+			if (open && fromButton) {
+				// Start keyboard users at the current page in the sidebar.
+				const target =
+					pane.querySelector<HTMLElement>('sl-sidebar-state-persist [aria-current="page"]') ??
+					pane.querySelector<HTMLElement>('sl-sidebar-state-persist a, sl-sidebar-state-persist summary');
+				target?.focus();
+			}
+			if (!open) {
+				// The page behind the popover is inert while it is open, so return
+				// focus to the button once it has closed.
+				if (fromButton) requestAnimationFrame(() => button.focus());
+				delete pane.dataset.denView;
+			}
+		});
+	}
+</script>
+
+<style>
+	.den-sidebar-btn {
+		position: fixed;
+		z-index: calc(var(--sl-z-index-toc) + 1);
+		top: calc(var(--sl-nav-height) - 1px + (var(--sl-mobile-toc-height) - 2rem) / 2);
+		inset-inline-start: 1rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		border: 1px solid var(--den-line);
+		border-radius: 0.5rem;
+		background: var(--sl-color-black);
+		color: var(--den-fg);
+		cursor: pointer;
+	}
+	/* A 44px hit area around the 2rem square, without changing how it looks.
+	   The inset is measured from inside the 1px border. */
+	.den-sidebar-btn::before {
+		content: '';
+		position: absolute;
+		inset: calc(-0.375rem - 1px);
+	}
+	.den-sidebar-btn:hover,
+	.den-sidebar-btn[aria-expanded='true'] {
+		color: var(--den-accent);
+		border-color: var(--den-accent);
+	}
+	/* Room for the button at the start of the bar. */
+	.den-mobile-toc :global(#starlight__on-this-page--mobile) {
+		padding-inline-start: calc(1rem + 2rem + 0.5rem);
+	}
+</style>
+
+<style is:global>
+	/* Below 72rem the sidebar is a popover shared by two buttons. On pages with
+	   this bar, the header menu button shows the top links and the theme and
+	   GitHub row, as on the home page, and the sidebar button shows the docs sidebar, opening under the bar
+	   so the button stays in place. Pages without the bar keep Starlight's menu. */
+	@media (max-width: 71.99rem) {
+		:root:has(.den-sidebar-btn) #starlight__sidebar:not([data-den-view='sidebar']) sl-sidebar-state-persist {
+			display: none;
+		}
+		#starlight__sidebar[data-den-view='sidebar'] .top-navigation.mobile,
+		#starlight__sidebar[data-den-view='sidebar'] .mobile-preferences {
+			display: none;
+		}
+		#starlight__sidebar[data-den-view='sidebar'] {
+			inset-block-start: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));
+		}
+	}
+</style>
