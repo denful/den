@@ -17,11 +17,11 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.attributes.firewall.description = "Firewall port declarations";
+      den.attributes.openPorts.description = "TCP ports to open";
 
       den.aspects.nginx = {
         nixos.services.nginx.enable = true;
-        firewall.ports = [
+        openPorts = [
           80
           443
         ];
@@ -29,15 +29,13 @@ let
 
       den.aspects.postgres = {
         nixos.services.postgresql.enable = true;
-        firewall.ports = [ 5432 ];
+        openPorts = 5432;
       };
 
       den.aspects.networking.nixos =
-        { firewall, ... }:
+        { openPorts, ... }:
         {
-          networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan (
-            lib.concatMap (f: f.ports or [ ]) firewall
-          );
+          networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan openPorts;
         };
 
       den.aspects.igloo.includes = [

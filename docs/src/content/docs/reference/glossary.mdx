@@ -319,7 +319,7 @@ An entity related to a policy instance by its firing scope. For exclusion, the r
 <dt id="route"><strong>route</strong></dt>
 <dd>
 
-A policy effect that takes content already collected for a class or Den attribute and delivers it to a target class. A route can name a receiver and a destination option path.
+A policy effect that takes content already collected for a class and delivers it to a target class. A route that names a Den attribute is refused; Den attribute values move through pipes. A route can name a receiver and a destination option path.
 
 [Policy effects](/reference/policies/), [Crossing Scopes](/explanation/crossing-scopes/)
 
@@ -334,7 +334,7 @@ A policy effect that takes content already collected for a class or Den attribut
 <dt id="config-thunk"><strong>config thunk</strong></dt>
 <dd>
 
-A Den attribute value that needs evaluated configuration. Den evaluates the function with the producer's configuration when that configuration is available.
+A Den attribute value that is a function taking an argument its scope doesn't supply, such as `config` or `pkgs`. Den calls it later, inside the module system, with the producer's configuration.
 
 [Config-dependent thunks](/explanation/attributes-and-pipes/#config-dependent-thunks)
 
@@ -472,7 +472,7 @@ A request that the resolution pipeline handles. A policy can return effects to a
 <dt id="functor"><strong>functor</strong></dt>
 <dd>
 
-A Nix attribute set with a `__functor` function that makes the set callable. Den uses callable aspects and batteries so they can accept arguments while exposing attributes.
+A Nix attribute set with a `__functor` function that makes the set callable. Den uses callable aspects and batteries so they can accept arguments while still exposing their keys.
 
 [Aspects & Functors](/explanation/aspects/)
 

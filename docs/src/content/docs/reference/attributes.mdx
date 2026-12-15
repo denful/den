@@ -86,7 +86,7 @@ value that reads `config` once it's resolved, and a value collected or
 broadcast from another scope at its source. In a spawned node, a typed value is
 checked with its producer's config like anywhere else. Values a pipe stage
 makes (`transform`, `fold`, `for`, `append`) are new results and aren't
-checked. Without a `type`, an attribute behaves as before.
+checked. Without a `type`, values are not checked.
 
 ```nix
 # Partial. Add to a Den module taking { lib, ... }.
@@ -115,7 +115,7 @@ categories:
 
 | Key matches | Category | What happens |
 |---|---|---|
-| A name registered in `den.attributes` | Pipe key | Collected as pipe data |
+| A name registered in `den.attributes` | Attribute key | Collected as attribute data |
 | A name registered in `den.classes` (or the target class) | Class key | Emitted as class module |
 | A nested aspect (its value carries a class/pipe/structural key) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
 | None of the above | Unregistered class key | Falls through to class (backwards compat) |
@@ -136,26 +136,33 @@ Any aspect can emit data for a Den attribute by setting a key with its name:
 
 ```nix
 den.aspects.nginx = {
-  firewall = { ports = [ 80 443 ]; };
+  openPorts = { tcp = [ 80 443 ]; };
 };
 ```
 
+Here `openPorts` is the Den attribute and the attrset `{ tcp = [ 80 443 ]; }`
+is one value emitted for it; `tcp` is an ordinary key inside that value.
+
 Values can be attrsets, lists, or any Nix value. A list is flattened one
-level: if a producer emits `[a, b]`, each element is a separate entry in the
+level: if a producer emits `[ a b ]`, each element is a separate entry in the
 pool, while `[ [ a b ] ]` stays one entry.
 
-Function values are interpreted, not carried:
+Den handles each entry after that flattening. A function entry is
+interpreted, not carried:
 
-- a function whose arguments are all bound in the scope (`{ host, ... }:`,
-  or one taking no named arguments such as `_:` or `final: prev:`) is
-  **called** with the scope context, and its result is the value. On a host
-  `igloo`, `{ host, ... }: host.name` contributes `"igloo"`;
-- a function asking for anything else (`config`, `pkgs`, ...) is a
+- a function whose arguments are all bound in the scope, apart from `lib`
+  (`{ host, ... }:`, or one taking no named arguments such as `_:` or
+  `final: prev:`), is **called** with the scope context. Its result is the
+  value; a list result is flattened one level, and its elements are kept as
+  they are, functions included. On a host `igloo`, `{ host, ... }: host.name`
+  contributes `"igloo"`;
+- a function taking any other argument (`config`, `pkgs`, ...) is a
   [config-dependent thunk](#config-dependent-thunks).
 
-To deliver a function itself (an overlay, a helper), wrap it:
-`_: [ overlay ]`. A bare `final: prev:` overlay would be called with the
-scope context and break.
+So to deliver a function itself (an overlay, a helper), wrap it:
+`_: [ overlay ]` is called and yields the entry `overlay`, which isn't called
+again. A bare `final: prev:` overlay, alone or as an element of a list, would
+be called with the scope context and break.
 
 <span id="consuming-quirk-data"></span>
 
@@ -165,9 +172,9 @@ Class modules receive attribute data by naming the attribute in their function
 arguments, alongside regular module args:
 
 ```nix
-nixos = { firewall, lib, config, ... }: {
+nixos = { openPorts, lib, ... }: {
   networking.firewall.allowedTCPPorts =
-    lib.concatMap (f: f.ports or []) firewall;
+    lib.concatMap (p: p.tcp or [ ]) openPorts;
 };
 ```
 
@@ -199,8 +206,8 @@ den.policies.my-pipe = { host, ... }:
 
 ### `pipe.from pipeName stages`
 
-Create a pipe effect targeting the named attribute. `pipeName` can be a string
-or an attribute ref (`den.attributes.firewall`). `stages` is a list of pipe stages
+Create a pipe effect for the named Den attribute. `pipeName` is the
+attribute's name, as a string or a ref (`den.attributes.firewall`). `stages` is a list of pipe stages
 applied sequentially.
 
 ```nix
@@ -262,15 +269,15 @@ pipe.append { name = "default"; }
 ### `pipe.for fn`
 
 Replace the entire list. The function receives the full list and must return
-a new **list**; returning an attribute set fails with
+a new **list**; returning an attrset fails with
 `expected a list but found a set`, so wrap it as `[ x ]`.
 
 A scope may have only one `pipe.from` effect with a `pipe.for` for a given
-pipe, whether the effects come from one policy or several. A second one
+attribute, whether the effects come from one policy or several. A second one
 throws `den: multiple pipe.for on '<pipe>' in scope '<scope>' from policies: <names>`.
 Two `pipe.for` stages inside one `pipe.from` list apply in order like any
 other stages. While one effect carries a `pipe.for`, the scope's other
-untargeted effects on that pipe are skipped and that effect supplies the
+untargeted effects on that attribute are skipped and that effect supplies the
 result.
 
 ```nix
@@ -299,9 +306,9 @@ flowchart LR
 
 ### `pipe.as targetPipeName`
 
-Rename pipe output. Data from the source pipe is delivered under
-`targetPipeName` instead. The target must be a different pipe than the
-source -- self-targeting throws an error.
+Deliver a pipe's output under another Den attribute. Data from the source
+attribute is delivered under `targetPipeName` instead. The target must be a
+different attribute than the source -- self-targeting throws an error.
 
 ```nix
 pipe.from "http-backends" [
@@ -371,7 +378,7 @@ nothing; optional args after a required kind are extra context. A predicate
 with no kind args (`_: true`) matches no scope that has a kind, so the scope
 keeps only its own values. To collect from several kinds, chain one
 `pipe.collect` or `pipe.collectAll` stage per kind; matches can overlap. See
-[Which scopes a predicate matches](/guides/cross-scope-pipes/#collect-with-provenance).
+[Which scopes a predicate matches](/guides/cross-scope-pipes/#lateral-pipecollect).
 
 `pipe.collect` is non-terminal — transform stages can follow it:
 
@@ -401,7 +408,7 @@ every host, for example `tux@igloo` and `tux@iceberg`.
 
 Push the broadcasting scope's pipe value to **every other scope** whose context
 matches the predicate — fleet-wide, not just siblings or parents. The push
-dual of `pipe.expose` (which routes up to the parent). Receivers read the pipe
+dual of `pipe.expose` (which routes up to the parent). Receivers read the attribute
 normally; broadcast values are merged into their pool.
 
 ```nix
@@ -423,7 +430,7 @@ pipe.from "peer-dev" [ (pipe.broadcast ({ user, ... }: true)) ]
   it (the broadcaster's transforms already did).
 - **Config-dependent thunks** are resolved eagerly against the *source* scope's
   producer config when they cross hosts, exactly like `pipe.collect`.
-- **Isolated per pipe name** — broadcasting one attribute never leaks into another.
+- **Isolated per attribute** — broadcasting one attribute never leaks into another.
 
 ### `pipe.to aspects`
 
@@ -459,8 +466,10 @@ A local value `"local"` on `igloo` arrives as
 
 ## Config-dependent thunks
 
-Attribute values that are functions taking `{ config, ... }` are detected as
-config-dependent thunks.
+A config-dependent thunk is an attribute value that is a function taking an
+argument its scope doesn't supply, such as `config` or `pkgs` (`lib` is always
+supplied). Den doesn't call it during resolution; it calls it later, inside
+the module system, where that argument exists.
 
 - **Producer config**: `config` is the config of the class and scope that
   *produced* the value, not the consumer's. A host-produced value reads the
@@ -475,8 +484,8 @@ config-dependent thunks.
   relaying host added stays the host's. A value that also takes a module
   argument only the reader has (such as `pkgs`) gets that argument from the
   reader, with `config` still bound to the producer. A host's own value read in a
-  spawned node uses the host's config when a host-level pipe binds the attribute at
-  the host (`pipe.from "tags" [ ]`); without that binding, `host-aspects`
+  spawned node uses the host's config when a host-scope pipe policy names the
+  attribute (`pipe.from "tags" [ ]`); without that policy, `host-aspects`
   projects the emission onto the user, which emits it in its own context and
   reads the user's config.
 - **Nested classes**: a producer in a nested class (home-manager) also

@@ -88,7 +88,9 @@ let
 
       den.aspects.docker = {
         nixos.virtualisation.docker.enable = true;
-        persist.directories = [ "/var/lib/docker" ];
+        persist = {
+          directories = [ "/var/lib/docker" ];
+        };
       };
       den.aspects.ssh = {
         nixos.services.openssh.enable = true;
@@ -97,12 +99,16 @@ let
           files = [ "/etc/machine-id" ];
         };
       };
-      den.aspects.editor.persistHome.directories = [
-        ".config/VSCodium"
-        ".vscode-oss"
-      ];
+      den.aspects.editor.persistHome = {
+        directories = [
+          ".config/VSCodium"
+          ".vscode-oss"
+        ];
+      };
 
-      den.aspects.system-persistence.persist.directories = [ "/var/lib/nixos" ];
+      den.aspects.system-persistence.persist = {
+        directories = [ "/var/lib/nixos" ];
+      };
       den.aspects.system-persistence.nixos =
         { persist, ... }:
         {

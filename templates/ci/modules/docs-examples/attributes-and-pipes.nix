@@ -68,9 +68,52 @@ let
           };
       };
     };
+
+  # "Use data during resolution": an aspect function chooses an include from
+  # the pool.
+  duringResolution =
+    withWeb:
+    { den, lib, ... }:
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.hosts.x86_64-linux.igloo = { };
+      den.attributes.requestedPorts.description = "TCP ports requested by features";
+
+      den.aspects.web.requestedPorts = [
+        80
+        443
+      ];
+      den.aspects.audit.nixos.environment.etc."port-audit".text = "ports requested";
+
+      den.aspects.igloo.includes = lib.optional withWeb den.aspects.web ++ [
+        (
+          { requestedPorts, ... }:
+          {
+            includes = lib.optional (requestedPorts != [ ]) den.aspects.audit;
+          }
+        )
+      ];
+    };
+  etcOf =
+    modules:
+    (lib.evalModules {
+      specialArgs = { inherit inputs; };
+      modules = [ inputs.den.flakeModule ] ++ modules;
+    }).config.flake.nixosConfigurations.igloo.config.environment.etc;
 in
 {
   flake.tests.docs-attributes-and-pipes = {
+    test-aspect-function-reads-pool = {
+      expr = map (withWeb: (etcOf [ (duringResolution withWeb) ]) ? "port-audit") [
+        true
+        false
+      ];
+      expected = [
+        true
+        false
+      ];
+    };
+
     test-local-producers = {
       expr = ports [ local ];
       expected = [

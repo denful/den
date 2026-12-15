@@ -25,33 +25,31 @@ adapting an example to an existing machine.
 
 ## Quick start: firewall ports
 
-Declare an attribute in `den.attributes`, emit values on that key from any producer
-aspect, and read the combined list as a function argument in a consumer class
-module:
+Declare an attribute in `den.attributes`, emit values for it from any producer
+aspect by setting a key with the attribute's name, and read the combined list
+as a function argument in a consumer class module:
 
 ```nix
 { den, lib, ... }:
 {
   den.default.nixos.system.stateVersion = "25.11";
   den.hosts.x86_64-linux.igloo = { };
-  den.attributes.firewall.description = "Firewall port declarations";
+  den.attributes.openPorts.description = "TCP ports to open";
 
   den.aspects.nginx = {
     nixos.services.nginx.enable = true;
-    firewall.ports = [ 80 443 ];
+    openPorts = [ 80 443 ];
   };
 
   den.aspects.postgres = {
     nixos.services.postgresql.enable = true;
-    firewall.ports = [ 5432 ];
+    openPorts = 5432;
   };
 
   den.aspects.networking.nixos =
-    { firewall, ... }:
+    { openPorts, ... }:
     {
-      networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan (
-        lib.concatMap (f: f.ports or [ ]) firewall
-      );
+      networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan openPorts;
     };
 
   den.aspects.igloo.includes = [
@@ -64,8 +62,16 @@ module:
 
 In `nixosConfigurations.igloo.config`, `networking.firewall.allowedTCPPorts` is
 `[ 80 443 5432 ]`. Same-scope aggregation needs no pipe policy. If `igloo`
-includes only `den.aspects.networking` with no producers, `firewall` is `[ ]`
+includes only `den.aspects.networking` with no producers, `openPorts` is `[ ]`
 and `allowedTCPPorts` is `[ ]`.
+
+<Aside type="caution">
+Declare the attribute before you emit it. An aspect key that isn't registered
+in `den.attributes` or `den.classes` is treated as a class module for a class
+of that name. A forgotten declaration or a misspelt name therefore turns
+`openPorts = [ 80 443 ];` into content no consumer receives, without an error,
+unless `den.schema.aspect.isStrict` is set, which refuses the undeclared key.
+</Aside>
 
 <span id="give-a-quirk-a-type"></span>
 
@@ -137,7 +143,7 @@ reads the user's pool, not the host's.
 | `tux` | `tux.homeManager` (or `tux.nixos`) | `tux`'s values | Same scope (add `den.schema.host.includes = [ den.batteries.user-aspects ];` for `tux.nixos` to avoid the transition warning) |
 | `tux` | `igloo.nixos` | `[ ]` | User values stay in the user scope unless exposed |
 | `alice` | `tux.homeManager` | `[ ]` | Sibling scopes are isolated |
-| `igloo` | `tux.homeManager` | `[ ]`, unless a host policy binds the pipe or broadcasts it | Host values do not flow down by default |
+| `igloo` | `tux.homeManager` | `[ ]`, unless a host-scope pipe policy names the attribute or broadcasts it | Host values do not flow down by default |
 
 ```mermaid
 flowchart TB
@@ -155,7 +161,7 @@ flowchart TB
     AP[("alice pool")]
   end
   TP -- "pipe.expose (user-scope policy)" --> HP
-  HP -. "host-scope pipe.from, when tux binds nothing on q" .-> TP
+  HP -. "host-scope pipe.from, when tux has no q of its own" .-> TP
   TP x-- "isolated: siblings never see each other" --x AP
 ```
 
@@ -215,10 +221,12 @@ add a user-scope policy with `pipe.expose`:
 `igloo`'s `/etc/host-q` now holds `["from-alice","from-igloo","from-tux"]`: its
 own value plus every exposing user's.
 
-**An unbound user inherits a pipe-bound host's pool.** When a host-scope pipe
-policy binds `q`, any user scope that binds nothing of its own on `q` (no local
-emit, exposed value, broadcast, or user-scope policy on `q`) inherits the
-host's pool:
+**A user with no `q` of its own reads the host's pool when a host-scope pipe
+policy names `q`.** The policy can be a `pipe.from "q"` with no stages at all.
+A user scope with nothing of its own on `q` (no local emit, exposed value,
+broadcast, or user-scope policy on `q`) then receives the host's pool instead
+of an empty list. A user scope that does have its own `q` values reads only
+those; the host's pool isn't added to them:
 
 ```nix
 # Partial. Adds to the scoping module above.
@@ -236,8 +244,8 @@ emits `q = "from-tux"`, `tux`'s `TUX_Q` is `["from-tux"]` and `igloo`'s value
 is not inherited. When a user needs both its own `q` and the host's values,
 push the host values explicitly with
 [`pipe.broadcast`](/guides/cross-scope-pipes/#fleet-wide-pipebroadcast) (which
-delivers even to a user that binds `q` locally), copy them to a second attribute
-with `pipe.as` **and** bind that second attribute with a host `pipe.from` policy
+delivers even to a user that has its own `q` values), copy them to a second
+attribute with `pipe.as` **and** name that second attribute in a host `pipe.from` policy
 (for example `(pipe.from "host-q" [ ])`), or read the data from `host` directly.
 
 ## Shape the pool with a pipe policy
@@ -530,8 +538,8 @@ keeps its own producer, and what that host added stays the host's. A value
 that also takes a module argument only the reader has, such as `pkgs`, gets
 that argument from the reader, but its `config` is still the producer's. A
 host's own value read in a spawned node uses the host's config when a
-host-level pipe binds the attribute at the host,
-as in `pipe.from "tags" [ ]`. Without that binding, `host-aspects` projects the
+host-scope pipe policy names the attribute,
+as in `pipe.from "tags" [ ]`. Without that policy, `host-aspects` projects the
 value's emission onto the user, which emits it in its own context, so it reads
 the user's config.
 

@@ -102,15 +102,15 @@ for that setup.
 
   den.aspects.docker = {
     nixos.virtualisation.docker.enable = true;
-    persist.directories = [ "/var/lib/docker" ];
+    persist = { directories = [ "/var/lib/docker" ]; };
   };
   den.aspects.ssh = {
     nixos.services.openssh.enable = true;
     persist = { directories = [ "/etc/ssh" ]; files = [ "/etc/machine-id" ]; };
   };
-  den.aspects.editor.persistHome.directories = [ ".config/VSCodium" ".vscode-oss" ];
+  den.aspects.editor.persistHome = { directories = [ ".config/VSCodium" ".vscode-oss" ]; };
 
-  den.aspects.system-persistence.persist.directories = [ "/var/lib/nixos" ];
+  den.aspects.system-persistence.persist = { directories = [ "/var/lib/nixos" ]; };
   den.aspects.system-persistence.nixos = { persist, ... }: {
     imports = [ inputs.impermanence.nixosModules.impermanence ];
     environment.persistence."/persist" = {
@@ -131,6 +131,10 @@ for that setup.
   den.aspects.tux.includes = [ den.aspects.editor den.aspects.home-persistence ];
 }
 ```
+
+Each `persist = { directories = …; files = …; };` emits one value, an attrset,
+for the Den attribute `persist`; `directories` and `files` are ordinary keys
+inside that value, not attributes of their own.
 
 In `nixosConfigurations.igloo.config`, the system persistence entry at
 `"/persist"` contains `/var/lib/docker`, `/etc/ssh`, and `/var/lib/nixos` as directories

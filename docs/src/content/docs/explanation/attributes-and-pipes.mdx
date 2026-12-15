@@ -50,8 +50,11 @@ the example to an existing machine.
 
 In `nixosConfigurations.igloo.config`,
 `networking.firewall.allowedTCPPorts` is `[ 80 443 5432 ]`.
-`den.attributes.requestedPorts` declares the name. Each aspect contributes a
-value. The consumer gets the collected list, called the pool.
+An aspect emits a value for a Den attribute by setting a key with the
+attribute's name, the same way it sets `nixos`. Because `requestedPorts` is
+declared in `den.attributes`, Den treats that key as data, not as a class
+module. `den.attributes.requestedPorts` declares the name. Each aspect
+contributes a value. The consumer gets the collected list, called the pool.
 The two producers emit a list and a single port respectively. Den expands
 a list-valued contribution by one level. The firewall module receives the
 pool as a function argument.
@@ -121,15 +124,38 @@ deriving a separate attribute with `pipe.as`.
 
 ## Use data during resolution
 
-A class module can use an attribute to set its options. When an aspect
-function itself requires an attribute argument, Den defers the aspect
-until it first assembles the attribute data. The aspect can use that pool
-to choose its content or includes. Contributions made by other
-aspects waiting on an attribute arrive in a later pass. Class modules
-can read those later values. See
-[Parametric Aspects](/explanation/parametric/) for how Den binds
-function arguments and the [assembly reference](/reference/attributes/#assembly)
-for when pipe stages run.
+A class module can use an attribute to set its options. An aspect function
+can also take an attribute as an argument and use the pool to choose its own
+content or includes. Here `igloo` includes `audit` only when some feature
+requested a port:
+
+```nix
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.attributes.requestedPorts.description = "TCP ports requested by features";
+
+  den.aspects.web.requestedPorts = [ 80 443 ];
+  den.aspects.audit.nixos.environment.etc."port-audit".text = "ports requested";
+
+  den.aspects.igloo.includes = [
+    den.aspects.web
+    ({ requestedPorts, ... }: {
+      includes = lib.optional (requestedPorts != [ ]) den.aspects.audit;
+    })
+  ];
+}
+```
+
+`/etc/port-audit` exists on `igloo`; without `den.aspects.web` in the
+includes it doesn't. Den can't call such a function while it is still
+collecting the pool, so it waits: it calls the function once the pool is
+assembled. Values contributed by aspects that are themselves waiting on the
+attribute arrive later: class modules see them, but a waiting function's
+argument doesn't.
+See [Parametric Aspects](/explanation/parametric/) for how Den binds
+function arguments.
 
 ## Config-dependent thunks
 
