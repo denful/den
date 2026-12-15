@@ -13,11 +13,12 @@ for `den.attributes`.
 
 Use a Den attribute when several aspects contribute data that another
 aspect turns into configuration. A web feature can declare which ports it
-needs while a firewall module decides what to do with the requests.
+needs while a firewall module decides what to do with those ports.
 A shared NixOS option requires each producer to know that option path.
 With a Den attribute, producers agree on a data name and the consumer
-chooses which options to write. A pipe lets a policy
-filter, transform, or move those values. See
+chooses which options to write. A [pipe](/reference/glossary/#pipe) lets a
+[policy](/explanation/policies/) filter, transform, or move those values
+between [scopes](/reference/glossary/#scope). See
 [Choosing a Mechanism](/explanation/choosing-a-mechanism/) for when to
 use attributes, class modules, provides, or policies.
 
@@ -56,7 +57,8 @@ declared in `den.attributes`, Den treats that key as data, not as a class
 module. `den.attributes.requestedPorts` declares the name. Each aspect
 contributes a value. The consumer gets the collected list, called the pool.
 The two producers emit a list and a single port respectively. Den expands
-a list-valued contribution by one level. The firewall module receives the
+a list-valued contribution by one level, so `[ 80 443 ]` adds two entries;
+any other value, such as a single port or an attrset, is one entry. The firewall module receives the
 pool as a function argument.
 
 All three aspects run in the host scope, so they can share this attribute
@@ -72,8 +74,8 @@ shared by both registries causes an evaluation error.
 ## Move data across scopes
 
 Each aspect reads and contributes to the pool in its own scope by
-default. A user can request a port without adding it to the host’s pool. To deliver that
-request, activate a pipe policy in the user scope.
+default. A port a user requests stays in the user's pool and doesn't reach
+the host's pool. To deliver it, activate a pipe policy in the user scope.
 
 Try this module by itself in the same flake setup. The user requests
 two ports. The policy selects one and exposes it to the parent scope.
@@ -107,6 +109,12 @@ The host’s firewall receives `[ 443 8080 ]`. Den filters the user’s
 list before `pipe.expose` sends it up. The exposed values join the
 host’s own contribution. Remove the policy include and the firewall
 receives only `[ 443 ]`.
+
+The policy's `{ user, ... }:` argument makes it run only in user scopes, and
+including it on `den.aspects.tux` activates it for tux. To activate it for
+every user, include it in `den.schema.user.includes` instead. A
+`{ host, ... }:` policy included on a host aspect, or in
+`den.schema.host.includes`, runs in host scopes.
 
 ```mermaid
 flowchart LR
@@ -159,12 +167,13 @@ function arguments.
 
 ## Config-dependent thunks
 
-During assembly, Den calls producers whose arguments come from scope
-context, such as `{ host, ... }:`. The result becomes the attribute value.
+While collecting the values, Den calls producers whose arguments all come
+from scope context, such as `{ host, ... }:`. The result becomes the attribute value.
 To contribute a function `f` as data, wrap it in `_: [ f ]`. See
 [Producing attribute data](/reference/attributes/#producing-attribute-data).
 
-An attribute-producing function can ask for `config` to read an evaluated
+An attribute-producing function can instead ask for `config`, or any other
+argument its scope doesn't supply, such as `pkgs`, to read an evaluated
 setting. For example, a service can contribute the port its own
 configuration assigns. The function reads the producer’s configuration
 even when a different scope consumes the value.
@@ -172,7 +181,7 @@ even when a different scope consumes the value.
 For a local value, Den defers the function to module evaluation.
 Read it in a class module. An aspect function that requests the attribute
 at this point receives a placeholder. When a value moves to another
-host through collection or broadcast, Den resolves the function against
+host through `pipe.collect`, `pipe.collectAll` or `pipe.broadcast`, Den resolves the function against
 the source’s instantiated config.
 See the [thunk reference](/reference/attributes/#config-dependent-thunks)
 for nested class context and how pipe stages handle deferred values.

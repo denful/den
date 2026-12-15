@@ -95,6 +95,8 @@ for that setup.
   den.default.includes = [ den.batteries.define-user ];
   den.default.nixos.system.stateVersion = "25.11";
   den.default.homeManager.home.stateVersion = "25.11";
+  # Gives tux Home Manager on igloo only; `den.schema.user.classes` would
+  # set it for every user.
   den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
 
   den.attributes.persist.description = "System paths to keep";
@@ -171,7 +173,7 @@ differ from it.
     imports = [ inputs.preservation.nixosModules.preservation ];
   };
   den.hosts.x86_64-linux.igloo.users = {
-    tux.userName = "alice";
+    tux.userName = "alice"; # Den user tux logs in as alice
     pingu = { };
   };
 

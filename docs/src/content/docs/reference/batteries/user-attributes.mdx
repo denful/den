@@ -27,12 +27,22 @@ den.aspects.igloo.includes = [
 den.aspects.igloo.includes = [ den.batteries.user-attributes ];
 ```
 
-Both arguments are optional: left out means every Den attribute or every user, and
+`attributes` lists Den attribute names and `users` lists Den users. Both
+arguments are optional: left out means every Den attribute or every user, and
 `[ ]` means none. `users` names Den users, as in
 `den.hosts.x86_64-linux.igloo.users.tux`, not OS login names. Declare it on the
 host; included on a user, it does nothing. It honours the host's
-[`admits`](/explanation/receiving-content/): with the battery in `admits.deny`,
-the host takes nothing.
+[`admits`](/explanation/receiving-content/), the host's list of what it
+accepts from elsewhere: with the battery in `admits.deny`, the host takes
+nothing.
+
+<Aside type="caution" title="Users stop inheriting the host's pool">
+For each attribute it takes, the battery adds an expose policy in each user
+scope, and that policy counts as the user's own on the attribute. So a user
+that would otherwise inherit the host's pool, because a host-scope pipe policy names the attribute (see
+[Scoping](/guides/attributes/#scoping-who-sees-what)), reads only its own
+values once the host includes the battery.
+</Aside>
 
 <Aside title="Source" icon="github">
 [`modules/aspects/batteries/user-attributes.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/user-attributes.nix)

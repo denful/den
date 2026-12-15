@@ -222,6 +222,48 @@ in
       };
     };
 
+    # A host-scope pipe policy naming an attribute hands the host's pool to a
+    # user with no values of its own. The battery's user-scope expose policy
+    # is the user's own policy on it, so with the battery the user reads its
+    # own (empty) pool instead.
+    test-battery-ends-host-pool-inheritance = denTest (
+      { den, tuxHm, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.attributes.q.description = "probe";
+        den.aspects.igloo.q = "from-igloo";
+        den.policies.name-q = { host, ... }: [ (den.lib.policy.pipe.from "q" [ ]) ];
+        den.schema.host.includes = [ den.policies.name-q ];
+        den.aspects.tux.homeManager =
+          { q, lib, ... }:
+          {
+            options.seenQ = lib.mkOption { type = lib.types.raw; };
+            config.seenQ = q;
+          };
+        den.aspects.igloo.includes = [ den.batteries.user-attributes ];
+        expr = tuxHm.seenQ;
+        expected = [ ];
+      }
+    );
+    test-host-pool-inherited-without-battery = denTest (
+      { den, tuxHm, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.users.tux = { };
+        den.attributes.q.description = "probe";
+        den.aspects.igloo.q = "from-igloo";
+        den.policies.name-q = { host, ... }: [ (den.lib.policy.pipe.from "q" [ ]) ];
+        den.schema.host.includes = [ den.policies.name-q ];
+        den.aspects.tux.homeManager =
+          { q, lib, ... }:
+          {
+            options.seenQ = lib.mkOption { type = lib.types.raw; };
+            config.seenQ = q;
+          };
+        expr = tuxHm.seenQ;
+        expected = [ "from-igloo" ];
+      }
+    );
+
     test-included-on-user-does-nothing =
       cell
         (

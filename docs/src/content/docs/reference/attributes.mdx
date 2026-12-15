@@ -60,7 +60,7 @@ An attribute can be declared by its description alone:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `description` | `str` | yes | Human-readable description of the attribute |
+| `description` | `str` | yes | Human-readable description of the attribute. The string shorthand `den.attributes.<name> = "…";` sets it. |
 | `type` | option type or `null` | no | The type every value emitted for this attribute must have. Default `null` (unchecked) |
 
 ### Typed values
@@ -83,7 +83,8 @@ is checked with the value, nested values when they're read.
 
 A parametric value is checked once it's bound in the scope that emitted it, a
 value that reads `config` once it's resolved, and a value collected or
-broadcast from another scope at its source. In a spawned node, a typed value is
+broadcast from another scope at its source. In a spawned node (see
+[Producer config](#config-dependent-thunks)), a typed value is
 checked with its producer's config like anywhere else. Values a pipe stage
 makes (`transform`, `fold`, `for`, `append`) are new results and aren't
 checked. Without a `type`, values are not checked.
@@ -109,24 +110,19 @@ With this declaration, `{ login = "alice"; }` reaches readers as
 
 ## Key classification
 
-When the pipeline encounters a key on an aspect, `classifyKeys`
-(`nix/lib/aspects/fx/key-classification.nix`) sorts it into one of four
+When Den reads a key on an aspect, it sorts the key into one of four
 categories:
 
 | Key matches | Category | What happens |
 |---|---|---|
 | A name registered in `den.attributes` | Attribute key | Collected as attribute data |
 | A name registered in `den.classes` (or the target class) | Class key | Emitted as class module |
-| A nested aspect (its value carries a class/pipe/structural key) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
+| A nested aspect (its value carries a class key, an attribute key or a [reserved key](/reference/glossary/#reserved-key) such as `includes`) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
 | None of the above | Unregistered class key | Falls through to class (backwards compat) |
 
 An aspect key matching a registered Den attribute supplies data. A key
 matching a registered class supplies a module. You cannot register the same
 name in both.
-
-Pipe keys flow through the same `emit-class` → `scopedClassImports`
-infrastructure as class keys, but `assemblePipes` consumes them
-post-pipeline instead of `wrapCollectedClasses` wrapping them as modules.
 
 <span id="producing-quirk-data"></span>
 
@@ -182,13 +178,15 @@ The attribute arg receives a list of all values collected in the consuming
 aspect's scope (host, user or home), whatever the class. Values from other
 scopes arrive only through pipes: `pipe.expose` (child to parent),
 `pipe.collect` / `pipe.collectAll` (pull from other scopes) and
-`pipe.broadcast` (push to other scopes). A host-scope pipe policy for an attribute
-also hands the host's pool to user scopes that emit nothing of their own on
-it. See [Scoping](/guides/attributes/#scoping-who-sees-what).
-If no producers emitted data, it's `[]`, unless a stage adds values: an
-`append`, `fold` or `for` on an empty pool still produces entries. Without such a policy, a user
-scope's consumer does not see the host's values. Delivery uses the same
-`wrapClassModule` mechanism as entity context args.
+`pipe.broadcast` (push to other scopes). If no producers emitted data, it's
+`[]`, unless a stage adds values: an `append`, `fold` or `for` on an empty
+pool still produces entries.
+
+A user scope's consumer doesn't see the host's values, with one exception:
+when a host-scope pipe policy names the attribute, a user scope with nothing
+of its own on it (no local emit, exposed value, broadcast, or user-scope
+policy on it) receives the host's pool. See
+[Scoping](/guides/attributes/#scoping-who-sees-what).
 
 ---
 
@@ -233,7 +231,7 @@ on the resolved values.
 pipe.filter (e: e.proto == "tcp")
 ```
 
-**Input:** `[1, 2, 3, 4]` with `pipe.filter (n: n > 2)` → **Output:** `[3, 4]`
+**Input:** `[ 1 2 3 4 ]` with `pipe.filter (n: n > 2)` → **Output:** `[ 3 4 ]`
 
 ### `pipe.transform fn`
 
@@ -244,7 +242,7 @@ resolved first and then mapped.
 pipe.transform (e: { label = "x-${e.name}"; })
 ```
 
-**Input:** `[a, b]` → **Output:** `[fn(a), fn(b)]`
+**Input:** `[ a b ]` → **Output:** `[ fn(a) fn(b) ]`
 
 ### `pipe.fold fn init`
 
@@ -254,7 +252,7 @@ Reduce all entries to a single value. The consumer receives a single-element lis
 pipe.fold (acc: n: acc + n) 0
 ```
 
-**Input:** `[10, 20, 30]` → **Output:** `[60]`
+**Input:** `[ 10 20 30 ]` → **Output:** `[ 60 ]`
 
 ### `pipe.append value`
 
@@ -264,7 +262,7 @@ Add a synthetic entry to the pool.
 pipe.append { name = "default"; }
 ```
 
-**Input:** `[a, b]` → **Output:** `[a, b, { name = "default"; }]`
+**Input:** `[ a b ]` → **Output:** `[ a b { name = "default"; } ]`
 
 ### `pipe.for fn`
 
@@ -277,21 +275,23 @@ attribute, whether the effects come from one policy or several. A second one
 throws `den: multiple pipe.for on '<pipe>' in scope '<scope>' from policies: <names>`.
 Two `pipe.for` stages inside one `pipe.from` list apply in order like any
 other stages. While one effect carries a `pipe.for`, the scope's other
-untargeted effects on that attribute are skipped and that effect supplies the
+effects on that attribute without a `pipe.to` are skipped and that effect supplies the
 result.
 
 ```nix
 pipe.for (vals: lib.reverseList vals)
 ```
 
-**Input:** `[a, b, c]` → **Output:** `[c, b, a]`
+**Input:** `[ a b c ]` → **Output:** `[ c b a ]`
 
 ---
 
 ## Routing stages
 
-Routing stages control where data flows. Put transform stages before the
-terminal routing stages `pipe.expose`, `pipe.as` and `pipe.to`. `pipe.collect`
+Routing stages control where data flows. `pipe.expose`, `pipe.as` and
+`pipe.to` act on the pipe's final output, after its transform stages, so put
+them last. They combine: `pipe.as` with `pipe.to` delivers the renamed output
+to the listed aspects only. `pipe.collect`
 and `pipe.collectAll` can be followed by transforms that act on the collected
 pool, and `pipe.broadcast` applies the sender's transforms wherever they sit
 in the list.
@@ -319,9 +319,9 @@ pipe.from "http-backends" [
 ```
 
 Consumers of `monitoring-targets` receive the transformed data.
-Consumers of `http-backends` are unaffected: with `src = [ 1 2 ]` and
-`[ (pipe.transform (n: n * 10)) (pipe.as "q") ]`, `q` is `[10, 20]` and `src`
-stays `[1, 2]`. Composes with `pipe.to`
+Consumers of `http-backends` are unaffected: with `ports` emitting `[ 1 2 ]`
+and `[ (pipe.transform (n: n * 10)) (pipe.as "scaledPorts") ]` on `ports`,
+`scaledPorts` is `[ 10 20 ]` and `ports` stays `[ 1 2 ]`. Composes with `pipe.to`
 for aspect-targeted delivery under the renamed name.
 
 ### `pipe.expose`
@@ -442,7 +442,7 @@ pipe.to [ den.aspects.networking ]
 ```
 
 With `[ 1 2 ]` and `[ (pipe.transform (n: n * 10)) (pipe.to [ den.aspects.target ]) ]`,
-`target`'s modules receive `[10, 20]` and other consumers receive `[1, 2]`.
+`target`'s modules receive `[ 10 20 ]` and other consumers receive `[ 1 2 ]`.
 
 ### `pipe.withProvenance`
 
@@ -475,19 +475,23 @@ the module system, where that argument exists.
   *produced* the value, not the consumer's. A host-produced value reads the
   host's NixOS/darwin config; a user-produced value reads that user's
   home-manager config, even when consumed in the host's `nixos` module. The
-  same holds for a value collected from another host and read in a spawned node
-  (a host's `homeManager` projected onto a user), and for a user's value exposed
-  to its host and collected by another host. It also holds for a value passed
-  on into a scope with no config of its own (a fleet) and read by a host
-  through that scope's pool or a broadcast, including values a relaying host
-  combined with `append` or `fold`: each keeps its producer, and what the
-  relaying host added stays the host's. A value that also takes a module
-  argument only the reader has (such as `pkgs`) gets that argument from the
-  reader, with `config` still bound to the producer. A host's own value read in a
-  spawned node uses the host's config when a host-scope pipe policy names the
-  attribute (`pipe.from "tags" [ ]`); without that policy, `host-aspects`
-  projects the emission onto the user, which emits it in its own context and
-  reads the user's config.
+  same rule covers each of these cases:
+  - a value collected from another host and read in a *spawned node*, the
+    separate evaluation Den makes when it projects a host's `homeManager`
+    content onto a user with [`host-aspects`](/reference/batteries/host-aspects/);
+  - a user's value exposed to its host and collected by another host;
+  - a value passed on into a scope with no config of its own, such as a fleet,
+    and read by a host through that scope's pool or a broadcast;
+  - values a relaying host combined with `append` or `fold`: each keeps its
+    producer, and what the relaying host added stays the host's.
+  
+  A value that also takes a module argument only the reader has, such as
+  `pkgs`, gets that argument from the reader, with `config` still the
+  producer's. A host's own value read in a spawned node uses the host's
+  config when a host-scope pipe policy names the attribute
+  (`pipe.from "tags" [ ]`); without that policy, `host-aspects` projects the
+  emission onto the user, which emits it in its own context and reads the
+  user's config.
 - **Nested classes**: a producer in a nested class (home-manager) also
   receives the owning host's config under the class's `parentArg`
   (`osConfig`).
@@ -504,14 +508,14 @@ the module system, where that argument exists.
   (`filter`, `transform`, `fold`, `append`, `for`, `withProvenance`) still
   apply: a stage that meets a deferred value is deferred with it and runs on
   the resolved list.
-- **Cross-host** (via `pipe.collect` or `pipe.broadcast`): Resolved eagerly
+- **Cross-host** (via `pipe.collect`, `pipe.collectAll` or `pipe.broadcast`): Resolved eagerly
   against the source's instantiated config, with scope context args (`host`,
   `user`, etc.) available alongside `config` and `lib`.
 
 ```nix
 den.aspects.my-service = {
-  firewall = { config, ... }: {
-    ports = [ config.services.my-service.port ];
+  openPorts = { config, ... }: {
+    tcp = [ config.services.my-service.port ];
   };
 };
 
@@ -530,21 +534,21 @@ gives `"tux@<host's networking.hostName>"`.
 
 ## Assembly
 
-Pipe assembly runs post-pipeline in `assemblePipes`, before class module
-wrapping. The sequence:
+Den assembles each attribute's pool after it has resolved every aspect, and
+before it builds the class modules that read it. The sequence:
 
 1. **Expose pass** — bottom-up tree walk collects all `pipe.expose` data
 2. **Broadcast pass** — each broadcaster pushes its (post-transform) value to
    every other scope matching its `pipe.broadcast` predicate
 3. **Per-scope assembly** — for each scope:
-   - Extract raw pipe entries from `scopedClassImports`
+   - Take the values emitted in the scope
    - Merge exposed data from children
-   - Mark local config thunks
-   - Apply untargeted pipe effects
-   - Route inbound `pipe.as` effects from other pipes
-   - Build targeted data (`pipe.to`, `pipe.as` + `pipe.to`)
-4. **Inject into scope contexts** — pipe data becomes available as
-   function args in `wrapClassModule`
+   - Mark local config-dependent thunks
+   - Apply pipe effects without a `pipe.to`
+   - Add values other attributes delivered here with `pipe.as`
+   - Build the targeted views (`pipe.to`, `pipe.as` + `pipe.to`)
+4. **Hand to readers** — each pool becomes available as a function argument
+   of the scope's class modules
 
 ## See also
 

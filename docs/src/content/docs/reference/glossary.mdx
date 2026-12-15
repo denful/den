@@ -342,7 +342,7 @@ A Den attribute value that is a function taking an argument its scope doesn't su
 <dt id="attribute"><strong>Den attribute</strong> (<code>den.attributes</code>)</dt>
 <dd>
 
-A Den attribute is a named piece of configuration data that an aspect can provide and that other parts of your Den configuration can use. Declare it under `den.attributes`. For example, after `den.attributes.persist = "System paths to keep";`, each service aspect sets `persist = [ "/var/lib/postgresql" ];`, and the host's impermanence module reads `persist` to keep every listed path.
+A Den attribute is a named piece of configuration data that an aspect can provide and that other parts of your Den configuration can use. Declare it under `den.attributes`. For example, after `den.attributes.persist = "System paths to keep";`, each service aspect sets `persist = { directories = [ "/var/lib/postgresql" ]; };`, and the host's impermanence module reads `persist` to keep every listed directory.
 
 Nix itself also says *attribute* for any key of an attribute set, such as `networking` in `{ networking = …; }`. A Den attribute is the Den concept above; where both senses are nearby, the docs say *Den attribute*.
 

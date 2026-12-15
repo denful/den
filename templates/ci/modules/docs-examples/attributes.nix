@@ -104,9 +104,9 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.attributes.firewall.description = "Firewall rules";
+      den.attributes.portRules.description = "Firewall rules";
 
-      den.aspects.web.firewall = [
+      den.aspects.web.portRules = [
         {
           port = 80;
           proto = "tcp";
@@ -118,15 +118,15 @@ let
       ];
 
       den.aspects.networking.nixos =
-        { firewall, ... }:
+        { portRules, ... }:
         {
-          networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan firewall;
+          networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan portRules;
         };
 
       den.policies.tcp-ports =
         { host, ... }:
         [
-          (pipe.from "firewall" [
+          (pipe.from "portRules" [
             (pipe.filter (r: r.proto == "tcp"))
             (pipe.transform (r: r.port))
             (pipe.append 443)
@@ -282,7 +282,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.attributes.firewall.description = "Firewall port declarations";
+      den.attributes.servicePorts.description = "Firewall port declarations";
 
       den.aspects.ssh = {
         nixos.services.openssh = {
@@ -290,7 +290,7 @@ let
           ports = [ 2222 ];
           openFirewall = false;
         };
-        firewall =
+        servicePorts =
           { config, ... }:
           {
             ports = config.services.openssh.ports;
@@ -298,9 +298,9 @@ let
       };
 
       den.aspects.networking.nixos =
-        { firewall, ... }:
+        { servicePorts, ... }:
         {
-          networking.firewall.allowedTCPPorts = lib.concatMap (f: f.ports or [ ]) firewall;
+          networking.firewall.allowedTCPPorts = lib.concatMap (f: f.ports or [ ]) servicePorts;
         };
 
       den.aspects.igloo.includes = [

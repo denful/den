@@ -94,7 +94,7 @@ one scope, doesn't deliver it twice. Stages decide what counts as changed:
   always arrives, changed or not.
 
 A value from an anonymous inline aspect, such as `{ ports = [ 7 ]; }` in an
-`includes` list, has no origin, so it arrives once per expose.
+`includes` list (an inline aspect emitting the Den attribute `ports`), has no origin, so it arrives once per expose.
 
 To give a host every user's values without writing an expose policy, include
 [`den.batteries.user-attributes`](/reference/batteries/user-attributes/) on the host.
@@ -103,7 +103,7 @@ To give a host every user's values without writing an expose policy, include
 
 Use `collect` when the receiving scope should choose its sources from
 its siblings. In the default [fleet tree](/explanation/fleet/), hosts on
-the same system share a parent. This recipe collects ports into Igloo’s
+the same system (platform, such as `x86_64-linux`) share a parent. This recipe collects ports into Igloo’s
 inventory.
 
 ```nix
@@ -142,12 +142,19 @@ in
 
 Read `nixosConfigurations.igloo.config.environment.etc."backends.json".text`.
 The array is `["iceberg:80","igloo:8080"]`. Iceberg shares Igloo’s
-parent and Floe belongs to another system.
+parent and Floe belongs to another system (`aarch64-linux`), so only Iceberg
+matches. Tux's `22` doesn't arrive either: the predicate names `host`, so user
+scopes don't match, and nothing exposes tux's value to Igloo.
+`pipe.withProvenance` (see [Collect with provenance](#collect-with-provenance))
+turns each value into `{ value; source; }`, which is why the module reads
+`entry.source.host.name`.
 
 <Aside type="caution" title="Which scopes a predicate matches">
-A scope matches only when the predicate names the scope's own kind as a
+A scope matches only when the predicate names the scope's own
+[entity kind](/reference/glossary/#entity-kind) as a
 required argument: `{ host, ... }: true` matches host scopes. This holds for
-any kind, including one used only with `resolve.to`, such as a fleet:
+any kind, including one that a policy resolves with `resolve.to` without
+instantiating it, such as a fleet:
 `{ fleet, ... }: true` reaches fleet scopes. A kind the scope only inherits
 doesn't select it: a user scope's `host` binding doesn't make it a host scope,
 and a host under a fleet isn't a fleet scope. A kind named only with a
@@ -176,9 +183,9 @@ Matches can overlap, so the same value can arrive twice. For example, a host's
 pool includes what its users exposed to it, so collecting from hosts and from
 users gives that user's value once through its host and once from the user.
 
-Broadcast doesn't combine this way: a pipe uses only its first
-`pipe.broadcast` stage. To broadcast to more than one kind, return a separate
-`pipe.from` effect for each.
+`pipe.broadcast` is different: a pipe uses only its first `pipe.broadcast`
+stage, so to [broadcast](#fleet-wide-pipebroadcast) to more than one kind,
+return a separate `pipe.from` effect for each.
 
 ### Collect with provenance
 
@@ -232,11 +239,14 @@ den.policies.pull-user-ports = { host, ... }:
   ];
 ```
 
+`let receiver = host;` keeps the receiving host in reach: inside the predicate,
+`host` is the source scope's host, not the receiver.
+
 An exposing pipe can't also pull: `collect` or `collectAll` inside a pipe that
 ends in `pipe.expose` is an error that names the stage. Collect in the
-receiving scope instead. In a host consumer of
-the `collectAll` form, keep using `entry.source.host.name` for local host
-entries, whose source has no `user` binding.
+receiving scope instead. In the host's consumer of the `collectAll` form,
+an entry collected from a user has `entry.source.user`, but the host's own
+local entries don't, so name those by `entry.source.host.name`.
 
 ### Collect with filtering
 
@@ -250,7 +260,8 @@ hosts by an entity field, put that test in the collection predicate.
 Replace `pipe.collect` with `pipe.collectAll` in the backend recipe.
 The list becomes `["floe:443","iceberg:80","igloo:8080"]`. The other
 hosts need only emit their ports. Collection policies belong on scopes
-that read the roster. A custom parent can also collect from its hosts.
+that read the collected list. A custom parent, an entity kind you put above
+hosts, can also collect from its hosts.
 See the [Kubernetes case study](/tutorials/case-study-kubernetes/).
 
 ### Bridging specific systems
@@ -294,6 +305,7 @@ in
   den.attributes.devices.description = "Device names by user";
   den.attributes.hubs.description = "Addresses advertised by sync hubs";
 
+  # "tux@igloo" is the aspect for user tux on host igloo only.
   den.aspects."tux@igloo".devices = "laptop";
   den.aspects."tux@floe".devices = "tablet";
   den.aspects.alice.devices = "workstation";
@@ -347,7 +359,8 @@ same group can collect from each other without a group filter in the
 predicate.
 
 `pipe.expose` sends data to the immediate parent. Exposing from a host
-to its system scope does not send that data back to any hosts.
+to its system scope (the parent of the hosts on one platform) does not send
+that data back to any hosts.
 Collection can include values previously exposed into a source scope.
 A broadcast carries the sender’s own emissions and leaves its
 child-exposed data in its pool.
