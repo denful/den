@@ -5,9 +5,10 @@ description: Send Den attribute values to a parent, collect from other scopes, o
 
 import { Aside } from '@astrojs/starlight/components';
 
-A Den attribute (`den.attributes`) value stays in the scope that emitted it by default. `policy.route`
-and the host batteries carry class content, not attribute values, so use the pipes
-on this page to move attribute values.
+Den attribute (`den.attributes`) values stay in their emitting scope by
+default. `policy.route` moves class modules, not these values. Use a pipe to
+move them between scopes; [`user-attributes`](/reference/batteries/user-attributes/)
+is the built-in form for exposing selected user values to their host.
 Choose a route based on who should decide where the data goes. For each
 recipe, import its module on its own alongside `inputs.den.flakeModule`.
 Supply `nixpkgs` and keep your existing state versions when adapting a

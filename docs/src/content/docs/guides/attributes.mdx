@@ -587,9 +587,11 @@ the source's instantiated config; see
 
 ## Reading other attributes
 
-An attribute value can read another attribute: take it by name as an argument, as you
-would take `host` or `config`. Here `firewallRules` builds one rule for each
-port in `ports`:
+A value assembled in its emitting scope can take another Den attribute's pool
+as an argument, by name, as you would take `host` or `config`. In this example,
+`firewallRules` reads the local `ports` pool and builds one rule for each port.
+A value sent through expose, collect or broadcast cannot take that dependency
+across scopes; read both pools in the receiving module.
 
 ```nix
 { den, lib, ... }:
@@ -628,9 +630,9 @@ the cycle from the attribute arguments each value takes. Reading only part of a
 pool, such as its length, doesn't get past a value in a cycle; the cycle is
 still reported.
 
-A value can read another attribute only in the scope that emitted it. A value that
-is exposed, collected or broadcast can't take an attribute argument; Den reports
-that it `takes the attribute '<name>' as an argument`.
+A value that is exposed, collected or broadcast and takes another attribute's
+pool fails where it is read, with an error such as
+`den: den.attributes.firewallRules (emitted by firewall at host=igloo,…) takes den.attributes.ports as an argument. A Den attribute value can't read another Den attribute. Read both where they're consumed.`
 
 ## See also
 

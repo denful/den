@@ -50,11 +50,11 @@ the example to an existing machine.
 
 In `nixosConfigurations.igloo.config`,
 `networking.firewall.allowedTCPPorts` is `[ 80 443 5432 ]`.
-Registering `requestedPorts` in `den.attributes` tells Den to collect it
-as data. The two producers emit a list and a single port respectively.
-Den expands a list-valued contribution by one level. The collected
-values form the attribute’s pool. The firewall module receives that list
-as a function argument.
+`den.attributes.requestedPorts` declares the name. Each aspect contributes a
+value. The consumer gets the collected list, called the pool.
+The two producers emit a list and a single port respectively. Den expands
+a list-valued contribution by one level. The firewall module receives the
+pool as a function argument.
 
 All three aspects run in the host scope, so they can share this attribute
 without a pipe policy. The firewall module reads the collected values
@@ -156,8 +156,5 @@ See [Using attributes and pipes](/guides/attributes/) for recipes and
 
 ## Where the names come from
 
-Den supplies the names, `den.attributes` and the pipe stages, and the
-rules users see: which scope a value lands in, what a pipe may move, and
-the errors that point at `den.attributes.<name>`. In the design for
-Den v2, Gen supplies the composition, querying and evaluation underneath
-those names.
+Den names the attributes and decides how values are shared; Den v2 is
+designed to use Gen to compose and resolve them.

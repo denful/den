@@ -80,7 +80,7 @@ An aspect can hold class keys, Den attribute keys, nested aspects, and the struc
 | Key | Type | Purpose |
 |-----|------|---------|
 | `<class>` | module or config | Modules collected for that class in the current scope |
-| `<Den attribute>` | Den attribute data or producer | Values collected for a registered [Den attribute](/reference/attributes/) |
+| `<attribute name>` | Den attribute data or producer | Values collected for a registered [Den attribute](/reference/attributes/) |
 | `includes` | `listOf provider` | Aspects, functions, or policy references to include. Default `[ ]` |
 | `excludes` | `listOf provider` | Aspects or policies excluded from this subtree. An exclude on the host’s own aspect also reaches the host’s users. Den rejects excludes in a host’s `provides.<user>` or `provides.to-users` because the delivery arrives after the user’s includes have resolved. Default `[ ]` |
 | `provides` / `_` | submodule | Legacy sub-aspect namespace (`_` is an alias); `<aspect>.provides.<name>` is also reachable as `<aspect>.<name>`. Still required for the cross-entity keys `to-users`, `to-hosts`, and `<host>` on a user aspect. Including `<aspect>._` or `<aspect>.provides` as a value selects direct children defined at `den.aspects.<aspect>.<child>`. Deeper descendants and children defined only under `provides` or `_` are outside that collection |

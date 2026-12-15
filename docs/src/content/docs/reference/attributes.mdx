@@ -34,8 +34,8 @@ den.default.homeManager.home.stateVersion = "25.11";
 
 **Default:** `{}`
 
-Registry of named data routes. Each key of `den.attributes` declares a Den
-attribute, and an aspect key with that name is classified as pipe data rather
+Declarations for named data that aspects share. Each key of `den.attributes`
+declares a Den attribute, and an aspect key with that name is classified as pipe data rather
 than a class module. A Den attribute must not share its name with a class
 (`den.classes`); reading `den.attributes` then fails with
 `den: den.classes and den.attributes both define '<name>'; use distinct names.`
@@ -49,7 +49,7 @@ Each entry receives a `name` field matching its key.
 den.attributes.firewall = {
   description = "Firewall port declarations";
 };
-# Result: den.attributes.firewall == { description = "Firewall port declarations"; name = "firewall"; }
+# den.attributes.firewall.name == "firewall"
 ```
 
 An attribute can be declared by its description alone:
@@ -115,13 +115,14 @@ categories:
 
 | Key matches | Category | What happens |
 |---|---|---|
-| `den.attributes` | Pipe key | Collected as pipe data |
-| `den.classes` (or the target class) | Class key | Emitted as class module |
+| A name registered in `den.attributes` | Pipe key | Collected as pipe data |
+| A name registered in `den.classes` (or the target class) | Class key | Emitted as class module |
 | A nested aspect (its value carries a class/pipe/structural key) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
 | None of the above | Unregistered class key | Falls through to class (backwards compat) |
 
-Pipe keys are checked first, so a Den attribute's name always wins over a same-named
-class key — but the registries assert they never collide (see above).
+An aspect key matching a registered Den attribute supplies data. A key
+matching a registered class supplies a module. You cannot register the same
+name in both.
 
 Pipe keys flow through the same `emit-class` → `scopedClassImports`
 infrastructure as class keys, but `assemblePipes` consumes them
@@ -485,9 +486,8 @@ config-dependent thunks.
   entity (a host, a home, or a kind a policy instantiates), or a scope under
   one. A value emitted at a scope with no config of its own, such as a fleet or
   an environment, fails when it reads `config` or a parent config such as
-  `osConfig`: reading it is what triggers the error. The error names the attribute,
-  the aspect and the scope, and says the value reads `config`, but a fleet scope
-  has no config of its own. Taking `config` or `osConfig` without reading it
+  `osConfig`: reading it is what triggers the error. The error names the scope
+  and explains why `config` is unavailable. Taking `config` or `osConfig` without reading it
   works, and so does taking it as an optional argument. Values that take neither
   are unaffected.
 - **Local scope**: Marked for deferred resolution inside `evalModules`,
