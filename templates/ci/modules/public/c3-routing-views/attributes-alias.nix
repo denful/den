@@ -87,6 +87,40 @@ in
       }
     );
 
+    # One attribute, its definition split across both names.
+    test-same-key-split-across-names = denTest (
+      { den, igloo, ... }:
+      {
+        imports = [ (emitsP [ { login = "tux"; } ]) ];
+        den.attributes.p.description = "probe";
+        den.quirks.p.type = lib.types.submodule {
+          options.login = lib.mkOption { type = lib.types.str; };
+          options.shell = lib.mkOption {
+            type = lib.types.str;
+            default = "bash";
+          };
+        };
+        expr = {
+          names = builtins.attrNames den.attributes;
+          inherit (den.quirks.p) name description;
+          typed = den.attributes.p.type != null;
+          seen = igloo.seenP;
+        };
+        expected = {
+          names = [ "p" ];
+          name = "p";
+          description = "probe";
+          typed = true;
+          seen = [
+            {
+              login = "tux";
+              shell = "bash";
+            }
+          ];
+        };
+      }
+    );
+
     test-quirks-type-fills-defaults = denTest (
       { igloo, ... }:
       {
