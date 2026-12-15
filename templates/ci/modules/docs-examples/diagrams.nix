@@ -25,7 +25,7 @@ let
       den.default.includes = [ den.batteries.define-user ];
 
       den.hosts.x86_64-linux.igloo.users.tux = { };
-      den.quirks.demo-q.description = "Demo quirk for fleet capture";
+      den.attributes.demo-q.description = "Demo attribute for fleet capture";
 
       den.aspects.base.nixos.environment.etc."base.txt".text = "base";
       den.aspects.igloo = {

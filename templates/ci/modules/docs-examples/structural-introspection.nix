@@ -238,7 +238,7 @@ let
             den.default.includes = [ den.batteries.define-user ];
             den.default.nixos.system.stateVersion = "25.11";
             den.hosts.x86_64-linux.igloo.users.tux = { };
-            den.quirks.ports.description = "Ports to open";
+            den.attributes.ports.description = "Ports to open";
             den.aspects.ssh-port.ports = [ 22 ];
             den.aspects.tux.includes = [ den.aspects.ssh-port ];
             den.aspects.igloo.nixos =

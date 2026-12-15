@@ -40,7 +40,7 @@ That is where two things you use every day come from:
 
 Den declares no flake inputs of its own. It loads gen through the gen hub:
 your flake's `inputs.gen` if you declare one, otherwise the revision pinned
-in Den's CI lock. Everything else (the aspect pipeline, policies, quirks) is
+in Den's CI lock. Everything else (the aspect pipeline, policies, Den attributes) is
 Den's own code on top of `nixpkgs.lib`, running on the
 [nix-effects](/explanation/effects/) library, which Den loads the same way:
 your flake's `inputs.nix-effects` if you declare one, otherwise the revision
@@ -53,7 +53,7 @@ design:
 
 - **aspects, hosts and users are nodes** in one graph;
 - **relationships are edges** you can query: a host has a user, a host
-  includes an aspect, a quirk flows from one scope to another;
+  includes an aspect, a Den attribute flows from one scope to another;
 - **policies are rules over that graph**, dispatched by gen-dispatch rather
   than by a hand-written iteration loop;
 - **one evaluation layer** (gen-scope) computes everything on demand.
@@ -77,7 +77,7 @@ byte-identical output. Every workload measured at two sizes grows linearly
 with its input.
 
 **Questions become queries.** "Which hosts include this aspect?", "who reads
-this quirk?", "why is this user on that host?" are today answered by
+this Den attribute?", "why is this user on that host?" are today answered by
 evaluating the fleet and reading traces. In a graph they are traversals
 (gen-graph) and selector matches by identity (gen-select), and a diagram is
 a view of data that already exists.

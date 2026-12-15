@@ -271,13 +271,13 @@ in
       }
     );
 
-    # Negative: den.classes and den.quirks cannot share keys.
+    # Negative: den.classes and den.attributes cannot share keys.
     test-classes-and-quirks-overlap-throws = denTest (
       { den, ... }:
       {
         den.classes.shared.description = "class";
-        den.quirks.shared.description = "quirk";
-        expr = builtins.attrNames den.quirks;
+        den.attributes.shared.description = "quirk";
+        expr = builtins.attrNames den.attributes;
         expectedError = {
           type = "ThrownError";
           msg = "den: den.classes and den.attributes both define";

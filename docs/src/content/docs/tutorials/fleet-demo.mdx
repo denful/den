@@ -7,7 +7,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 `fleet-demo` is a runnable multi-host Den demo in [`templates/fleet-demo`](https://github.com/denful/den/tree/main/templates/fleet-demo).
 It builds four NixOS hosts across `prod` and `staging` environments, isolates
-cross-host `pipe.collect` quirks by environment (`http-backends` for HAProxy
+cross-host `pipe.collect` Den attributes by environment (`http-backends` for HAProxy
 and `host-addrs` for `/etc/hosts`), and demonstrates SSH authorized key
 placement from a user registry (using placeholder key strings that you must
 replace with real public keys before deploying).
@@ -122,7 +122,7 @@ flowchart TD
 | `web-prod-2` | `prod` | `10.0.1.11` | Nginx backend | `alice` |
 | `web-staging` | `staging` | `10.0.2.10` | Nginx backend | `alice`, `bob` |
 
-`pipe.collect` gathers quirk emissions only from sibling scopes under the same
+`pipe.collect` gathers Den attribute emissions only from sibling scopes under the same
 parent. Grouping hosts under `environment` scopes keeps `prod` and `staging`
 isolated without per-host filter predicates.
 
@@ -235,16 +235,18 @@ for the general rule.
 `den.hosts.<sys>.<host>.users` empty, so user scopes come only from the
 `env-users` and `host-users` policies.
 
-### 3. Cross-host quirks and pipes
+<span id="3-cross-host-quirks-and-pipes"></span>
 
-Two quirks carry data between sibling hosts in the same environment:
+### 3. Cross-host Den attributes and pipes
 
-| Quirk | Producer | Consumer | Data |
+Two Den attributes carry data between sibling hosts in the same environment:
+
+| Den attribute | Producer | Consumer | Data |
 | --- | --- | --- | --- |
 | `http-backends` | `nginx` | `haproxy` | `{ addr, port }` from host fields |
 | `host-addrs` | `hostfile` | `hostfile` | `{ hostname, addr }` (reads `config.networking.hostName`) |
 
-`modules/policies/pipes.nix` declares both quirks and attaches `pipe.collect`
+`modules/policies/pipes.nix` declares both Den attributes and attaches `pipe.collect`
 policies to `den.schema.host.includes`:
 
 ```nix
@@ -254,9 +256,9 @@ let
   inherit (den.lib.policy) pipe;
 in
 {
-  den.quirks.http-backends.description =
+  den.attributes.http-backends.description =
     "HTTP backend addresses for load balancer aggregation";
-  den.quirks.host-addrs.description =
+  den.attributes.host-addrs.description =
     "Host address entries for /etc/hosts generation";
 
   den.policies.collect-backends = { host, ... }: [
@@ -367,7 +369,7 @@ templates/fleet-demo/
     diagrams.nix                 # fleet diagrams (captureFleet + den-diagram)
     policies/
       fleet.nix                  # flake -> fleet -> environment -> host -> user
-      pipes.nix                  # quirk declarations + pipe.collect policies
+      pipes.nix                  # Den attribute declarations + pipe.collect policies
     aspects/
       features/
         nginx.nix                # web server + http-backends producer
@@ -397,6 +399,6 @@ are generated and read.
 - [Flake Outputs from Aspects](/guides/flake-outputs/) — flake-level outputs and routes
 - [Define Your Own Entity Kind](/guides/custom-entity-kinds/) — custom schemas and `mkInstanceType`
 - [Case Study: Access Control & Environments](/guides/acl-environments/) — group-graph ACLs on the same topology
-- [Quirks & Pipes](/guides/quirks/) and [Cross-Scope Pipes](/guides/quirks-cross-scope/) — quirk producers, collectors, and scope boundaries
+- [Using attributes and pipes](/guides/attributes/) and [Cross-Scope Pipes](/guides/cross-scope-pipes/) — Den attribute producers, collectors, and scope boundaries
 - [Shared Users](/guides/user-registry/) — built-in `den.users` registry
 - [Diagrams](/explanation/diagrams/) and [Capture & den-diagram reference](/reference/diag/) — `captureFleet` and `den-diagram` renderers

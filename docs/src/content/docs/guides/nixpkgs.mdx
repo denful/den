@@ -15,7 +15,7 @@ Terms used here: [overlay](https://nixos.org/manual/nixpkgs/stable/#chap-overlay
 (a `final: prev: { … }` function that adds or replaces packages), channel (a
 nixpkgs branch such as `nixos-unstable`, one flake input each),
 [`useGlobalPkgs`](https://nix-community.github.io/home-manager/nixos-options.xhtml#nixos-opt-home-manager.useGlobalPkgs)
-(Home Manager users reuse the host's `pkgs`), and [quirk](/explanation/quirks-and-pipes/).
+(Home Manager users reuse the host's `pkgs`), and [Den attribute](/explanation/attributes-and-pipes/).
 
 Snippets marked *partial* go inside a flake module that brings `den`, `inputs`
 and `lib` into scope, and assume the flake inputs they name. The Home Manager
@@ -91,12 +91,12 @@ set. Put host overlays in `nixpkgs.overlays`, as above.
 
 Use this when an overlay belongs to a feature and should go away with it. An
 overlay listed centrally stays applied after the aspect that needed it is
-removed. With a quirk, each aspect contributes its overlays under a
+removed. With a Den attribute, each aspect contributes its overlays under a
 `nixpkgs-overlays` key, and one consumer per class applies what was collected.
 Partial, with the `rust-overlay` input:
 
 ```nix
-den.quirks.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
+den.attributes.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
 
 den.aspects.rust.nixpkgs-overlays = _: [ inputs.rust-overlay.overlays.default ];
 
@@ -113,16 +113,16 @@ den.default.includes = [ den.aspects.nixpkgs-overlays ];
 
 Result: a host or home whose aspects include `rust` gets the overlay; the
 others don't. The full recipe is in
-[Quirk Recipes](/guides/quirk-recipes/#overlays-contributed-by-the-aspects-that-need-them).
+[Attribute recipes](/guides/attribute-recipes/#overlays-contributed-by-the-aspects-that-need-them).
 
 <Aside type="caution" title="Wrap the list: `_: [ overlay ]`">
-Den calls a function-valued quirk entry with the scope's context, and does the
+Den calls a function-valued Den attribute entry with the scope's context, and does the
 same to each function inside a list. An overlay is a function, so in an
 unwrapped `nixpkgs-overlays = [ overlay ];` Den calls the overlay with the
 context, and evaluation stops inside nixpkgs with an error such as
 `attempt to call something which is not a function but a set`. Write
 `_: [ overlay ]`, or `{ host, ... }: [ … ]` when the list depends on context.
-See [Quirks & Pipes](/explanation/quirks-and-pipes/) for how Den reads quirk
+See [Attributes and pipes](/explanation/attributes-and-pipes/) for how Den reads Den attribute
 values.
 </Aside>
 
@@ -383,7 +383,7 @@ sets with their users expose the users' overlays.
 
 ## See also
 
-- [Quirk Recipes](/guides/quirk-recipes/): the overlay recipe in full, plus other contributor/consumer patterns
+- [Attribute recipes](/guides/attribute-recipes/): the overlay recipe in full, plus other contributor/consumer patterns
 - [Home Environments](/guides/home-manager/): enabling Home Manager, custom Home Manager modules, standalone homes
 - [Batteries](/reference/batteries/): `unfree`, `insecure`, `inputs'`, `self'`
 - [Schema](/reference/schema/): the host's `instantiate` option and its defaults

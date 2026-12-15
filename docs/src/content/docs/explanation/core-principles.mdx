@@ -53,7 +53,7 @@ scope rules.
 | [Entity](/explanation/entities/) | What exists, and what data does it carry? | Declare hosts and homes in `den.hosts` and `den.homes`, and hosted users on their hosts. `den.schema` defines shared options and includes for each kind. |
 | [Aspect](/explanation/aspects/) | What configuration should this feature contribute? | `den.aspects` |
 | [Policy](/explanation/policies/) | What should Den resolve, where should content go, and what context should be available? | `den.policies`, activated through includes |
-| [Quirk](/explanation/quirks-and-pipes/) | What values do several modules need to share? | `den.quirks`, with pipes to combine or move values |
+| [Den attribute](/explanation/attributes-and-pipes/) | What values do several modules need to share? | `den.attributes`, with pipes to combine or move values |
 
 Class keys say which module system gets a contribution. An aspect can
 carry modules for several classes, such as `nixos`, `darwin`, and
@@ -121,7 +121,7 @@ should receive, or a policy when recipients need to match a rule.
 When the destination is a different scope, use an appropriate delivery
 such as the host-to-user provides in the Vim example.
 
-Use a quirk when several aspects need the same data. A feature can emit
+Use a Den attribute when several aspects need the same data. A feature can emit
 port `443`, for example, and a firewall module can consume that value
 when it builds its allowed-port list. A pipe can filter, combine, or
 deliver the data across scopes. The consumer decides what configuration
@@ -130,4 +130,4 @@ to generate from it.
 ## See also
 
 - [Library vs Framework](/explanation/library-vs-framework/) — using `den.lib` for non-OS Nix module domains.
-- [Choosing a Mechanism](/explanation/choosing-a-mechanism/) — deciding between includes, policies, provides, quirks, and custom classes.
+- [Choosing a Mechanism](/explanation/choosing-a-mechanism/) — deciding between includes, policies, provides, Den attributes, and custom classes.

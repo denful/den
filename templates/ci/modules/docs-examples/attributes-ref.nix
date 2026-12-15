@@ -1,4 +1,4 @@
-# The examples and rules in docs/src/content/docs/reference/quirks.mdx. Each consumer writes
+# The examples and rules in docs/src/content/docs/reference/attributes.mdx. Each consumer writes
 # the list it receives as JSON into an /etc file (hosts) or a session variable (homes).
 { denTest, lib, ... }:
 let
@@ -19,7 +19,7 @@ let
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.producer.q = values;
         den.aspects.consumer = hostConsumer;
         den.aspects.igloo.includes = [
@@ -42,7 +42,7 @@ let
   typedQuirk =
     { lib, ... }:
     {
-      den.quirks.preserveHome = {
+      den.attributes.preserveHome = {
         description = "per-user directories to preserve";
         type = lib.types.submodule {
           options.login = lib.mkOption { type = lib.types.str; };
@@ -105,7 +105,7 @@ let
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "settings";
+        den.attributes.homeDirs.description = "settings";
         den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
         den.policies.fleet-to-hosts =
           { fleet, ... }:
@@ -177,7 +177,7 @@ let
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.producer.q = [ "a" ];
         den.aspects.igloo.includes = [
           den.aspects.producer
@@ -194,7 +194,7 @@ let
     );
 in
 {
-  flake.tests.docs-quirks-ref = {
+  flake.tests.docs-attributes-ref = {
     test-filter = pipeCase [ 1 2 3 4 ] (pipe: [ (pipe.filter (n: n > 2)) ]) [
       3
       4
@@ -223,7 +223,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.producer.q = [
           "a"
           "b"
@@ -266,7 +266,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.includes = [ hostConsumer ];
         expr = read igloo;
         expected = [ ];
@@ -276,7 +276,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.a.q = { host, ... }: host.name;
         den.aspects.b.q = _: "underscore";
         den.aspects.igloo.includes = [
@@ -294,8 +294,8 @@ in
     test-name-field = denTest (
       { den, ... }:
       {
-        den.quirks.firewall.description = "Firewall port declarations";
-        expr = den.quirks.firewall;
+        den.attributes.firewall.description = "Firewall port declarations";
+        expr = den.attributes.firewall;
         expected = {
           description = "Firewall port declarations";
           name = "firewall";
@@ -305,8 +305,8 @@ in
     test-collision = denTest (
       { den, ... }:
       {
-        den.quirks.nixos.description = "clashes with a class";
-        expr = builtins.attrNames den.quirks;
+        den.attributes.nixos.description = "clashes with a class";
+        expr = builtins.attrNames den.attributes;
         expectedError = {
           type = "ThrownError";
           msg = "den: den.classes and den.attributes both define 'nixos'; use distinct names.";
@@ -317,8 +317,8 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.src.description = "source";
-        den.quirks.q.description = "target";
+        den.attributes.src.description = "source";
+        den.attributes.q.description = "target";
         den.aspects.producer.src = [
           1
           2
@@ -361,7 +361,7 @@ in
           tux = { };
           pingu = { };
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo = {
           q = "from-host";
           includes = [ hostConsumer ];
@@ -385,7 +385,7 @@ in
           igloo.users.tux = { };
           iceberg.users.tux = { };
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo = {
           q = "igloo";
           includes = [ hostConsumer ];
@@ -412,7 +412,7 @@ in
           igloo.users.tux = { };
           iceberg.users.tux = { };
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo = {
           q = "igloo";
           includes = [ hostConsumer ];
@@ -435,7 +435,7 @@ in
           igloo.users.tux = { };
           iceberg.users.tux = { };
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.includes = [ hostConsumer ];
         den.aspects.tux.q = { host, ... }: "tux@${host.name}";
         den.policies.c =
@@ -455,7 +455,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo = {
           q = "local";
           nixos =
@@ -490,7 +490,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.producer.q = [
           1
           2
@@ -544,7 +544,7 @@ in
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.q = "from-host";
         den.aspects.tux.homeManager =
           { q, ... }:
@@ -568,7 +568,7 @@ in
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.q = "from-host";
         den.aspects.tux.homeManager =
           { q, ... }:
@@ -591,7 +591,7 @@ in
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.q = "from-host";
         den.aspects.tux.homeManager =
           { q, ... }:
@@ -606,7 +606,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo = {
           nixos.networking.hostName = "thunked";
           q = { config, ... }: config.networking.hostName;
@@ -623,7 +623,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo = {
           nixos.networking.hostName = "igloo";
           q = { config, ... }: config.networking.hostName;
@@ -645,7 +645,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.producer.q = [
           "a"
           "b"
@@ -672,7 +672,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.producer.q = [
           "a"
           "b"
@@ -700,7 +700,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.includes = [ hostConsumer ];
         den.policies.p =
           { host, ... }: [ (den.lib.policy.pipe.from "q" [ (den.lib.policy.pipe.append "synthetic") ]) ];
@@ -718,7 +718,7 @@ in
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.q = "v";
         den.aspects.tux.homeManager =
           { q, ... }:
@@ -748,7 +748,7 @@ in
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.q = "v";
         den.aspects.tux = {
           q = "own";
@@ -780,7 +780,7 @@ in
           igloo.users.tux = { };
           iceberg = { };
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.q = "igloo-own";
         den.aspects.tux.q = "tux-up";
         den.aspects.iceberg.includes = [ hostConsumer ];
@@ -805,7 +805,7 @@ in
           igloo.users.tux = { };
           iceberg.users.tux = { };
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.iceberg = {
           nixos.networking.hostName = "iceberg-os";
           q = { config, host, ... }: "${host.name}:${config.networking.hostName}";
@@ -825,7 +825,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.igloo.nixos.networking.hostName = "igloo-os";
         den.aspects.tux.q =
           { config, osConfig, ... }: "${config.home.username}@${osConfig.networking.hostName}";
@@ -840,7 +840,7 @@ in
   };
 
   # tryEval cannot catch a type error, so only `just ci-deep` judges this cell.
-  flake.tests.docs-quirks-ref-typed = {
+  flake.tests.docs-attributes-ref-typed = {
     # A value that fits reaches its readers with the type's defaults filled in.
     test-typed-value-fits-with-defaults =
       typedCase
@@ -923,7 +923,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo = { };
-        den.quirks.persist = "System paths to keep";
+        den.attributes.persist = "System paths to keep";
         den.aspects.igloo = {
           persist = [ "/var/lib/nixos" ];
           nixos =
@@ -933,7 +933,7 @@ in
             };
         };
         expr = {
-          inherit (den.quirks.persist) description;
+          inherit (den.attributes.persist) description;
           read = builtins.fromJSON igloo.environment.etc."persist.json".text;
         };
         expected = {
@@ -944,7 +944,7 @@ in
     );
   };
 
-  flake.tests.docs-quirks-ref-configless = {
+  flake.tests.docs-attributes-ref-configless = {
     # Reading config, or a parent config, at a fleet fails, naming it.
     test-fleet-value-reads-config = fleetValue {
       value = { config, ... }: [ config.networking.hostName ];
@@ -977,7 +977,7 @@ in
     } { expected = [ "plain" ]; };
   };
 
-  flake.tests.docs-quirks-ref-nix-unit.test-for-attrset = errCase (pipe: [
+  flake.tests.docs-attributes-ref-nix-unit.test-for-attrset = errCase (pipe: [
     (pipe.for (vals: {
       x = vals;
     }))

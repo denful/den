@@ -52,7 +52,7 @@ in
           withSettings
           awesome
         ];
-        den.quirks.my.description = "a quirk sharing a top-level aspect's name";
+        den.attributes.my.description = "a quirk sharing a top-level aspect's name";
         expr = igloo.environment.variables.TEST_SETTINGS;
         expected = "The Penguin";
       }
@@ -63,7 +63,7 @@ in
       {
         imports = [ withSettings ];
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.crds.description = "a quirk sharing a nested aspect's name";
+        den.attributes.crds.description = "a quirk sharing a nested aspect's name";
         den.aspects.services.foo.crds.settings.enable = lib.mkOption {
           type = lib.types.bool;
           default = false;
@@ -76,7 +76,7 @@ in
         den.aspects.igloo.includes = [ den.aspects.services.foo.crds ];
         expectedError = {
           type = "ThrownError";
-          msg = "aspect `services.foo.crds` declares settings, but `crds` is a registered quirk";
+          msg = "aspect `services.foo.crds` declares settings, but `crds` is a registered Den attribute";
         };
         expr = igloo.environment.variables.CRDS;
       }

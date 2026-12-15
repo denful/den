@@ -1,10 +1,11 @@
 ---
-title: "Quirk recipes"
-description: Let aspects contribute editor support, persistence paths, and package overlays through quirks.
+title: "Attribute recipes"
+description: Let aspects contribute editor support, persistence paths, and package overlays through Den attributes.
 ---
 
-Each producer declares what its feature needs. A consumer combines
-the quirk values and writes the appropriate options. See [Quirks](/guides/quirks/)
+Each recipe uses Den attributes (`den.attributes`): named values that aspects
+can emit for other parts of your configuration to use. Each producer declares
+what its feature needs. A consumer combines the attribute values and writes the appropriate options. See [Using attributes and pipes](/guides/attributes/)
 for how producers and consumers share values. Import each recipe
 on its own alongside `inputs.den.flakeModule`, with `nixpkgs` and
 `home-manager` as flake inputs. Keep your existing state versions when
@@ -25,8 +26,8 @@ to configure the editor.
   den.default.homeManager.home.stateVersion = "25.11";
   den.homes.x86_64-linux.tux = { };
 
-  den.quirks.editor-extensions.description = "Language extension packages";
-  den.quirks.editor-settings.description = "Editor settings by feature";
+  den.attributes.editor-extensions.description = "Language extension packages";
+  den.attributes.editor-settings.description = "Editor settings by feature";
 
   den.aspects.lang-go = {
     homeManager = { pkgs, ... }: {
@@ -70,13 +71,13 @@ and Nix extensions, both language-server settings, and the shared rulers.
 The home includes `gopls`, `nixd`, and `nixfmt`. Remove the Go aspect
 from Tux’s includes and the Go tool and editor contributions disappear.
 
-The package-producing functions are [config-dependent thunks](/guides/quirks/#config-dependent-thunks)
+The package-producing functions are [config-dependent thunks](/guides/attributes/#config-dependent-thunks)
 that resolve with the Home Manager package set.
 The editor merges settings with `lib.mkMerge` and keeps one copy of any
 extension that several producers request. Keep scalar settings that
 disagree in separate profiles or set a priority. Two equal-priority
 definitions of a scalar with different values cause a merge error.
-Add a consumer for another editor to reuse the same quirk values.
+Add a consumer for another editor to reuse the same attribute values.
 
 ## Every aspect declares what it persists
 
@@ -96,8 +97,8 @@ for that setup.
   den.default.homeManager.home.stateVersion = "25.11";
   den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
 
-  den.quirks.persist.description = "System paths to keep";
-  den.quirks.persistHome.description = "User paths to keep";
+  den.attributes.persist.description = "System paths to keep";
+  den.attributes.persistHome.description = "User paths to keep";
 
   den.aspects.docker = {
     nixos.virtualisation.docker.enable = true;
@@ -150,8 +151,8 @@ directories and files from `preservation.preserveAt."/persist".users.<login>`
 in the NixOS configuration, with no Home Manager involved; add it as an input
 for this recipe. A path a user's aspect emits stays with that user, so the host
 takes its users' values with
-[`den.batteries.user-quirks`](/reference/batteries/user-quirks/). Give the quirk
-a [type](/guides/quirks/#give-a-quirk-a-type) with a `login` field, and let each
+[`den.batteries.user-attributes`](/reference/batteries/user-attributes/). Give the attribute
+a [type](/guides/attributes/#give-an-attribute-a-type) with a `login` field, and let each
 user's value fill it in from its own context: the host can then group by
 `login`, and a value without one fails at the user that emitted it. Use
 `userName`, the OS account name, for `login`: Den's `name` for the user can
@@ -170,7 +171,7 @@ differ from it.
     pingu = { };
   };
 
-  den.quirks.preserveHome = {
+  den.attributes.preserveHome = {
     description = "Home paths a user keeps";
     type = lib.types.submodule {
       options.login = lib.mkOption { type = lib.types.str; };
@@ -193,7 +194,7 @@ differ from it.
   };
 
   den.aspects.igloo.includes = [
-    (den.batteries.user-quirks { quirks = [ "preserveHome" ]; })
+    (den.batteries.user-attributes { attributes = [ "preserveHome" ]; })
   ];
   den.aspects.igloo.nixos = { preserveHome, ... }: {
     preservation.preserveAt."/persist".users = lib.mapAttrs
@@ -211,16 +212,16 @@ Preservation resolves its paths against alice's home: `/home/alice/.ssh` and
 `/home/alice/.bash_history`. `pingu` set no paths and gets no entry. Because the
 type fills in `directories` and `files`, the host needs no `or [ ]`. If `tux`
 emits a value without `login`, evaluating `igloo` fails with an error naming
-`den.quirks.preserveHome."tux at host=igloo,…,user=tux".login`.
+`den.attributes.preserveHome."tux at host=igloo,…,user=tux".login`.
 
 #### How it works, and for other kinds of scopes
 
 The battery adds, in every user's scope, a policy that exposes the user's
-values up to its host. Written by hand, in place of the `user-quirks` include,
+values up to its host. Written by hand, in place of the `user-attributes` include,
 it is:
 
 ```nix
-# Partial. Replaces the user-quirks include above.
+# Partial. Replaces the user-attributes include above.
 den.policies.share-preserve-home = { user, ... }: [
   (den.lib.policy.pipe.from "preserveHome" [ den.lib.policy.pipe.expose ])
 ];
@@ -230,10 +231,10 @@ den.schema.user.includes = [ den.policies.share-preserve-home ];
 The result is the same. `pipe.expose` sends a value from a scope to its parent,
 so the hand-written form is the one to adapt for other kinds of scopes, such as
 an entity kind you define above or below hosts. See
-[Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose).
+[Cross-Scope Pipes](/guides/cross-scope-pipes/#upward-pipeexpose).
 To tell users apart without a `login` field, read the pool with
 `pipe.withProvenance` and group by `entry.source.user.userName` instead (see
-[Collect with provenance](/guides/quirks-cross-scope/#collect-with-provenance)).
+[Collect with provenance](/guides/cross-scope-pipes/#collect-with-provenance)).
 
 ## Overlays contributed by the aspects that need them
 
@@ -259,7 +260,7 @@ in
   den.hosts.x86_64-linux.igloo = { shareHomePkgs = true; users.tux = { }; };
   den.hosts.x86_64-linux.iceberg.users.tux = { };
 
-  den.quirks.nixpkgs-overlays.description = "Overlays requested by included features";
+  den.attributes.nixpkgs-overlays.description = "Overlays requested by included features";
   den.aspects.tux.nixpkgs-overlays = _: [ overlay ];
   den.policies.expose-overlays = { host, user, ... }:
     lib.optionals host.shareHomePkgs [
@@ -296,12 +297,12 @@ On the host that shares packages, the home consumer leaves
 `nixpkgs.overlays` unset. Home Manager warns if that option is set
 with `useGlobalPkgs` enabled. The host consumer applies the exposed
 overlay there. See [Nixpkgs](/guides/nixpkgs/) for both package-set
-modes and [Cross-Scope Pipes](/guides/quirks-cross-scope/#upward-pipeexpose)
+modes and [Cross-Scope Pipes](/guides/cross-scope-pipes/#upward-pipeexpose)
 for the user-to-host route.
 
 ## Designing your own
 
-Name the quirk for the data it carries. Let the consumer choose how to
+Name the attribute for the data it carries. Let the consumer choose how to
 merge the entries. Use the same-scope pool when the producer and consumer
 share a scope. Add a pipe when the values need to cross a scope boundary.
-See [Quirks](/guides/quirks/) and the [`den.quirks` reference](/reference/quirks/).
+See [Using attributes and pipes](/guides/attributes/) and the [`den.attributes` reference](/reference/attributes/).

@@ -91,7 +91,7 @@ writes to the partition of `currentScope`. The main ones:
 | `scopedConstraintRegistry` | Exclude and substitute constraints registered in the scope. Aspect predicates registered by `filterBy` live separately in `scopedConstraintFilters`, keyed by the registering scope |
 | `scopedRoutes`, `scopedProvides` | `policy.route` and `policy.provide` effects |
 | `scopedInstantiates` | `policy.instantiate` effects |
-| `scopedPipeEffects` | Quirk pipe effects |
+| `scopedPipeEffects` | Den attribute pipe effects |
 | `pathSetByScope` | The aspect paths walked in each scope, read by `hasAspect` and conditional guards |
 
 **Scope-keyed dedup maps** share one map across scopes, with the scope id in
@@ -140,7 +140,7 @@ became eligible late.
 
 `fxResolve` (in `resolve.nix`) builds the output from the partitioned state:
 
-1. **Assemble pipes and drain.** `assemblePipes` collects quirk data and
+1. **Assemble pipes and drain.** `assemblePipes` collects Den attribute data and
    applies each scope's pipe effects. Spawned nodes are materialized and
    deferred includes are drained, and the scope contexts are augmented with
    the assembled pipe data.

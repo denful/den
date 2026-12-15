@@ -54,7 +54,7 @@ On `nixosConfigurations.igloo.config`, `virtualisation.oci-containers.containers
 Key rules for `den.classes` and `den.lib.policy.route`:
 
 - **Register the class first.** `den.classes.<name>` guarantees Den treats `<name>` as a class key — even when the module defines keys such as `name` or `description` that overlap aspect structural keys, or when `den.schema.aspect.isStrict = true`. Without registration, an attribute set containing a structural key (such as `description`) is classified as a nested aspect instead of a class key, so `policy.route` ignores it.
-- **Keep class and quirk names distinct.** Defining the same key in both `den.classes` and `den.quirks` throws an evaluation error.
+- **Keep class and Den attribute names distinct.** Defining the same key in both `den.classes` and `den.attributes` throws an evaluation error.
 - **Set `receiver = host` when crossing from a user scope to a host.** Without `receiver = host`, a route or forward running in a user scope stays out of the host once transition defaults are disabled (`den.migrations.user-host-content.acknowledged = true`), unless the host opts into `den.batteries.user-aspects`. Naming a `receiver` also passes the route through the receiver's `admits` rules, so a host with `admits.default = "deny"` needs an `admits.allow` entry for the route policy (see [Receiving Content](/explanation/receiving-content/)).
 - **Use `intoPath` (or its alias `path`, not both).** `policy.route` defaults to `[ ]` (merging at the target class root) and throws if both `intoPath` and `path` are passed. See the [Policies reference](/reference/policies/#policyroute-spec) for the full `route` specification.
 
@@ -134,7 +134,7 @@ Every entry in `den.classes.<name>` is a submodule with five options:
 | --- | --- | --- | --- |
 | `description` | `str` | — (required when evaluated) | Human-readable description of the class domain. |
 | `forwardTo` | `nullOr raw` | `null` | Default destination for `den.batteries.forward` when a call omits `intoClass` or `intoPath`. Expected shape: `{ class; path?; }`. |
-| `parentPath` | `nullOr raw` | `null` | For nested classes (such as `homeManager` inside a host), a function `name -> path` mapping a member name to its option path in the owner config so quirks and pipes resolve producer configs. |
+| `parentPath` | `nullOr raw` | `null` | For nested classes (such as `homeManager` inside a host), a function `name -> path` mapping a member name to its option path in the owner config so Den attributes and pipes resolve producer configs. |
 | `parentArg` | `nullOr str` | `null` | For nested classes, the module argument through which a member reaches the enclosing owner config (for example `"osConfig"` in Home Manager). |
 | `receivesOs` | `bool` | `false` | Whether hosts of this class receive [`os` class](/reference/batteries/#os-class) content. `true` for `nixos` and `darwin`; custom OS classes opt in explicitly. |
 
@@ -188,7 +188,7 @@ With `receivesOs = true`, `den.aspects.<host>.os` routes into `<host>`'s `system
 
 ### Nested classes with `parentPath` and `parentArg`
 
-When a class's modules evaluate inside an enclosing configuration (like Home Manager inside NixOS), set `parentPath` and `parentArg` so Den's pipe layer can resolve config-dependent quirk producers against the right config. Den's built-in `homeManager` class registers both:
+When a class's modules evaluate inside an enclosing configuration (like Home Manager inside NixOS), set `parentPath` and `parentArg` so Den's pipe layer can resolve config-dependent Den attribute producers against the right config. Den's built-in `homeManager` class registers both:
 
 ```nix
 # Partial. Built into Den's home-manager integration.

@@ -118,7 +118,7 @@ let
       {
         den.default.nixos.system.stateVersion = "25.11";
         den.hosts.x86_64-linux.igloo = { };
-        den.quirks.requestedPorts.description = "Ports requested by services";
+        den.attributes.requestedPorts.description = "Ports requested by services";
         den.aspects.igloo.nixos =
           { requestedPorts, ... }:
           {

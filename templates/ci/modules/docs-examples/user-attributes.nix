@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/reference/batteries/user-quirks.mdx. Cells
+# Backs docs/src/content/docs/reference/batteries/user-attributes.mdx. Cells
 # evaluate on den's real defaults (plain evalModules, no denTest).
 { inputs, lib, ... }:
 let
@@ -18,8 +18,8 @@ let
                 tux = { };
                 pingu = { };
               };
-              den.quirks.preserveHome.description = "Home paths to keep";
-              den.quirks.ports.description = "Ports to open";
+              den.attributes.preserveHome.description = "Home paths to keep";
+              den.attributes.ports.description = "Ports to open";
               den.aspects.tux = {
                 preserveHome = [ ".ssh" ];
                 ports = [ 22 ];
@@ -47,7 +47,7 @@ let
     };
 in
 {
-  flake.tests.docs-user-quirks = {
+  flake.tests.docs-user-attributes = {
     # Without the battery, the users' values stay with the users.
     test-without-battery = {
       expr = seen [ ];

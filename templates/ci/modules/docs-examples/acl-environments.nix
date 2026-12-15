@@ -194,7 +194,7 @@ in
                   { den, ... }:
                   {
                     den.hosts.x86_64-linux.glacier.environment = "prod";
-                    den.quirks.monitoring-targets.description = "Scrape targets";
+                    den.attributes.monitoring-targets.description = "Scrape targets";
 
                     den.aspects.node-exporter.monitoring-targets =
                       { environment, host, ... }:

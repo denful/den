@@ -18,7 +18,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo.users.tux = { };
-      den.quirks.editors.description = "Editor names for the host inventory";
+      den.attributes.editors.description = "Editor names for the host inventory";
 
       den.aspects.igloo = {
         editors = "vim";
@@ -60,7 +60,7 @@ let
       den.hosts.x86_64-linux.igloo.users.tux = { };
       den.hosts.x86_64-linux.iceberg = { };
       den.hosts.aarch64-linux.floe = { };
-      den.quirks.backendPorts.description = "Ports offered by backend hosts";
+      den.attributes.backendPorts.description = "Ports offered by backend hosts";
 
       den.aspects.igloo.backendPorts = 8080;
       den.aspects.iceberg.backendPorts = [
@@ -111,8 +111,8 @@ let
         };
       };
       den.hosts.aarch64-linux.floe.users.tux = { };
-      den.quirks.devices.description = "Device names by user";
-      den.quirks.hubs.description = "Addresses advertised by sync hubs";
+      den.attributes.devices.description = "Device names by user";
+      den.attributes.hubs.description = "Addresses advertised by sync hubs";
 
       den.aspects."tux@igloo".devices = "laptop";
       den.aspects."tux@floe".devices = "tablet";
@@ -210,7 +210,7 @@ let
         pingu = { };
       };
       den.hosts.x86_64-linux.iceberg.users.carol = { };
-      den.quirks.userPorts.description = "Ports users serve";
+      den.attributes.userPorts.description = "Ports users serve";
       den.aspects.tux.userPorts = 22;
       den.aspects.pingu.userPorts = 2222;
       den.aspects.carol.userPorts = 8022;
@@ -318,7 +318,7 @@ let
         {
           den.default.nixos.system.stateVersion = "25.11";
           den.hosts.x86_64-linux.igloo.users.tux = { };
-          den.quirks.userPorts.description = "Ports users serve";
+          den.attributes.userPorts.description = "Ports users serve";
           den.aspects.tux.userPorts = values;
           den.aspects.tux.includes = lib.optional (inline != null) { userPorts = inline; };
           den.policies = lib.listToAttrs (
@@ -363,7 +363,7 @@ let
               den.default.nixos.system.stateVersion = "25.11";
               den.hosts.x86_64-linux.igloo.users.tux = { };
               den.hosts.x86_64-linux.iceberg = { };
-              den.quirks.ports.description = "Ports";
+              den.attributes.ports.description = "Ports";
               den.aspects.igloo.ports = 1;
               den.aspects.iceberg.ports = 2;
               den.aspects.tux.ports = 3;
@@ -417,7 +417,7 @@ let
                 den.default.nixos.system.stateVersion = "25.11";
                 den.hosts.x86_64-linux.igloo = { };
                 den.hosts.x86_64-linux.iceberg.users.alice = { };
-                den.quirks.ports.description = "Ports";
+                den.attributes.ports.description = "Ports";
                 den.aspects.igloo.ports = 1;
                 den.policies.send =
                   { host, ... }:
@@ -457,7 +457,7 @@ let
           den.default.nixos.system.stateVersion = "25.11";
           den.hosts.x86_64-linux.igloo = { };
           den.hosts.x86_64-linux.iceberg = { };
-          den.quirks.q.description = "Probe";
+          den.attributes.q.description = "Probe";
           den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
           den.policies.fleet-hosts =
             { fleet, ... }:
@@ -499,7 +499,7 @@ let
     ]) "igloo").environment.etc."q.json".text;
 in
 {
-  flake.tests.docs-quirks-cross-scope = {
+  flake.tests.docs-cross-scope-pipes = {
     # Any kind counts, even one used only with `resolve.to`: a required
     # `fleet` reaches the fleet (not the hosts, which only inherit it); an
     # optional one selects nothing.

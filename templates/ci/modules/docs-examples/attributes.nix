@@ -1,4 +1,4 @@
-# Backs docs/src/content/docs/guides/quirks.mdx.
+# Backs docs/src/content/docs/guides/attributes.mdx.
 # Evaluates every printed block on den's real defaults (plain lib.evalModules + inputs.den.flakeModule).
 { inputs, lib, ... }:
 let
@@ -17,7 +17,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.quirks.firewall.description = "Firewall port declarations";
+      den.attributes.firewall.description = "Firewall port declarations";
 
       den.aspects.nginx = {
         nixos.services.nginx.enable = true;
@@ -59,7 +59,7 @@ let
         tux = { };
         alice = { };
       };
-      den.quirks.q.description = "Scoped test values";
+      den.attributes.q.description = "Scoped test values";
 
       den.aspects.igloo = {
         q = "from-igloo";
@@ -106,7 +106,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.quirks.firewall.description = "Firewall rules";
+      den.attributes.firewall.description = "Firewall rules";
 
       den.aspects.web.firewall = [
         {
@@ -151,7 +151,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.quirks.secrets.description = "Secret file paths";
+      den.attributes.secrets.description = "Secret file paths";
 
       den.aspects.shared.secrets = {
         public-note = "untargeted";
@@ -197,8 +197,8 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.quirks.backends.description = "Backend addresses";
-      den.quirks.monitoring-targets.description = "Prometheus scrape targets";
+      den.attributes.backends.description = "Backend addresses";
+      den.attributes.monitoring-targets.description = "Prometheus scrape targets";
 
       den.aspects.web.backends = [
         {
@@ -255,7 +255,7 @@ let
         default = "";
       };
       den.hosts.x86_64-linux.igloo.addr = "10.0.0.10";
-      den.quirks.prometheus-targets.description = "Per-host Prometheus targets";
+      den.attributes.prometheus-targets.description = "Per-host Prometheus targets";
 
       den.aspects.node-exporter = {
         nixos.services.prometheus.exporters.node.enable = true;
@@ -284,7 +284,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.quirks.firewall.description = "Firewall port declarations";
+      den.attributes.firewall.description = "Firewall port declarations";
 
       den.aspects.ssh = {
         nixos.services.openssh = {
@@ -322,7 +322,7 @@ let
       den.default.homeManager.home.stateVersion = "25.11";
       den.schema.user.classes = [ "homeManager" ];
       den.hosts.x86_64-linux.igloo.users.tux = { };
-      den.quirks.dev.description = "User device tags";
+      den.attributes.dev.description = "User device tags";
 
       den.policies.expose-dev = { user, ... }: [ (pipe.from "dev" [ pipe.expose ]) ];
       den.schema.user.includes = [ den.policies.expose-dev ];
@@ -353,7 +353,7 @@ let
           {
             den.default.nixos.system.stateVersion = "25.11";
             den.hosts.x86_64-linux.igloo.users.tux = { };
-            den.quirks.preserveHome = {
+            den.attributes.preserveHome = {
               description = "Home paths a user keeps";
               type = lib.types.submodule {
                 options.login = lib.mkOption { type = lib.types.str; };
@@ -396,8 +396,8 @@ let
             {
               den.default.nixos.system.stateVersion = "25.11";
               den.hosts.x86_64-linux.igloo = { };
-              den.quirks.ports.description = "Ports to open";
-              den.quirks.firewallRules.description = "Firewall rules";
+              den.attributes.ports.description = "Ports to open";
+              den.attributes.firewallRules.description = "Firewall rules";
 
               den.aspects.ssh.ports = [ 22 ];
               den.aspects.web.ports = [
@@ -457,7 +457,7 @@ let
           ];
           den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
           den.hosts.x86_64-linux.iceberg = { };
-          den.quirks.tags.description = "Tags";
+          den.attributes.tags.description = "Tags";
           den.policies.from-iceberg = pull "iceberg";
           den.policies.from-igloo = pull "igloo";
           imports = [
@@ -518,7 +518,7 @@ let
             den.batteries.hostname
           ];
           den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
-          den.quirks.tags.description = "Tags";
+          den.attributes.tags.description = "Tags";
           # Reports whose config it reads.
           den.aspects.igloo.tags =
             { config, ... }:
@@ -557,7 +557,7 @@ let
           den.default.includes = [ den.batteries.hostname ];
           den.hosts.x86_64-linux.igloo = { };
           den.hosts.x86_64-linux.iceberg = { };
-          den.quirks.tags.description = "Tags";
+          den.attributes.tags.description = "Tags";
           den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
           den.policies.fleet-hosts =
             { fleet, ... }:
@@ -608,7 +608,7 @@ let
 
 in
 {
-  flake.tests.docs-quirks = {
+  flake.tests.docs-attributes = {
     # A value relayed through a fleet keeps its producer's config; one that
     # also takes `pkgs` gets `pkgs` from the reader and `config` from the
     # producer.
@@ -909,7 +909,7 @@ in
       expr =
         let
           userReadsHostQ = {
-            den.quirks.host-q.description = "Host q for users";
+            den.attributes.host-q.description = "Host q for users";
             den.aspects.tux = {
               q = "from-tux";
               homeManager =
@@ -1043,7 +1043,7 @@ in
               {
                 den.default.nixos.system.stateVersion = "25.11";
                 den.hosts.x86_64-linux.igloo = { };
-                den.quirks.q.description = "Self target test";
+                den.attributes.q.description = "Self target test";
                 den.aspects.igloo = {
                   q = "x";
                   nixos =

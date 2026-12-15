@@ -72,7 +72,7 @@ Four ideas, one job each:
 - **Entity:** _what exists_, a host, user or home.
 - **Aspect:** _what it does_, a feature that spans Nix classes.
 - **Policy:** _how entities relate_, and where content goes.
-- **Quirk:** _data that aspects share_, without depending on each other.
+- **Den attribute:** _data that aspects share_, without depending on each other.
 
 **Feature-first, not host-first.** Traditional setups start from hosts and push
 modules down. Den [flips that](https://den.denful.dev/explanation/core-principles/):
@@ -100,7 +100,7 @@ Manager, hjem or nix-maid), if at all, and Den has no inputs of its own.
 **Go further**
 
 - [Policies](https://den.denful.dev/explanation/policies/)
-- [Quirks and pipes](https://den.denful.dev/explanation/quirks-and-pipes/)
+- [Attributes and pipes](https://den.denful.dev/explanation/attributes-and-pipes/)
 - [Custom classes](https://den.denful.dev/guides/custom-classes/)
 - [User homes](https://den.denful.dev/guides/home-manager/)
 - [Batteries](https://den.denful.dev/reference/batteries/)

@@ -8,7 +8,7 @@ let
   inherit (den.lib.policy) pipe;
 in
 {
-  # Quirk declarations — establishes these keys as pipes, not classes.
+  # Attribute declarations — establishes these keys as pipes, not classes.
   den.attributes.http-backends = {
     description = "HTTP backend addresses for load balancer aggregation";
   };

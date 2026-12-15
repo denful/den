@@ -1,6 +1,6 @@
 ---
-title: den.quirks
-description: Reference for quirk declarations and the pipe builder API.
+title: den.attributes
+description: Reference for Den attribute declarations and the pipe builder API.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -11,10 +11,12 @@ import { Aside } from '@astrojs/starlight/components';
 [`nix/lib/aspects/fx/assemble-pipes.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/fx/assemble-pipes.nix)
 </Aside>
 
-Quirks are named data channels between aspects: producers emit values on a
-quirk key, policies shape the values with pipe stages, and class modules read
-the result as a function argument. The examples on this page are checked by
-[`docs-examples/quirks-ref.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/quirks-ref.nix).
+Den attributes (`den.attributes`) are named values that aspects can emit for
+other parts of your configuration to use: producers emit values under the
+attribute's name, policies shape the values with pipe stages, and class modules
+read the result as a function argument. On this page, *attribute* means a Den
+attribute; a key of a Nix attribute set is called a key. The examples on this page are checked by
+[`docs-examples/attributes-ref.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/attributes-ref.nix).
 Snippets are partial: they go inside a Den module, and the stage snippets go
 inside a `pipe.from` list in a policy. The user-scope examples read a Home
 Manager config, so they also need this setup:
@@ -24,41 +26,47 @@ den.schema.user.classes = lib.mkDefault [ "homeManager" ];
 den.default.homeManager.home.stateVersion = "25.11";
 ```
 
-## `den.quirks`
+<span id="denquirks"></span>
+
+## `den.attributes`
 
 **Type:** `lazyAttrsOf pipeSchemaType`
 
 **Default:** `{}`
 
-Registry of named data routes. Each key declares a quirk name that the
-pipeline classifies as pipe data rather than class modules. A quirk name must
-not also be a class name (`den.classes`); reading `den.quirks` then fails with
-`den.classes and den.quirks must not share keys, but found: <name>`.
+Registry of named data routes. Each key of `den.attributes` declares a Den
+attribute, and an aspect key with that name is classified as pipe data rather
+than a class module. A Den attribute must not share its name with a class
+(`den.classes`); reading `den.attributes` then fails with
+`den: den.classes and den.attributes both define '<name>'; use distinct names.`
 
-Each entry receives a `name` field matching its attribute name.
+`den.quirks` is the former name of this option and still works: definitions
+under `den.quirks` feed `den.attributes`, and reading `den.quirks` returns it.
+
+Each entry receives a `name` field matching its key.
 
 ```nix
-den.quirks.firewall = {
+den.attributes.firewall = {
   description = "Firewall port declarations";
 };
-# Result: den.quirks.firewall == { description = "Firewall port declarations"; name = "firewall"; }
+# Result: den.attributes.firewall == { description = "Firewall port declarations"; name = "firewall"; }
 ```
 
-A quirk can be declared by its description alone:
-`den.quirks.persist = "System paths to keep";` is
-`den.quirks.persist.description = "System paths to keep";`.
+An attribute can be declared by its description alone:
+`den.attributes.persist = "System paths to keep";` is
+`den.attributes.persist.description = "System paths to keep";`.
 
 ### `pipeSchemaType` fields
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `description` | `str` | yes | Human-readable description of the quirk |
-| `type` | option type or `null` | no | The type every value emitted for this quirk must have. Default `null` (unchecked) |
+| `description` | `str` | yes | Human-readable description of the attribute |
+| `type` | option type or `null` | no | The type every value emitted for this attribute must have. Default `null` (unchecked) |
 
 ### Typed values
 
-`den.quirks.<name>.type` (optional, default `null`) is the type every value
-emitted for this quirk must have, as a module-system option type
+`den.attributes.<name>.type` (optional, default `null`) is the type every value
+emitted for this attribute must have, as a module-system option type
 (`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, ...). Any option
 type works, including `submodule`, `listOf`, `attrsOf`, `either` and `nullOr`;
 Den evaluates the value as the definition of an option of that type.
@@ -66,9 +74,9 @@ Den evaluates the value as the definition of an option of that type.
 Each value is validated when it's resolved with its producer's config. A value
 that doesn't fit fails, naming the aspect and scope it came from in the option
 path; a value that fits reaches its readers with the type's defaults filled in.
-In the option path `den.quirks.<name>."<aspect> at <scope>".<field>`, the quoted
+In the option path `den.attributes.<name>."<aspect> at <scope>".<field>`, the quoted
 segment is the emitting aspect and its scope, and the rest is the field that
-failed (see [Give a quirk a type](/guides/quirks/#give-a-quirk-a-type)).
+failed (see [Give an attribute a type](/guides/attributes/#give-an-attribute-a-type)).
 The check runs when Den evaluates the entity that emitted the value, which
 building the flake's outputs does for every emitted value. Each top-level field
 is checked with the value, nested values when they're read.
@@ -78,11 +86,11 @@ value that reads `config` once it's resolved, and a value collected or
 broadcast from another scope at its source. In a spawned node, a typed value is
 checked with its producer's config like anywhere else. Values a pipe stage
 makes (`transform`, `fold`, `for`, `append`) are new results and aren't
-checked. Without a `type`, a quirk behaves as before.
+checked. Without a `type`, an attribute behaves as before.
 
 ```nix
 # Partial. Add to a Den module taking { lib, ... }.
-den.quirks.preserveHome = {
+den.attributes.preserveHome = {
   description = "per-user directories to preserve";
   type = lib.types.submodule {
     options.login = lib.mkOption { type = lib.types.str; };
@@ -97,7 +105,7 @@ den.quirks.preserveHome = {
 With this declaration, `{ login = "alice"; }` reaches readers as
 `{ login = "alice"; directories = [ ]; }`. A value without `login`, emitted on
 `igloo`, fails with an error naming the option
-`den.quirks.preserveHome."igloo at host=igloo,…".login`.
+`den.attributes.preserveHome."igloo at host=igloo,…".login`.
 
 ## Key classification
 
@@ -107,21 +115,23 @@ categories:
 
 | Key matches | Category | What happens |
 |---|---|---|
-| `den.quirks` | Pipe key | Collected as pipe data |
+| `den.attributes` | Pipe key | Collected as pipe data |
 | `den.classes` (or the target class) | Class key | Emitted as class module |
 | A nested aspect (its value carries a class/pipe/structural key) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
 | None of the above | Unregistered class key | Falls through to class (backwards compat) |
 
-Pipe keys are checked first, so a quirk name always wins over a same-named
+Pipe keys are checked first, so a Den attribute's name always wins over a same-named
 class key — but the registries assert they never collide (see above).
 
 Pipe keys flow through the same `emit-class` → `scopedClassImports`
 infrastructure as class keys, but `assemblePipes` consumes them
 post-pipeline instead of `wrapCollectedClasses` wrapping them as modules.
 
-## Producing quirk data
+<span id="producing-quirk-data"></span>
 
-Any aspect can emit data on a quirk key:
+## Producing attribute data
+
+Any aspect can emit data for a Den attribute by setting a key with its name:
 
 ```nix
 den.aspects.nginx = {
@@ -146,9 +156,11 @@ To deliver a function itself (an overlay, a helper), wrap it:
 `_: [ overlay ]`. A bare `final: prev:` overlay would be called with the
 scope context and break.
 
-## Consuming quirk data
+<span id="consuming-quirk-data"></span>
 
-Class modules receive quirk data by naming the quirk in their function
+## Consuming attribute data
+
+Class modules receive attribute data by naming the attribute in their function
 arguments, alongside regular module args:
 
 ```nix
@@ -158,13 +170,13 @@ nixos = { firewall, lib, config, ... }: {
 };
 ```
 
-The quirk arg receives a list of all values collected in the consuming
+The attribute arg receives a list of all values collected in the consuming
 aspect's scope (host, user or home), whatever the class. Values from other
 scopes arrive only through pipes: `pipe.expose` (child to parent),
 `pipe.collect` / `pipe.collectAll` (pull from other scopes) and
-`pipe.broadcast` (push to other scopes). A host-scope pipe policy for a quirk
+`pipe.broadcast` (push to other scopes). A host-scope pipe policy for an attribute
 also hands the host's pool to user scopes that emit nothing of their own on
-it. See [Scoping](/guides/quirks/#scoping-who-sees-what).
+it. See [Scoping](/guides/attributes/#scoping-who-sees-what).
 If no producers emitted data, it's `[]`, unless a stage adds values: an
 `append`, `fold` or `for` on an empty pool still produces entries. Without such a policy, a user
 scope's consumer does not see the host's values. Delivery uses the same
@@ -186,8 +198,8 @@ den.policies.my-pipe = { host, ... }:
 
 ### `pipe.from pipeName stages`
 
-Create a pipe effect targeting the named quirk. `pipeName` can be a string
-or a quirk ref (`den.quirks.firewall`). `stages` is a list of pipe stages
+Create a pipe effect targeting the named attribute. `pipeName` can be a string
+or an attribute ref (`den.attributes.firewall`). `stages` is a list of pipe stages
 applied sequentially.
 
 ```nix
@@ -358,7 +370,7 @@ nothing; optional args after a required kind are extra context. A predicate
 with no kind args (`_: true`) matches no scope that has a kind, so the scope
 keeps only its own values. To collect from several kinds, chain one
 `pipe.collect` or `pipe.collectAll` stage per kind; matches can overlap. See
-[Which scopes a predicate matches](/guides/quirks-cross-scope/#collect-with-provenance).
+[Which scopes a predicate matches](/guides/cross-scope-pipes/#collect-with-provenance).
 
 `pipe.collect` is non-terminal — transform stages can follow it:
 
@@ -410,7 +422,7 @@ pipe.from "peer-dev" [ (pipe.broadcast ({ user, ... }: true)) ]
   it (the broadcaster's transforms already did).
 - **Config-dependent thunks** are resolved eagerly against the *source* scope's
   producer config when they cross hosts, exactly like `pipe.collect`.
-- **Isolated per pipe name** — broadcasting one quirk never leaks into another.
+- **Isolated per pipe name** — broadcasting one attribute never leaks into another.
 
 ### `pipe.to aspects`
 
@@ -446,7 +458,7 @@ A local value `"local"` on `igloo` arrives as
 
 ## Config-dependent thunks
 
-Quirk values that are functions taking `{ config, ... }` are detected as
+Attribute values that are functions taking `{ config, ... }` are detected as
 config-dependent thunks.
 
 - **Producer config**: `config` is the config of the class and scope that
@@ -462,7 +474,7 @@ config-dependent thunks.
   relaying host added stays the host's. A value that also takes a module
   argument only the reader has (such as `pkgs`) gets that argument from the
   reader, with `config` still bound to the producer. A host's own value read in a
-  spawned node uses the host's config when a host-level pipe binds the quirk at
+  spawned node uses the host's config when a host-level pipe binds the attribute at
   the host (`pipe.from "tags" [ ]`); without that binding, `host-aspects`
   projects the emission onto the user, which emits it in its own context and
   reads the user's config.
@@ -473,7 +485,7 @@ config-dependent thunks.
   entity (a host, a home, or a kind a policy instantiates), or a scope under
   one. A value emitted at a scope with no config of its own, such as a fleet or
   an environment, fails when it reads `config` or a parent config such as
-  `osConfig`: reading it is what triggers the error. The error names the quirk,
+  `osConfig`: reading it is what triggers the error. The error names the attribute,
   the aspect and the scope, and says the value reads `config`, but a fleet scope
   has no config of its own. Taking `config` or `osConfig` without reading it
   works, and so does taking it as an optional argument. Values that take neither
@@ -527,6 +539,6 @@ wrapping. The sequence:
 
 ## See also
 
-- [Quirks & Pipes explanation](/explanation/quirks-and-pipes/) — conceptual overview
-- [Quirks guide](/guides/quirks/) — hands-on examples
+- [Attributes and pipes explanation](/explanation/attributes-and-pipes/) — conceptual overview
+- [Using attributes and pipes](/guides/attributes/) — hands-on examples
 - [Policies](/explanation/policies/) — how pipe effects compose with other policy effects

@@ -6,7 +6,7 @@ description: Choose how to apply, deliver, or share configuration and data in De
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Start with what you want to move and which scope should receive it. Class
-keys carry modules. Quirks carry data. An aspect’s `includes` composes
+keys carry modules. Den attributes carry data. An aspect’s `includes` composes
 configuration in the including scope. Policies and provides can connect
 different scopes.
 
@@ -33,7 +33,7 @@ the two.
 | Configure a user’s own OS account | The user’s `user` class | [Where Does My Config Land?](/explanation/where-config-lands/#have-a-user-contribute-to-the-hosts-os) |
 | Send a user’s host-wide settings to a host | `provides.<host>` or `provides.to-hosts` with `mutual-provider` on the receiver, or a policy delivery that names its receiver | [Crossing Scopes](/explanation/crossing-scopes/) |
 | Move modules from one class into another | Register the source in `den.classes`, then use `policy.route` or `den.batteries.forward` | [Custom Nix Classes](/guides/custom-classes/) |
-| Share values such as ports, addresses, or extension lists | A quirk. Add a pipe when values need to cross scopes or be transformed | [Quirks & Pipes](/guides/quirks/) |
+| Share values such as ports, addresses, or extension lists | A Den attribute. Add a pipe when values need to cross scopes or be transformed | [Using attributes and pipes](/guides/attributes/) |
 | Suppress an aspect or policy in a subtree | `excludes` | [Policy Activation](/explanation/policy-activation/#deactivation-with-excludes) |
 
 The host-side [`user-aspects` battery](/reference/batteries/user-aspects/)
@@ -158,9 +158,11 @@ to a named receiver when the content needs to cross scopes. See
 [Custom Nix Classes](/guides/custom-classes/) and the
 [forward reference](/reference/batteries/forward/).
 
-## A quirk or a class key
+<span id="a-quirk-or-a-class-key"></span>
 
-A port number is data. Emit it on a quirk if a firewall module, a monitor,
+## A Den attribute or a class key
+
+A port number is data. Emit it on a Den attribute if a firewall module, a monitor,
 and a reverse proxy all need to read it. Each consumer can use the
 number in its own configuration. A pipe can combine or move those
 values when the consumers live in different scopes.
@@ -173,7 +175,7 @@ values when the consumers live in different scopes.
 ```mermaid
 flowchart TD
   value{"What are you sharing?"}
-  value -- "values for consumers" --> quirk["quirk; use a pipe across scopes"]
+  value -- "values for consumers" --> attribute["Den attribute; use a pipe across scopes"]
   value -- "configuration modules" --> klass["choose the class key"]
   klass --> scope{"Where should it land?"}
   scope -- "the including scope" --> inc["aspect includes"]

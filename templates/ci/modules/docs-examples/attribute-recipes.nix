@@ -14,8 +14,8 @@ let
       den.default.homeManager.home.stateVersion = "25.11";
       den.homes.x86_64-linux.tux = { };
 
-      den.quirks.editor-extensions.description = "Language extension packages";
-      den.quirks.editor-settings.description = "Editor settings by feature";
+      den.attributes.editor-extensions.description = "Language extension packages";
+      den.attributes.editor-settings.description = "Editor settings by feature";
 
       den.aspects.lang-go = {
         homeManager =
@@ -83,8 +83,8 @@ let
       den.default.homeManager.home.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
 
-      den.quirks.persist.description = "System paths to keep";
-      den.quirks.persistHome.description = "User paths to keep";
+      den.attributes.persist.description = "System paths to keep";
+      den.attributes.persistHome.description = "User paths to keep";
 
       den.aspects.docker = {
         nixos.virtualisation.docker.enable = true;
@@ -149,7 +149,7 @@ let
       };
       den.hosts.x86_64-linux.iceberg.users.tux = { };
 
-      den.quirks.nixpkgs-overlays.description = "Overlays requested by included features";
+      den.attributes.nixpkgs-overlays.description = "Overlays requested by included features";
       den.aspects.tux.nixpkgs-overlays = _: [ overlay ];
       den.policies.expose-overlays =
         { host, user, ... }:
@@ -283,7 +283,7 @@ let
         tux.userName = "alice";
         pingu = { };
       };
-      den.quirks.preserveHome = {
+      den.attributes.preserveHome = {
         description = "Home paths a user keeps";
         type = lib.types.submodule {
           options.login = lib.mkOption { type = lib.types.str; };
@@ -354,7 +354,7 @@ let
     };
 in
 {
-  flake.tests.docs-quirk-recipes = {
+  flake.tests.docs-attribute-recipes = {
     # Runs on main: the user tags each entry with its login (user.userName),
     # and the host groups by it. Only alice gets an entry, and Preservation
     # resolves her paths against alice's home.

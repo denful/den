@@ -16,7 +16,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo = { };
-      den.quirks.requestedPorts.description = "TCP ports requested by features";
+      den.attributes.requestedPorts.description = "TCP ports requested by features";
 
       den.aspects.web.requestedPorts = [
         80
@@ -43,7 +43,7 @@ let
     {
       den.default.nixos.system.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo.users.tux = { };
-      den.quirks.requestedPorts.description = "TCP ports requested by features";
+      den.attributes.requestedPorts.description = "TCP ports requested by features";
 
       den.aspects.tux.requestedPorts = [
         8080
@@ -70,7 +70,7 @@ let
     };
 in
 {
-  flake.tests.docs-quirks-and-pipes = {
+  flake.tests.docs-attributes-and-pipes = {
     test-local-producers = {
       expr = ports [ local ];
       expected = [
