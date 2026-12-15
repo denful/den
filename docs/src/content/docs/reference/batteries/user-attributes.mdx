@@ -36,12 +36,11 @@ host; included on a user, it does nothing. It honours the host's
 accepts from elsewhere: with the battery in `admits.deny`, the host takes
 nothing.
 
-<Aside type="caution" title="Users stop inheriting the host's pool">
-For each attribute it takes, the battery adds an expose policy in each user
-scope, and that policy counts as the user's own on the attribute. So a user
-that would otherwise inherit the host's pool, because a host-scope pipe policy names the attribute (see
-[Scoping](/guides/attributes/#scoping-who-sees-what)), reads only its own
-values once the host includes the battery.
+<Aside type="caution" title="No fallback to the host's pool">
+For selected users and attributes, this battery adds a user-scope expose
+policy. That policy suppresses the automatic fallback to the host's pool (see
+[Scoping](/guides/attributes/#scoping-who-sees-what)). A selected user with no
+local or explicitly routed values sees `[]`, even if its host has values.
 </Aside>
 
 <Aside title="Source" icon="github">

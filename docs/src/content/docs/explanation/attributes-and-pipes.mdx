@@ -110,11 +110,11 @@ list before `pipe.expose` sends it up. The exposed values join the
 host’s own contribution. Remove the policy include and the firewall
 receives only `[ 443 ]`.
 
-The policy's `{ user, ... }:` argument makes it run only in user scopes, and
-including it on `den.aspects.tux` activates it for tux. To activate it for
-every user, include it in `den.schema.user.includes` instead. A
-`{ host, ... }:` policy included on a host aspect, or in
-`den.schema.host.includes`, runs in host scopes.
+The policy needs a `user` binding; including it on tux's user aspect,
+`den.aspects.tux`, activates it there. To activate it for every user, include
+it in `den.schema.user.includes` instead. Likewise, a policy included on a
+host aspect, or in `den.schema.host.includes`, is activated in that host's
+scope, or in every host's.
 
 ```mermaid
 flowchart LR
