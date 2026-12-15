@@ -168,6 +168,19 @@ let
         # The consuming scope's own user/home name — a producer marker for the
         # same member resolves against `config` directly (standalone-safe).
         consumerName = ctx.user.name or ctx.home.name or null;
+        # A standalone home also carries its user in context, while its values
+        # are named after the home: a value from a home is matched by that exact
+        # home; anything else by member name, as before. A home's value read by a
+        # module without a home (an embedded user) still falls back to the
+        # member-name match, so a plain home and an embedded user of the same
+        # name aren't told apart there.
+        consumerHome = ctx.home.name or null;
+        sameMember =
+          m:
+          if (m.__producerHome or null) != null && consumerHome != null then
+            m.__producerHome == consumerHome
+          else
+            (m.__producerName or null) == consumerName;
 
         # A class's parentPath/parentArg (registered by its battery) describe how
         # its members nest into the enclosing config-owner — null for root
@@ -205,7 +218,7 @@ let
             pa = classParentArg (m.__producerClass or null);
           in
           (classParentPath (m.__producerClass or null)) == null
-          || (m.__producerName or null) != consumerName
+          || !(sameMember m)
           || (pa != null && (builtins.functionArgs (m.__fn or (_: { }))) ? ${pa});
         needsOwner = consumerNested && hasConfigThunks && builtins.any markerNeedsOwner allMarkers;
 
@@ -306,7 +319,7 @@ let
                       config
                     else if pPath == null then
                       ownerCfg
-                    else if consumerNested && pcls == class && (v.__producerName or null) == consumerName then
+                    else if consumerNested && pcls == class && sameMember v then
                       config
                     else
                       lib.attrByPath (pPath v.__producerName) { } ownerCfg;

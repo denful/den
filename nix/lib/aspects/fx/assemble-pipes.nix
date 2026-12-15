@@ -278,6 +278,7 @@ let
           __producerName = producer.name or null;
           __producerScope = producer.sid or null;
         }
+        // lib.optionalAttrs ((producer.home or null) != null) { __producerHome = producer.home; }
         // lib.optionalAttrs (noConfigAt != null) { __noConfigAt = noConfigAt; }
         // lib.optionalAttrs (typeOf pipeName != null) {
           __check = checkValue pipeName where;
@@ -367,6 +368,9 @@ let
       inherit sid;
       class = scopeEntityClass.${sid} or null;
       name = ctx.user.name or ctx.home.name or null;
+      # The standalone home a value was emitted in, matched exactly by that
+      # home's own modules (see class-module.nix).
+      home = ctx.home.name or null;
     };
 
   # The PRODUCER's `config` (class config), the enclosing config-`owner` config,
