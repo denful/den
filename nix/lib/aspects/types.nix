@@ -85,7 +85,7 @@ let
   # Registries are ambient — populated by battery modules and aspect-schema.nix,
   # and identical at every site that builds a synthetic `_`. Not parameters.
   classReg = den.classes or { };
-  pipeReg = den.quirks or { };
+  pipeReg = den.attributes or { };
   inherit (den.lib.aspects.fx.keyClassification) isStructuralKey;
 
   # A key names a candidate child aspect when it is neither structural (which
@@ -863,7 +863,7 @@ let
     typeCfg:
     lib.types.mkOptionType {
       name = "aspectContent";
-      description = "class module, quirk emission, or nested aspect";
+      description = "class module, Den attribute emission, or nested aspect";
       check = _: true;
       merge =
         loc: defs:
@@ -946,14 +946,14 @@ let
         let
           key = lib.last loc;
         in
-        if isStructuralKey key || (den.classes or { }) ? ${key} || (den.quirks or { }) ? ${key} then
+        if isStructuralKey key || (den.classes or { }) ? ${key} || (den.attributes or { }) ? ${key} then
           keyType.merge loc defs
         else
           throw (
             "STRICT MODE: \"${key}\" is not declared on aspect (instance at ${lib.showOption (lib.init loc)}, defined in ${
               lib.concatMapStringsSep ", " (d: d.file) defs
             })."
-            + "\nFix: register it in den.classes or den.quirks, or declare den.schema.aspect.options.${key} = mkOption { ... };"
+            + "\nFix: register it in den.classes or den.attributes, or declare den.schema.aspect.options.${key} = mkOption { ... };"
           );
     };
 

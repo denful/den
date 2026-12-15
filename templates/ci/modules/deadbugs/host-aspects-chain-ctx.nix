@@ -27,7 +27,7 @@
 
         den.hosts.x86_64-linux.igloo.users.tux = { };
 
-        den.quirks.host-addrs.description = "Host address entries";
+        den.attributes.host-addrs.description = "Host address entries";
 
         # Walk flake -> environment -> host, injecting `environment` into the
         # host scope context.  Replaces the default per-system host walking.

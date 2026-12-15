@@ -9,11 +9,11 @@ let
 in
 {
   # Quirk declarations — establishes these keys as pipes, not classes.
-  den.quirks.http-backends = {
+  den.attributes.http-backends = {
     description = "HTTP backend addresses for load balancer aggregation";
   };
 
-  den.quirks.host-addrs = {
+  den.attributes.host-addrs = {
     description = "Host address entries for /etc/hosts generation";
   };
 

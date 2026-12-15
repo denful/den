@@ -19,8 +19,8 @@ let
     {
       den.hosts.x86_64-linux.igloo.users.tux = { };
       den.hosts.x86_64-linux.iceberg.users.alice = { };
-      den.quirks.hb.description = "backends";
-      den.quirks.hb2.description = "renamed backends";
+      den.attributes.hb.description = "backends";
+      den.attributes.hb2.description = "renamed backends";
       den.policies.backends =
         { host, ... }:
         [
@@ -203,7 +203,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.prefs.description = "prefs";
+        den.attributes.prefs.description = "prefs";
         den.policies.prefs =
           { user, ... }:
           [

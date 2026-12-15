@@ -1234,7 +1234,7 @@ let
                     ((acc.${e.id_hash} or { }).locs or [ ])
                     # Quirk contributions too: they land in the entity that emits them.
                     ++ lib.concatMap (c: locsOf (drainedClassImportsRaw.${sid}.${c} or [ ])) (
-                      classes ++ builtins.attrNames (den.quirks or { })
+                      classes ++ builtins.attrNames (den.attributes or { })
                     );
                   inherit classes;
                 };

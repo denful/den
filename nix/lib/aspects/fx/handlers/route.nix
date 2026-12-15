@@ -28,14 +28,14 @@ let
           sourceScopeId = param.sourceScopeId or scope;
         };
         # A route moves class content; a quirk's values never travel that way.
-        quirk = lib.findFirst (c: (den.quirks or { }) ? ${c}) null [
+        quirk = lib.findFirst (c: (den.attributes or { }) ? ${c}) null [
           (route.fromClass or "")
           (route.intoClass or "")
         ];
         key =
           if quirk != null then
             throw ''
-              den: a route from `${route.fromClass or "?"}` to `${route.intoClass or "?"}` names the quirk `${quirk}`, but a route moves class content and a quirk's values don't travel that way.
+              den: the route from `${route.fromClass or "?"}` to `${route.intoClass or "?"}` names den.attributes.${quirk}. Routes move class content only; they can't move Den attribute values.
               To send a user's `${quirk}` values to its host, expose them from the user: `pipe.from "${quirk}" [ pipe.expose ]`. Or read `${quirk}` in the user's own host-class module, which reaches the host under user-aspects.
             ''
           else

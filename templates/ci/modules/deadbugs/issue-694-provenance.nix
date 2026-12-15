@@ -150,7 +150,7 @@
       {
         den.schema.host.includes = [ den.batteries.mutual-provider ];
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.probe-pipe.description = "";
+        den.attributes.probe-pipe.description = "";
         den.aspects.producer.probe-pipe = "p";
         den.aspects.tux.includes = [ den.aspects.producer ];
         den.aspects.tux.provides.to-hosts = {
@@ -171,7 +171,7 @@
       {
         den.schema.host.includes = [ den.batteries.mutual-provider ];
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.probe-pipe.description = "";
+        den.attributes.probe-pipe.description = "";
         den.aspects.producer.probe-pipe = "p";
         den.aspects.tux.provides.to-hosts = {
           includes = [ den.aspects.producer ];

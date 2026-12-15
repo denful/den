@@ -18,7 +18,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.tux = {
           peer-dev = [ { who = "tux@igloo"; } ];
@@ -64,7 +64,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.alice = {
           peer-dev = [ { who = "alice@iceberg"; } ];
@@ -109,7 +109,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.tux = {
           peer-dev = [ { who = "tux"; } ];
@@ -161,7 +161,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.tux = {
           peer-dev = [ { who = "tux@igloo"; } ];
@@ -208,7 +208,7 @@
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.tux = {
           peer-dev = [ { who = "tux@igloo"; } ];
@@ -249,7 +249,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.igloo.users.pingu = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.tux = {
           peer-dev = [ { who = "tux"; } ];
@@ -309,7 +309,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.tux = {
           peer-dev = [ { who = "tux@igloo"; } ];
@@ -367,7 +367,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.set-hostname.nixos =
           { host, ... }:
@@ -415,7 +415,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         # alice (USER) emits a config-dependent record reading her HOME config,
         # broadcast to hosts. Resolves against alice's home-manager config.
@@ -456,7 +456,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         # alice-specific broadcast (NOT schema.user — so tux has no peer-dev policy).
         den.policies.broadcast-peer-dev =
@@ -513,7 +513,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         # claude-like: a HOST aspect that emits replicateHome AND consumes it in
         # homeManager. nix-config projects such host aspects onto the user's home

@@ -168,7 +168,7 @@ let
   readsAtFleet = arg: {
     expectedError = {
       type = "ThrownError";
-      msg = "quirk 'homeDirs' value from fleetvals at fleet=fleet reads `${arg}`, but a fleet scope has no config of its own";
+      msg = "den\\.attributes\\.homeDirs \\(emitted by fleetvals at fleet=fleet\\) reads `${arg}`, but a fleet scope has no config of its own";
     };
   };
   errCase =
@@ -309,7 +309,7 @@ in
         expr = builtins.attrNames den.quirks;
         expectedError = {
           type = "ThrownError";
-          msg = "den.classes and den.quirks must not share keys, but found: nixos";
+          msg = "den: den.classes and den.attributes both define 'nixos'; use distinct names.";
         };
       }
     );
@@ -871,7 +871,7 @@ in
         {
           expectedError = {
             type = "ThrownError";
-            msg = "den\\.quirks\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";
+            msg = "den\\.attributes\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";
           };
         };
     # The check runs when the emitting host is evaluated: with no reader,
@@ -887,7 +887,7 @@ in
         expr = builtins.attrNames config.flake.nixosConfigurations;
         expectedError = {
           type = "ThrownError";
-          msg = "den\\.quirks\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";
+          msg = "den\\.attributes\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";
         };
       }
     );

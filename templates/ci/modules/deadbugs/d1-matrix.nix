@@ -5,7 +5,7 @@ let
   # WHAT the body holds (direct class content vs nested includes).
   fixture = den: {
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.firewall.description = "Firewall port declarations";
+    den.attributes.firewall.description = "Firewall port declarations";
 
     den.policies.host-guards =
       { host, ... }: [ (den.lib.policy.resolve { isNixos = host.class == "nixos"; }) ];

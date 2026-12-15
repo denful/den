@@ -43,7 +43,7 @@ let
 
   # Pipe registry — pipe keys flow through emit-class but are not
   # wrapped as class modules by wrapCollectedClasses.
-  pipeRegistry = den.quirks or { };
+  pipeRegistry = den.attributes or { };
 
   # Check whether a value looks like class content (a module or config attrset)
   # rather than plain data.  Rejects flat-scalar attrsets like { name = "…"; }

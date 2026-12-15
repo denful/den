@@ -265,7 +265,7 @@ in
           envTopology
         ];
         den.hosts.x86_64-linux.iceberg = { };
-        den.quirks.addrs.description = "addresses";
+        den.attributes.addrs.description = "addresses";
         den.policies.collect-addrs =
           { host, ... }:
           [ (den.lib.policy.pipe.from "addrs" [ (den.lib.policy.pipe.collect ({ host, ... }: true)) ]) ];

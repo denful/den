@@ -57,7 +57,7 @@ in
       };
     };
     test-quirk-allowlist = {
-      expr = seen [ (onHost (den: den.batteries.user-quirks { quirks = [ "preserveHome" ]; })) ];
+      expr = seen [ (onHost (den: den.batteries.user-attributes { attributes = [ "preserveHome" ]; })) ];
       expected = {
         preserveHome = [
           ".gnupg"
@@ -70,8 +70,8 @@ in
       expr = seen [
         (onHost (
           den:
-          den.batteries.user-quirks {
-            quirks = [ "preserveHome" ];
+          den.batteries.user-attributes {
+            attributes = [ "preserveHome" ];
             users = [ "tux" ];
           }
         ))
@@ -83,7 +83,7 @@ in
     };
     # Left out: every quirk and every user.
     test-bare = {
-      expr = seen [ (onHost (den: den.batteries.user-quirks)) ];
+      expr = seen [ (onHost (den: den.batteries.user-attributes)) ];
       expected = {
         preserveHome = [
           ".gnupg"
@@ -94,8 +94,8 @@ in
     };
     # `[ ]`: none.
     test-empty-lists = {
-      expr = map (args: seen [ (onHost (den: den.batteries.user-quirks args)) ]) [
-        { quirks = [ ]; }
+      expr = map (args: seen [ (onHost (den: den.batteries.user-attributes args)) ]) [
+        { attributes = [ ]; }
         { users = [ ]; }
       ];
       expected = lib.replicate 2 {
@@ -111,7 +111,7 @@ in
             name:
             seen [
               { den.hosts.x86_64-linux.igloo.users.tux.userName = "alice"; }
-              (onHost (den: den.batteries.user-quirks { users = [ name ]; }))
+              (onHost (den: den.batteries.user-attributes { users = [ name ]; }))
             ]
           )
           [
@@ -135,7 +135,7 @@ in
         (
           { den, ... }:
           {
-            den.aspects.tux.includes = [ den.batteries.user-quirks ];
+            den.aspects.tux.includes = [ den.batteries.user-attributes ];
           }
         )
       ];
@@ -147,11 +147,11 @@ in
     # It honours the host's admits: denied, the host takes nothing.
     test-admits-deny = {
       expr = seen [
-        (onHost (den: den.batteries.user-quirks))
+        (onHost (den: den.batteries.user-attributes))
         (
           { den, ... }:
           {
-            den.aspects.igloo.admits.deny = [ den.batteries.user-quirks ];
+            den.aspects.igloo.admits.deny = [ den.batteries.user-attributes ];
           }
         )
       ];

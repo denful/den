@@ -280,7 +280,7 @@ in
         expr = builtins.attrNames den.quirks;
         expectedError = {
           type = "ThrownError";
-          msg = "den.classes and den.quirks must not share keys";
+          msg = "den: den.classes and den.attributes both define";
         };
       }
     );

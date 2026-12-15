@@ -47,8 +47,8 @@
         inherit (den.lib.policy) pipe;
       in
       {
-        den.quirks.feat.description = "A host-scope pipe (scalar feature value).";
-        den.quirks.host-marks.description = "Cross-host config-derived marks.";
+        den.attributes.feat.description = "A host-scope pipe (scalar feature value).";
+        den.attributes.host-marks.description = "Cross-host config-derived marks.";
 
         # Every host emits its own `feat` pipe value; only igloo collects marks.
         den.policies.emit-feat = { host, ... }: [ (pipe.from "feat" [ (pipe.for (_: [ host.name ])) ]) ];
@@ -118,7 +118,7 @@
         inherit (den.lib.policy) pipe;
       in
       {
-        den.quirks.host-marks.description = "Cross-host config-derived marks.";
+        den.attributes.host-marks.description = "Cross-host config-derived marks.";
 
         den.policies.collect-marks = _: [
           (pipe.from "host-marks" [ (pipe.collectAll ({ host, ... }: true)) ])

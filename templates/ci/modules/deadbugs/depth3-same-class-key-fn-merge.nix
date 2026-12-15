@@ -845,7 +845,7 @@ let
             { den, ... }: set [ "cp" "persist" ] (lib.getAttrFromPath (chain n ++ [ "persist" ]) den.aspects)
           );
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist.description = "records";
+        den.attributes.persist.description = "records";
         den.aspects.cons.nixos =
           { persist, ... }:
           {

@@ -10,7 +10,7 @@ let
     {
       den.hosts.x86_64-linux.igloo.users.tux = { };
       den.hosts.x86_64-linux.igloo.users.pingu = { };
-      den.quirks.lr-items.description = "items";
+      den.attributes.lr-items.description = "items";
       den.aspects.tux.lr-items = [
         { n = "a"; }
         { n = "b"; }

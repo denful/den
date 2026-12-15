@@ -15,8 +15,8 @@ let
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo = { };
-        den.quirks.q1.description = "reads q2";
-        den.quirks.q2.description = "read by q1";
+        den.attributes.q1.description = "reads q2";
+        den.attributes.q2.description = "read by q1";
         den.policies.piped =
           _: lib.optional (stages != null) (den.lib.policy.pipe.from "q2" (stages den.lib.policy.pipe));
         den.schema.host.includes = [ den.policies.piped ];
@@ -98,8 +98,8 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q1.description = "reads q2";
-        den.quirks.q2.description = "read by q1";
+        den.attributes.q1.description = "reads q2";
+        den.attributes.q2.description = "read by q1";
         den.policies.ex = { user, ... }: [ (den.lib.policy.pipe.from "q1" [ den.lib.policy.pipe.expose ]) ];
         den.schema.user.includes = [ den.policies.ex ];
         den.aspects.tux = {
@@ -115,7 +115,7 @@ in
         expr = igloo.hostSees;
         expectedError = {
           type = "ThrownError";
-          msg = "takes the quirk 'q2' as an argument";
+          msg = "takes den\\.attributes\\.q2 as an argument";
         };
       }
     );

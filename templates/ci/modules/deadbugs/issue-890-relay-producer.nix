@@ -20,7 +20,7 @@ let
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
         den.policies.fleet-to-hosts =
           { fleet, ... }:

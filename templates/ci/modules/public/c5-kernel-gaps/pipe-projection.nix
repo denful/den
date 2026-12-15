@@ -38,7 +38,7 @@ in
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         den.aspects.claude.replicateHome = [ { directories = [ ".claude/memory" ]; } ];
         den.aspects.iceberg.includes = [ den.aspects.claude ];
@@ -81,7 +81,7 @@ in
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         den.aspects.claude.replicateHome = [ { directories = [ ".claude/memory" ]; } ];
         den.aspects.rh-host-consumer.nixos =
@@ -138,7 +138,7 @@ in
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         den.aspects.claude.replicateHome = [ { directories = [ ".claude/memory" ]; } ];
         den.aspects.rh-host-consumer.nixos =
@@ -180,7 +180,7 @@ in
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         # claude is emit-only here; alice carries the local consumer.
         den.aspects.claude.replicateHome = [ { directories = [ ".claude/memory" ]; } ];
@@ -218,7 +218,7 @@ in
         ];
 
         den.classes.extra.description = "second projected spawn class";
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         den.aspects.claude.replicateHome = [ { directories = [ ".claude/memory" ]; } ];
         den.aspects.iceberg.includes = [ den.aspects.claude ];
@@ -259,7 +259,7 @@ in
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         den.aspects.claude.replicateHome = [ { directories = [ ".claude/memory" ]; } ];
         den.aspects.host-extra.replicateHome = [ { directories = [ "host-extra" ]; } ];
@@ -306,7 +306,7 @@ in
         den.hosts.x86_64-linux.iceberg.users.alice = { };
         den.hosts.x86_64-linux.iceberg.users.bob = { };
 
-        den.quirks.replicateHome.description = "home dirs to replicate";
+        den.attributes.replicateHome.description = "home dirs to replicate";
 
         # Parametric: the dir is keyed by the projecting user.
         den.aspects.claude.replicateHome = { user, ... }: [ { directories = [ ".claude/${user.name}" ]; } ];

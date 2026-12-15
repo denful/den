@@ -114,7 +114,7 @@ let
       );
       # A quirk contribution has no class of its own; it lands in the entity
       # whose scope collects it, so it counts under each of the entity's classes.
-      quirkNames = builtins.attrNames (den.quirks or { });
+      quirkNames = builtins.attrNames (den.attributes or { });
       quirkIds = landedIds {
         locs = if landing ? ownForClass then lib.concatMap landing.ownForClass quirkNames else landing.locs;
         classes = quirkNames;

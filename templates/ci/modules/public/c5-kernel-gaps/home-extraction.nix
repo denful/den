@@ -17,7 +17,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.host-addrs.description = "Host address entries";
+        den.attributes.host-addrs.description = "Host address entries";
         den.policies.to-fleet = _: [
           (resolve.to "fleet" {
             fleet = {
@@ -96,7 +96,7 @@
         inherit (den.lib.policy) pipe;
       in
       {
-        den.quirks.resolved-users.description = "Users resolved onto a host";
+        den.attributes.resolved-users.description = "Users resolved onto a host";
         den.policies.expose-users = { user, ... }: [ (pipe.from "resolved-users" [ pipe.expose ]) ];
         den.schema.user.includes = [ den.policies.expose-users ];
         den.hosts.x86_64-linux.igloo.users = {
@@ -144,7 +144,7 @@
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
 
-        den.quirks.host-marks.description = "Host-config-derived marks from users";
+        den.attributes.host-marks.description = "Host-config-derived marks from users";
 
         # Host sets its hostname statically (not pipe-dependent), so the
         # config-dependent thunk can read it without a circular dependency.
@@ -192,7 +192,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.host-addrs.description = "Host address entries";
+        den.attributes.host-addrs.description = "Host address entries";
         den.policies.to-fleet = _: [
           (resolve.to "fleet" {
             fleet = {
@@ -268,7 +268,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.host-addrs.description = "Host address entries";
+        den.attributes.host-addrs.description = "Host address entries";
         den.policies.to-fleet = _: [
           (resolve.to "fleet" {
             fleet = {
@@ -351,7 +351,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.host-addrs.description = "Host address entries";
+        den.attributes.host-addrs.description = "Host address entries";
         den.policies.to-fleet = _: [
           (resolve.to "fleet" {
             fleet = {
@@ -461,7 +461,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.host-addrs.description = "Host address entries";
+        den.attributes.host-addrs.description = "Host address entries";
         den.policies.to-fleet = _: [
           (resolve.to "fleet" {
             fleet = {
@@ -559,7 +559,7 @@
         inherit (den.lib.policy) pipe;
       in
       {
-        den.quirks.resolved-users.description = "Users resolved onto a host";
+        den.attributes.resolved-users.description = "Users resolved onto a host";
         den.policies.expose-users = { user, ... }: [ (pipe.from "resolved-users" [ pipe.expose ]) ];
         den.schema.user.includes = [ den.policies.expose-users ];
 

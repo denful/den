@@ -28,7 +28,7 @@
           };
         };
 
-        den.quirks.tag.description = "one tag per host";
+        den.attributes.tag.description = "one tag per host";
         den.aspects.igloo.tag = "igloo";
         den.aspects.iceberg.tag = "iceberg";
 

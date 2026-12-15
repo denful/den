@@ -15,7 +15,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist = {
+        den.attributes.persist = {
           description = "Paths to persist";
         };
 
@@ -42,7 +42,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist = {
+        den.attributes.persist = {
           description = "Paths to persist";
         };
 
@@ -71,7 +71,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist = {
+        den.attributes.persist = {
           description = "Paths to persist";
         };
 
@@ -105,7 +105,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist = {
+        den.attributes.persist = {
           description = "Paths to persist";
         };
 

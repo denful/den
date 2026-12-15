@@ -8,7 +8,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
 
@@ -68,7 +68,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -119,7 +119,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -167,7 +167,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.nums = {
+        den.attributes.nums = {
           description = "Numbers";
         };
 
@@ -218,7 +218,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -267,7 +267,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -329,10 +329,10 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.alpha = {
+        den.attributes.alpha = {
           description = "Alpha";
         };
-        den.quirks.beta = {
+        den.attributes.beta = {
           description = "Beta";
         };
 
@@ -391,7 +391,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -455,7 +455,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -491,7 +491,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.secrets = {
+        den.attributes.secrets = {
           description = "Secret paths";
         };
 
@@ -554,7 +554,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -612,7 +612,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -681,13 +681,13 @@
         };
       }
     );
-    # pipe.from accepts a quirk ref (den.quirks.firewall) instead of a string.
+    # pipe.from accepts a quirk ref (den.attributes.firewall) instead of a string.
     # The ref has a `name` field injected by the apply function.
     test-pipe-from-ref = denTest (
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
 
@@ -713,14 +713,14 @@
             };
         };
 
-        # Use ref syntax: den.quirks.firewall instead of string "firewall".
+        # Use ref syntax: den.attributes.firewall instead of string "firewall".
         den.policies.filter-high =
           { host, ... }:
           let
             inherit (den.lib.policy) pipe;
           in
           [
-            (pipe.from den.quirks.firewall [
+            (pipe.from den.attributes.firewall [
               (pipe.filter (p: p > 100))
             ])
           ];
@@ -737,10 +737,10 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.source = {
+        den.attributes.source = {
           description = "Source pipe";
         };
-        den.quirks.target = {
+        den.attributes.target = {
           description = "Target pipe (no native emitters)";
         };
 
@@ -789,10 +789,10 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.raw-ports = {
+        den.attributes.raw-ports = {
           description = "Raw port data";
         };
-        den.quirks.firewall-rules = {
+        den.attributes.firewall-rules = {
           description = "Derived firewall rules";
         };
 
@@ -850,10 +850,10 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-addrs = {
+        den.attributes.http-addrs = {
           description = "HTTP addresses";
         };
-        den.quirks.peer-urls = {
+        den.attributes.peer-urls = {
           description = "Derived peer URLs (no native emitters)";
         };
 
@@ -912,10 +912,10 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.raw-data = {
+        den.attributes.raw-data = {
           description = "Raw data";
         };
-        den.quirks.derived-data = {
+        den.attributes.derived-data = {
           description = "Derived data (no native emitters)";
         };
 
@@ -985,10 +985,10 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.backends = {
+        den.attributes.backends = {
           description = "Backend addresses";
         };
-        den.quirks.monitoring-targets = {
+        den.attributes.monitoring-targets = {
           description = "Monitoring targets (no native emitters)";
         };
 
@@ -1047,7 +1047,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 

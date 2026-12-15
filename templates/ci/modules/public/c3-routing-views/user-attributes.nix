@@ -1,4 +1,4 @@
-# den.batteries.user-quirks: a host takes its users' quirk values, carried up
+# den.batteries.user-attributes: a host takes its users' quirk values, carried up
 # by pipe.expose so the host's own pipe decides their shape.
 { denTest, lib, ... }:
 let
@@ -9,8 +9,8 @@ let
         tux = { };
         pingu = { };
       };
-      den.quirks.a.description = "quirk a";
-      den.quirks.b.description = "quirk b";
+      den.attributes.a.description = "quirk a";
+      den.attributes.b.description = "quirk b";
       den.aspects.igloo = {
         a = [ "host-a" ];
         nixos =
@@ -50,8 +50,8 @@ let
     };
 in
 {
-  flake.tests.user-quirks = {
-    test-every-quirk-every-user = cell (hostIncludes (den: den.batteries.user-quirks)) {
+  flake.tests.user-attributes = {
+    test-every-quirk-every-user = cell (hostIncludes (den: den.batteries.user-attributes)) {
       expected = {
         a = [
           "host-a"
@@ -62,18 +62,20 @@ in
       };
     };
 
-    test-named-quirks = cell (hostIncludes (den: den.batteries.user-quirks { quirks = [ "a" ]; })) {
-      expected = {
-        a = [
-          "host-a"
-          "pingu-a"
-          "tux-a"
-        ];
-        b = [ ];
-      };
-    };
+    test-named-attributes =
+      cell (hostIncludes (den: den.batteries.user-attributes { attributes = [ "a" ]; }))
+        {
+          expected = {
+            a = [
+              "host-a"
+              "pingu-a"
+              "tux-a"
+            ];
+            b = [ ];
+          };
+        };
 
-    test-named-users = cell (hostIncludes (den: den.batteries.user-quirks { users = [ "tux" ]; })) {
+    test-named-users = cell (hostIncludes (den: den.batteries.user-attributes { users = [ "tux" ]; })) {
       expected = {
         a = [
           "host-a"
@@ -88,7 +90,7 @@ in
       { den, igloo, ... }:
       {
         imports = [ base ];
-        den.aspects.igloo.includes = [ den.batteries.user-quirks ];
+        den.aspects.igloo.includes = [ den.batteries.user-attributes ];
         den.policies.host-a =
           { host, ... }: [ (den.lib.policy.pipe.from "a" [ den.lib.policy.pipe.withProvenance ]) ];
         den.schema.host.includes = [ den.policies.host-a ];
@@ -115,7 +117,7 @@ in
         (
           { den, ... }:
           {
-            den.aspects.igloo.includes = [ den.batteries.user-quirks ];
+            den.aspects.igloo.includes = [ den.batteries.user-attributes ];
             den.policies.own-expose =
               { user, ... }: [ (den.lib.policy.pipe.from "a" [ den.lib.policy.pipe.expose ]) ];
             den.schema.user.includes = [ den.policies.own-expose ];
@@ -139,7 +141,7 @@ in
         (
           { den, ... }:
           {
-            den.aspects.igloo.includes = [ den.batteries.user-quirks ];
+            den.aspects.igloo.includes = [ den.batteries.user-attributes ];
             den.policies.own-expose =
               { user, ... }:
               [
@@ -165,11 +167,11 @@ in
         };
 
     test-unregistered-quirk-refused =
-      cell (hostIncludes (den: den.batteries.user-quirks { quirks = [ "nope" ]; }))
+      cell (hostIncludes (den: den.batteries.user-attributes { attributes = [ "nope" ]; }))
         {
           expectedError = {
             type = "ThrownError";
-            msg = "`nope` isn't a registered quirk";
+            msg = "`nope` isn't a registered Den attribute";
           };
         };
 
@@ -178,8 +180,8 @@ in
         (
           { den, ... }:
           {
-            den.aspects.igloo.includes = [ den.batteries.user-quirks ];
-            den.aspects.igloo.admits.deny = [ den.batteries.user-quirks ];
+            den.aspects.igloo.includes = [ den.batteries.user-attributes ];
+            den.aspects.igloo.admits.deny = [ den.batteries.user-attributes ];
           }
         )
         {
@@ -194,14 +196,14 @@ in
         (
           { den, ... }:
           {
-            den.aspects.igloo.includes = [ den.batteries.user-quirks ];
+            den.aspects.igloo.includes = [ den.batteries.user-attributes ];
             den.aspects.igloo.admits.default = "deny";
           }
         )
         {
           expectedError = {
             type = "ThrownError";
-            msg = "includes den.batteries.user-quirks but admits.default";
+            msg = "includes den.batteries.user-attributes but admits.default";
           };
         };
 
@@ -225,7 +227,7 @@ in
         (
           { den, ... }:
           {
-            den.aspects.tux.includes = [ den.batteries.user-quirks ];
+            den.aspects.tux.includes = [ den.batteries.user-attributes ];
           }
         )
         {

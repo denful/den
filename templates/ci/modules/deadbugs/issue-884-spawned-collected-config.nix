@@ -11,7 +11,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
         den.policies.fleet-to-hosts =
           { fleet, ... }:
@@ -75,7 +75,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
         den.policies.fleet-to-hosts =
           { fleet, ... }:
@@ -150,7 +150,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
         den.policies.fleet-to-hosts =
           { fleet, ... }:
@@ -206,7 +206,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
         den.policies.fleet-to-hosts =
           { fleet, ... }:
@@ -260,7 +260,7 @@
     test-darwin-producer-resolves-with-its-config = denTest (
       { den, tuxHm, ... }:
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.aarch64-darwin.apple = { };
         den.aspects.apple.darwin.networking.hostName = "apple-cfg";
@@ -294,7 +294,7 @@
     test-own-value-with-module-arg = denTest (
       { den, tuxHm, ... }:
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.aspects.igloo.nixos.networking.hostName = "igloo-cfg";
         # A host-level binding makes the quirk the host's (not projected onto tux).
@@ -327,7 +327,7 @@
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "per-host settings";
+        den.attributes.homeDirs.description = "per-host settings";
         den.schema.box = {
           isEntity = true;
           parent = "fleet";

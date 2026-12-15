@@ -5,7 +5,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
         den.aspects.igloo = {
@@ -22,7 +22,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
         den.aspects.igloo = {
@@ -44,7 +44,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
 
@@ -94,7 +94,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
 
@@ -120,7 +120,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "List items";
         };
 
@@ -155,11 +155,11 @@
       { den, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.nixos = {
+        den.attributes.nixos = {
           description = "should collide with den.classes.nixos";
         };
-        # Accessing den.quirks should trigger the collision assertion.
-        expr = !(builtins.tryEval (builtins.deepSeq den.quirks null)).success;
+        # Accessing den.attributes should trigger the collision assertion.
+        expr = !(builtins.tryEval (builtins.deepSeq den.attributes null)).success;
         expected = true;
       }
     );
@@ -169,7 +169,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
 
@@ -201,7 +201,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
 
@@ -229,7 +229,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.build-info.description = "Build info requiring system args";
+        den.attributes.build-info.description = "Build info requiring system args";
 
         den.aspects.igloo = {
           includes = [
@@ -282,7 +282,7 @@
         ];
 
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.firewall = {
+        den.attributes.firewall = {
           description = "Firewall port declarations";
         };
 

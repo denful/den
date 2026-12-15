@@ -11,7 +11,7 @@ let
         alice = { };
         bob = { };
       };
-      den.quirks.q.description = "probe quirk";
+      den.attributes.q.description = "probe quirk";
       den.aspects.alice.q = [ "from-alice" ];
       den.aspects.bob.q = [ "from-bob" ];
     };
@@ -36,7 +36,7 @@ let
         expr = igloo.environment.etc ? "anything";
         expectedError = {
           type = "ThrownError";
-          msg = "names the quirk `q`";
+          msg = "names den\\.attributes\\.q\\.";
         };
       }
     );

@@ -767,7 +767,7 @@ in
       ];
       expectedError = {
         type = "ThrownError";
-        msg = "takes the quirk 'ports' as an argument";
+        msg = "takes den\\.attributes\\.ports as an argument";
       };
     };
     # Defaults fill in.
@@ -787,7 +787,7 @@ in
       };
       expectedError = {
         type = "ThrownError";
-        msg = "den\\.quirks\\.preserveHome\\.\"tux at host=igloo,system=x86_64-linux,user=tux\"\\.login.*has no value defined";
+        msg = "den\\.attributes\\.preserveHome\\.\"tux at host=igloo,system=x86_64-linux,user=tux\"\\.login.*has no value defined";
       };
     };
     # A value of the wrong type fails with "is not of type".

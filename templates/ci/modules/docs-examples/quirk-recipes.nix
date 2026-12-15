@@ -262,7 +262,7 @@ let
   };
   perUserPaths =
     {
-      # "battery": den.batteries.user-quirks on the host (the recipe's form).
+      # "battery": den.batteries.user-attributes on the host (the recipe's form).
       # "policy": the hand-written expose policy that replaces it.
       # "provenance": the policy, with the host grouping by source instead.
       # "none": no sharing at all.
@@ -318,7 +318,9 @@ let
           (pipe.from "preserveHome" [ pipe.withProvenance ])
         ];
       den.aspects.igloo.includes =
-        lib.optional (form == "battery") (den.batteries.user-quirks { quirks = [ "preserveHome" ]; })
+        lib.optional (form == "battery") (
+          den.batteries.user-attributes { attributes = [ "preserveHome" ]; }
+        )
         ++ lib.optional (form == "provenance") den.policies.read-preserve-home;
       den.aspects.igloo.nixos =
         { preserveHome, ... }:
@@ -384,12 +386,12 @@ in
       expr = preservedUsers [ (perUserPaths { withLogin = false; }) ];
       expectedError = {
         type = "ThrownError";
-        msg = "den\\.quirks\\.preserveHome\\.\"tux at host=igloo,[^\"]*user=tux\"\\.login.*has no value defined";
+        msg = "den\\.attributes\\.preserveHome\\.\"tux at host=igloo,[^\"]*user=tux\"\\.login.*has no value defined";
       };
     };
-    # The recipe's form: den.batteries.user-quirks on the host. Needs a #879
+    # The recipe's form: den.batteries.user-attributes on the host. Needs a #879
     # that composes with typed quirks (pending a rebase).
-    test-per-user-paths-with-user-quirks = {
+    test-per-user-paths-with-user-attributes = {
       expr = preservedUsers [ (perUserPaths { form = "battery"; }) ];
       expected = {
         aliceHome = "/home/alice";
