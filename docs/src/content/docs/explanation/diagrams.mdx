@@ -1,153 +1,268 @@
 ---
 title: Diagrams
-description: Visualizing aspect resolution graphs with den-diagram.
+description: How Den captures resolution traces and how den-diagram turns them into filtered, rendered graphs.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Diagramming is split across two layers:
 
-<Aside title="Source" icon="github">
-Capture: [`nix/lib/diag/capture.nix`](https://github.com/denful/den/blob/main/nix/lib/diag/capture.nix)
-Rendering: [`denful/den-diagram`](https://github.com/denful/den-diagram)
-</Aside>
+- **Den (`den.lib.capture`)** runs the aspect-resolution effects pipeline with
+  tracing handlers and returns structured trace entries and post-pipeline scope
+  state.
+- **[`den-diagram`](https://github.com/denful/den-diagram) (`inputs.den-diagram.lib`)**
+  turns those captures into a format-agnostic graph intermediate representation
+  (Graph IR), applies filters, and renders Mermaid, GraphViz DOT, PlantUML, C4,
+  and other formats.
 
-## What it does
+Keeping capture in Den and rendering in `den-diagram` leaves Den's core flake
+free of rendering dependencies while letting any flake visualize how aspects
+include each other, how policies fan out, and where class modules and quirks
+land.
 
-The `diag` library lets you visualize how Den resolves aspects -- which aspects include which, how policies fan out, which classes each aspect contributes to. It transforms structured trace data from the effects pipeline into a format-agnostic graph Intermediate Representation (Graph IR), applies filters and reshapes, then renders into Mermaid, GraphViz DOT, PlantUML, C4, and other formats.
-
-## The pipeline
+## The four-stage pipeline
 
 Every diagram passes through four stages:
 
 ```mermaid
 flowchart LR
-    A[Trace capture] --> B[Graph construction]
-    B --> C[Filtering]
-    C --> D[Rendering]
+  A["Trace capture<br/>den.lib.capture"] --> B["Graph construction<br/>den-diagram"]
+  B --> C["Filtering<br/>diag.graph"]
+  C --> D["Rendering<br/>diag.to*"]
 ```
 
-1. **Trace capture** -- collect `structuredTrace` entries from aspect resolution.
-2. **Graph construction** -- build format-agnostic IR (nodes, edges, stages, stage transitions).
-3. **Filtering** -- prune, fold, and reshape the IR (user-declared-only, class slices, adapters-only, etc.).
-4. **Rendering** -- emit diagram strings in the target format.
+1. **Trace capture** — collect structured trace entries (`entries`, `ctxTrace`,
+   and scope or pipe metadata) from Den's resolution pipeline.
+2. **Graph construction** — build a format-agnostic Graph IR (`nodes`, `edges`,
+   `entityKinds`, `entityInstances`, `entityEdges`, `pathsByClass`, `rootId`,
+   `rootName`, `direction`).
+3. **Filtering** — prune, fold, or reshape the IR (`simplified`, `classSlice`,
+   `flattenEntityKinds`, and more).
+4. **Rendering** — emit diagram text (or SVG derivations via `renderContext`)
+   in the chosen format.
 
-## Quick start
+## Capturing traces in Den
 
-Capture the fleet once in den, then cut out the scope you want to draw:
+Den exports five capture functions under `den.lib.capture`:
+
+| Function | Arguments | Returns | Purpose |
+| --- | --- | --- | --- |
+| `capture` | `class root` | `entries` (list) | Trace a single class from one root aspect (empty initial context) |
+| `captureAll` | `classes root` | concatenated `entries` | Trace several classes from one root aspect |
+| `captureWithPaths` | `classes root` | `{ entries, pathsByClass, ctxTrace }` | Also collect flattened per-class aspect path sets (`pathsByClass`) |
+| `captureWithPathsWith` | `{ classes, root, ctx ?, extraHandlers ? }` | `{ entries, pathsByClass, ctxTrace }` | Supply initial scope context (`ctx`) or extra trace handlers |
+| `captureFleet` | `{ class ?, extraHandlers ? }` | `{ entries, ctxTrace, scopeParent, scopeContexts, scopeEntityKind, scopeSourcePolicy, scopedPipeEffects, scopedClassImports, pipeProducers, pipeConsumers }` | Walk the entire flake tree once (`class` defaults to `"nixos"`) for fleet, scope, and pipe views |
+
+`capture`, `captureAll`, and `captureWithPaths` evaluate with an empty root
+context (`ctx = { }`). `captureWithPathsWith` returns `{ entries, pathsByClass,
+ctxTrace }`; passing `ctx` (such as `{ inherit host; }` or `{ inherit host
+user; }`) seeds the internal root scope so each trace entry's `entityInstance`
+reflects the concrete entity (for example `"user:tux"` instead of
+`"user:user"`). It does not return a root scope ID or `scopeContexts` — only
+`captureFleet` exposes post-pipeline scope metadata (`scopeContexts`,
+`scopeParent`, `scopeEntityKind`, `scopeSourcePolicy`) from a single walk of
+the whole flake.
+
+Add this module to a Den flake with `inputs.den.flakeModule`, `nixpkgs`, and
+`home-manager` (with or without `flake-parts`) to exercise `captureFleet` and
+`captureWithPathsWith` directly without `den-diagram`:
 
 ```nix
-diag = inputs.den-diagram.lib;
+{ den, ... }:
+let
+  inherit (den.lib.policy) pipe;
+  host = den.hosts.x86_64-linux.igloo;
+  hostRoot = den.lib.resolveEntity "host" { inherit host; };
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.default.homeManager.home.stateVersion = "25.11";
+  den.schema.user.classes = [ "homeManager" ];
+  den.default.includes = [ den.batteries.define-user ];
+
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.quirks.demo-q.description = "Demo quirk for fleet capture";
+
+  den.aspects.base.nixos.environment.etc."base.txt".text = "base";
+  den.aspects.igloo = {
+    includes = [ den.aspects.base ];
+    demo-q = "from-igloo";
+    nixos = { demo-q, ... }: {
+      environment.etc."q.txt".text = builtins.concatStringsSep "," demo-q;
+    };
+  };
+  den.aspects.tux.homeManager.programs.vim.enable = true;
+
+  den.policies.collect-q = { host, ... }: [
+    (pipe.from "demo-q" [ (pipe.collect ({ host, ... }: true)) ])
+  ];
+  den.schema.host.includes = [ den.policies.collect-q ];
+
+  flake.captureSummary =
+    let
+      fleet = den.lib.capture.captureFleet { };
+      hostCap = den.lib.capture.captureWithPathsWith {
+        classes = [ "nixos" ];
+        root = hostRoot;
+        ctx = { inherit host; };
+      };
+    in
+    {
+      hostHasBase = hostCap.pathsByClass.nixos ? base;
+      hostHasMissing = hostCap.pathsByClass.nixos ? missing;
+      fleetHasEntries = builtins.length fleet.entries > 0;
+      fleetHasPipeProducers = builtins.length fleet.pipeProducers > 0;
+      fleetHasPipeConsumers = builtins.length fleet.pipeConsumers > 0;
+    };
+}
+```
+
+Evaluating `flake.captureSummary` returns `hostHasBase = true`,
+`hostHasMissing = false`, and `true` for `fleetHasEntries`,
+`fleetHasPipeProducers`, and `fleetHasPipeConsumers`.
+
+## Building graphs with `den-diagram`
+
+Add `den-diagram` as a flake input (`den-diagram.url = "github:denful/den-diagram";`)
+and bind `diag = inputs.den-diagram.lib;`. `den-diagram` provides two main graph
+constructors:
+
+- **`diag.projectScope { fleetCapture; kind; name; direction ?; }`** — cuts one
+  scope and all its descendants out of a `captureFleet` result (`kind` is any
+  entity kind, such as `"host"`, `"user"`, or `"environment"`). This is the
+  usual entry point because one `captureFleet` serves every view.
+- **`diag.context { entries; ctxTrace ?; pathsByClass ?; name; direction ?; }`**
+  — builds a graph from a standalone single-root capture.
+
+```nix
+# Partial. Requires `diag = inputs.den-diagram.lib;` and `den` in scope.
 fleetCapture = den.lib.capture.captureFleet { };
 
-# one host's subtree, including its users
-g = diag.projectScope { inherit fleetCapture; kind = "host"; name = "igloo"; };
+# One host's subtree, including its users:
+g = diag.projectScope {
+  inherit fleetCapture;
+  kind = "host";
+  name = "igloo";
+};
 
 diag.toMermaid g
 ```
 
-Add a filter for a coarser overview:
+For a standalone user capture:
 
 ```nix
-diag.toMermaid (diag.graph.simplified g)
-```
-
-Or slice to a single class:
-
-```nix
-diag.toMermaid (diag.graph.classSlice "nixos" g)
-```
-
-## Building graphs
-
-- **`projectScope { fleetCapture; kind; name; direction?; }`** -- the graph
-  as seen from one scope of a fleet capture: the scope and all its
-  descendants. `kind` is any entity kind (`host`, `user`, `environment`, …).
-  This is the usual entry point, since one `captureFleet` serves every view.
-- **`context { entries; ctxTrace?; pathsByClass?; name; direction?; }`** --
-  builds a graph from a standalone capture of a single root:
-
-```nix
+# Partial. Requires `diag = inputs.den-diagram.lib;`, `den`, `host`, and `user` in scope.
 captured = den.lib.capture.captureWithPathsWith {
   classes = [ "homeManager" ];
   root = den.lib.resolveEntity "user" { inherit host user; };
   ctx = { inherit host user; };
 };
+
 g = diag.context {
   inherit (captured) entries ctxTrace;
   name = user.name;
 };
 ```
 
-The [diagram case study](/tutorials/case-study-diagrams/) wires this into a
-flake and shows the generated output.
+See [Case Study: Diagrams](/tutorials/case-study-diagrams/) for a complete
+wired flake and rendered output.
 
 ## Filters and views
 
-The graph IR is purely structural -- all visual decisions happen at filter and render time. This separation is why filters exist: the same captured graph can answer many different questions depending on which nodes you keep. Filters compose, so you pipe one into another to narrow the view.
+The Graph IR is structural — visual choices happen at filter and render time.
+Because filters under `diag.graph` take a graph IR and return a graph IR, you
+can compose them to answer specific questions from the same capture:
 
-A few representative filters under `diag.graph` give the flavour:
-
-- **`simplified`** -- coarse overview that folds providers and entity-kind subgraphs away, leaving aspect edges only.
-- **`classSlice "nixos"`** -- the ancestor closure of aspects active in a single class, for answering "what contributes to my NixOS config?".
-- **`flattenEntityKinds`** -- a fold that removes entity-kind subgraph grouping when the boxes get noisy.
-
-These are illustrative, not the full set. See the [diagram reference](/reference/diag/) for the complete catalogue of predicate, closure, reshape, fold, and composite filters.
-
-## Renderers
-
-A renderer turns the filtered IR into a diagram string in some target format. Because the IR is format-agnostic, the same graph drives every renderer -- the choice of renderer is purely a presentation decision. A few representative ones:
-
-- **`toMermaid`** -- Mermaid flowchart, for embedding in docs and GitHub.
-- **`toDot`** -- GraphViz DOT, better suited to large graphs and PDF export.
-- **`toScopeEdgesMermaid`** -- a sequence-family renderer that draws scope topology edges.
-
-Den ships many more (C4, sankey, treemap, mindmap, state, JSON, and fleet-wide variants). See the [diagram reference](/reference/diag/) for the full list grouped by family.
-
-Every renderer has a `*With` variant (e.g. `toMermaidWith`) that accepts theme and config overrides. The `renderers` constructor builds a complete set with shared settings:
+- **`diag.graph.simplified`** — folds providers and entity-kind subgraphs away
+  for a coarse aspect-only overview.
+- **`diag.graph.classSlice "nixos"`** — keeps the ancestor closure of aspects
+  active in a single class.
+- **`diag.graph.flattenEntityKinds`** — removes entity-kind subgraph boxes when
+  nesting gets noisy.
 
 ```nix
-render = diag.renderers { inherit theme; mermaidConfig = { layout = "elk"; }; };
-render.toMermaid graph
+# Partial. Requires `diag = inputs.den-diagram.lib;` and a graph `g`.
+coarse = diag.toMermaid (diag.graph.simplified g);
+nixosOnly = diag.toMermaid (diag.graph.classSlice "nixos" g);
 ```
 
-## Themes
+See the [Capture & den-diagram reference](/reference/diag/) for the full
+catalogue of predicate, closure, reshape, fold, and composite filters.
 
-Diagrams support base16 color schemes via `themeFromBase16`:
+## Renderers and themes
+
+Because the IR is format-agnostic, the same graph drives every renderer in
+`den-diagram`:
+
+- **`diag.toMermaid`** — Mermaid graph, suitable for docs and GitHub.
+- **`diag.toDot`** — GraphViz DOT, better suited to large graphs and PDF export.
+- **`diag.toScopeEdgesMermaid`** — draws scope-topology edges in Mermaid.
+
+`den-diagram` also provides C4, Sankey, treemap, mindmap, state, JSON, and
+fleet-wide renderers (`toScopeTopologyMermaid`, `toPolicyResolutionMapMermaid`,
+`toPipeFlowMermaid`, `toPipeSequenceMermaid`). Every renderer except `toJSON`
+has a `*With` variant (for example `toMermaidWith`) that accepts theme and
+config overrides, and `diag.renderers` builds a full set with shared settings:
 
 ```nix
+# Partial. Requires `diag = inputs.den-diagram.lib;`, `pkgs`, and a graph `g`.
 theme = diag.themeFromBase16 { inherit pkgs; scheme = "catppuccin-mocha"; };
+render = diag.renderers {
+  inherit theme;
+  mermaidConfig = { layout = "elk"; };
+};
+mmd = render.toMermaid g;
 ```
 
-Pass the theme to `renderers` or individual `*With` functions. The library provides `defaultTheme` as a fallback.
+`diag.defaultTheme` is a pure fallback theme that requires no `pkgs`.
 
-## Fleet diagrams
+## Fleet diagrams and export helpers
 
-`diag.fleet.of` builds a fleet-wide graph across all hosts in a flake:
+`diag.fleet.of` builds fleet-wide summary data across all declared hosts (the
+`hosts` argument is required):
 
 ```nix
-fleetData = diag.fleet.of { flakeName = "my-fleet"; };
+# Partial. Requires `diag = inputs.den-diagram.lib;` and `den` in scope.
+fleetData = diag.fleet.of {
+  hosts = den.hosts;
+  flakeName = "my-fleet";
+};
 ```
 
-Fleet graphs feed into fleet-specific renderers like `toFleetSankeyMermaid`, `toFleetTreemapMermaid`, and `toFleetProviderMatrix`.
+`fleetData` feeds fleet-level renderers such as `toFleetSankeyMermaid`,
+`toFleetTreemapMermaid`, and `toFleetProviderMatrix`.
 
-## Export pipeline
-
-For generating SVG derivations (e.g. for a docs site), use `renderContext` together with the `export` helpers:
+To build SVG derivations, packages, and write scripts (for example a docs
+gallery or `write-diagrams` app), combine `diag.renderContext` with
+`diag.export`:
 
 ```nix
-rc = diag.renderContext { inherit pkgs theme; mermaidConfig = elkCfg; };
-entries = diag.export.entityEntries { inherit pkgs rc diag; } {
-  entity = diag.projectScope { inherit fleetCapture; kind = "host"; inherit (host) name; };
+# Partial. Requires `diag = inputs.den-diagram.lib;`, `pkgs`, `theme`, `fleetCapture`, and `host`.
+rc = diag.renderContext {
+  inherit pkgs theme;
+  mermaidConfig = { layout = "elk"; };
+};
+entries = diag.export.entityEntries { inherit pkgs rc; } {
+  entity = diag.projectScope {
+    inherit fleetCapture;
+    kind = "host";
+    inherit (host) name;
+  };
   name = host.name;
   dir = "hosts/${host.name}";
   viewDefs = rc.views.host;
 };
 ```
 
-The `renderContext` bundles pre-configured renderers (`rc.render`, `rc.renderDense`), SVG builder functions, and standard view definitions (`rc.views.host`, `rc.views.fleet`, etc.) into a single record. `export.entityEntries` turns those view definitions into per-view derivation entries for one entity; `export.fleetEntries` does the same for fleet-wide views. Entries then flow through `entriesToPackages` / `entriesToFiles` / `mkWriteScript`.
+`renderContext` bundles pre-configured renderers (`rc.render`, `rc.renderDense`),
+SVG builders, and standard view definitions (`rc.views.host`, `rc.views.fleet`).
+`diag.export.entityEntries` and `diag.export.fleetEntries` turn view definitions
+into derivation entries that flow into `entriesToPackages`, `entriesToFiles`,
+and `mkWriteScript`.
 
 ## See also
 
-- [diagram reference](/reference/diag) -- complete list of wrappers, filters, renderers, themes, and export helpers
-- [Aspects](/explanation/aspects) -- how aspects compose
-- [Entities](/explanation/entities) -- the entity kinds that diagrams trace
-- [Policies](/explanation/policies) -- policy fan-out visible in diagram views
+- [Capture & den-diagram reference](/reference/diag/) — capture functions, filters, renderers, themes, and export helpers
+- [Case Study: Diagrams](/tutorials/case-study-diagrams/) — wired flake examples and rendered diagrams
+- [Template: Fleet Demo](/tutorials/fleet-demo/) — fleet diagram gallery built with `captureFleet` and `den-diagram`
+- [Debug Configurations](/guides/debug/) — using `captureWithPathsWith` to inspect aspect paths
+- [Aspects](/explanation/aspects/), [Entities & Schema](/explanation/entities/), and [Policies](/explanation/policies/) — the resolution concepts diagrams visualize
+- Source: [`nix/lib/diag/capture.nix`](https://github.com/denful/den/blob/main/nix/lib/diag/capture.nix)

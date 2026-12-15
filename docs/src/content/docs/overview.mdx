@@ -1,87 +1,120 @@
 ---
-title: Documentation Overview
-description: Find your way through Den's documentation — pick a path based on your background and goals.
+title: What is Den?
+description: What Den does, the problem it solves, and how it fits with the Nix tools you already use.
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Den is an aspect-oriented Nix framework: you write features, not host files. A pure algebraic effects pipeline resolves aspects into NixOS, Darwin, and home-manager configurations automatically. Read more about [why Den exists](/motivation/).
+Den is a framework for organizing your Nix setup by feature instead of by
+machine. It combines the settings for something like your shell or a web
+service into your system, home and infrastructure configs, and you choose
+which machines and users get each feature.
 
-## Where to start
+{/* Section ids from the old version of this page, so existing links still land here. */}
+
+## <span id="the-same-ideas-at-two-scales"></span><span id="the-problem"></span>The problem it solves
+
+In a typical Nix setup, one feature ends up in several places. Turning on
+Bluetooth might mean a line in each machine's NixOS configuration and another
+in your Home Manager configuration:
+
+```text
+hosts/laptop/configuration.nix   # enable Bluetooth
+hosts/desktop/configuration.nix  # enable Bluetooth again
+users/alice/home.nix             # enable the Blueman applet
+```
+
+When the feature changes, you have to find every copy.
+
+## <span id="the-den-way"></span>How Den helps
+
+In Den, everything a feature needs lives in one place, called an **aspect**.
+You then choose which machines and users get it, and each one receives the part
+that applies to it.
+
+Here, Alice gets the same Bash alias on her laptop and her desktop, and only
+the laptop changes her history size:
+
+```nix title="modules/shell.nix"
+{ den, ... }:
+{
+  den.aspects.shared-shell.homeManager.programs.bash = {
+    enable = true;
+    shellAliases.ll = "ls -l";
+  };
+  den.aspects."alice@laptop".includes = [ den.aspects.shared-shell ];
+  den.aspects."alice@desktop".includes = [ den.aspects.shared-shell ];
+  den.aspects."alice@laptop".homeManager.programs.bash.historySize = 5000;
+}
+```
+
+This assumes Alice already uses Home Manager on both machines.
+[Home Manager, hjem and nix-maid](/guides/home-manager/#home-manager) shows how
+to set that up.
+
+It works the same way whether you run one machine or twenty.
+
+## Beyond a single machine
+
+Aspects can share data with each other, which helps when you run a fleet. In the
+[Fleet demo](/tutorials/fleet-demo/#try-it), each web server's aspect publishes
+its address and port, and the load balancer collects them. Adding a web server
+adds a backend, with nothing else to edit:
+
+```text
+Production web hosts at 10.0.1.10 and 10.0.1.11 → two backends
+Add a production host with the Nginx aspect at 10.0.1.12 → one new backend
+A production host without the aspect and the staging web host → no new backends
+```
+
+The same host data can feed other systems too, such as the Kubernetes manifests
+in [Kubernetes from a NixOS fleet](/tutorials/case-study-kubernetes/).
+
+## What stays the same
+
+- You write ordinary NixOS, nix-darwin and Home Manager options.
+- You build with the commands you already use, such as `nixos-rebuild`.
+- Den works with or without flakes, and with or without flake-parts.
+
+## Library and framework
+
+Most of these docs use Den as a framework. It ships schemas for hosts, users
+and homes, policies that connect them, and batteries for Home Manager, hjem,
+nix-maid, WSL and common host and user patterns. It builds each host or home
+into `nixosConfigurations`, `darwinConfigurations` or `homeConfigurations`.
+
+Underneath is a library, `inputs.den.lib`, that composes aspects for any Nix
+module system, such as [Terranix](/tutorials/terranix-demo/) or
+[nvf](/tutorials/nvf-standalone/), on its own or next to your hosts.
+[Library or framework](/explanation/library-vs-framework/) explains the layers
+and when to use each.
+
+## Ideas the rest of the docs build on
+
+- **[Entities](/explanation/entities/)** are what you declare, such as
+  hosts, users, standalone homes, or instances of kinds you define. Each
+  kind's schema defines the data its entities carry.
+- **[Aspects](/explanation/aspects/)** hold the configuration for one
+  feature. An aspect can carry class modules and include other aspects.
+- **[Classes](/explanation/class-modules/)** name where a module goes, such
+  as `nixos`, `darwin`, or `homeManager`, so one aspect can configure
+  several module systems.
+- **[Context](/explanation/parametric/)** is the set of named values, such
+  as `host` and `user`, available while Den resolves a configuration. Den
+  passes it to aspects, class modules, and policies written as functions.
+- **[Policies](/explanation/policies/)** read context and return effects:
+  what Den resolves next, and where content goes.
+- **[Quirks and pipes](/explanation/quirks-and-pipes/)** share named data
+  between aspects. Pipes filter, transform, or move that data between
+  scopes.
+- **[Namespaces](/guides/namespaces/)** group aspects under
+  `den.ful.<name>`, so a flake can publish them and another can import them.
+
+The [Glossary](/reference/glossary/) defines each term.
+
+## <span id="im-new"></span><span id="im-migrating-or-upgrading"></span><span id="im-looking-something-up"></span><span id="i-want-to-do-a-task"></span><span id="i-want-to-understand-how-it-works"></span><span id="project"></span>Next steps
 
 <CardGrid>
-  <Card title="I'm new to Den" icon="rocket">
-    Walk through a complete setup from scratch.\
-    [From Zero to Den](/guides/from-zero-to-den/) | [From Flake to Den](/guides/from-flake-to-den/)
-  </Card>
-  <Card title="I'm coming from NixOS / HM / flake-parts" icon="puzzle">
-    See how Den maps to patterns you already know.\
-    [Coming from...](/explanation/coming-from/)
-  </Card>
-  <Card title="I want to understand the architecture" icon="open-book">
-    Start with principles, then work through the four concerns.\
-    [Core Principles](/explanation/core-principles/) | [Four Concerns](#understand)
-  </Card>
-  <Card title="I learn by example" icon="laptop">
-    Runnable templates covering common setups.\
-    [Templates Overview](/tutorials/overview/) | [CI Tests as Examples](/tutorials/ci/)
-  </Card>
+	<LinkCard title="Installation" description="Add Den to a new project or a configuration you already have." href="/tutorials/minimal/" />
+	<LinkCard title="How Den works" description="Aspects, classes and includes, with a complete example." href="/explanation/core-principles/" />
 </CardGrid>
-
-## Understand
-
-<Card title="The Four Concerns" icon="list-format">
-Den separates configuration into four orthogonal concerns.\
-[Entities](/explanation/entities/) | [Aspects](/explanation/aspects/) | [Policies](/explanation/policies/) | [Quirks & Pipes](/explanation/quirks-and-pipes/)
-</Card>
-
-<CardGrid>
-  <LinkCard title="Core Principles" href="/explanation/core-principles/" description="Features over hosts, aspects over modules, composition over duplication." />
-  <LinkCard title="Resolution Pipeline" href="/explanation/context-pipeline/" description="How entities resolve into NixOS/Darwin/HM configurations." />
-  <LinkCard title="Fleets & Multi-Host" href="/explanation/fleet/" description="Cross-host data flow and fleet topology." />
-  <LinkCard title="Deep Dives" href="/explanation/effects/" description="Algebraic effects, diagrams, scope partitioning." />
-</CardGrid>
-
-## Build
-
-<Card title="Guides" icon="pencil">
-Task-oriented guides for working with Den day to day.
-</Card>
-
-<CardGrid>
-  <LinkCard title="Declare Hosts & Users" href="/guides/declare-hosts/" description="den.hosts, den.homes, users, and schema options." />
-  <LinkCard title="Configure Aspects" href="/guides/configure-aspects/" description="Owned configs, includes, provides, and defaults." />
-  <LinkCard title="Homes Integration" href="/guides/home-manager/" description="Home Manager, hjem, and nix-maid setup." />
-  <LinkCard title="Use Batteries" href="/guides/batteries/" description="den.batteries.* built-in aspects." />
-  <LinkCard title="Host/User Mutual Config" href="/guides/mutual/" description="Bidirectional config between hosts and users." />
-  <LinkCard title="Share with Namespaces" href="/guides/namespaces/" description="Publish and consume aspect libraries across flakes." />
-  <LinkCard title="Custom Nix Classes" href="/guides/custom-classes/" description="Create new classes via den.batteries.forward." />
-  <LinkCard title="Angle Brackets Syntax" href="/guides/angle-brackets/" description="<aspect/path> shorthand via __findFile." />
-  <LinkCard title="Troubleshooting" href="/guides/debug/" description="REPL inspection, tracing, and common pitfalls." />
-</CardGrid>
-
-## Reference
-
-<Card title="API Documentation" icon="document">
-Option namespaces and library functions.
-</Card>
-
-<CardGrid>
-  <LinkCard title="den.schema" href="/reference/schema/" description="Host, user, and home schema options." />
-  <LinkCard title="den.aspects" href="/reference/aspects/" description="Aspect type, resolution, class configs." />
-  <LinkCard title="den.batteries" href="/reference/batteries/" description="Built-in batteries reference." />
-  <LinkCard title="den.quirks" href="/reference/quirks/" description="Quirk declarations and pipe builder API." />
-  <LinkCard title="den.policies" href="/reference/policies/" description="Policy effects, combinators, and built-in policies." />
-  <LinkCard title="den.ctx (compat)" href="/explanation/context-system/" description="Legacy compatibility shim." />
-  <LinkCard title="den.lib" href="/reference/lib/" description="Core library: aspect resolution, __findFile, policy constructors, nh wrappers." />
-  <LinkCard title="den.lib.capture" href="/reference/diag/" description="Trace capture for diagram rendering (see den-diagram)." />
-  <LinkCard title="flake.*" href="/reference/output/" description="Output generation and instantiation." />
-  <LinkCard title="Glossary" href="/reference/glossary/" description="Definitions for Den-specific terms." />
-</CardGrid>
-
-## Community
-
-<Card title="Get Involved" icon="heart">
-Questions, ideas, or real-world examples — find other Den users and contributors.\
-[Community](/community/) | [Contributors Guide](/contributing/)
-</Card>

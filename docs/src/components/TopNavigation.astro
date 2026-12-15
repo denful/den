@@ -1,0 +1,76 @@
+---
+interface Props {
+	mobile?: boolean;
+}
+
+const { mobile = false } = Astro.props;
+const { entry, sidebar } = Astro.locals.starlightRoute;
+const slug = entry.id;
+
+const links = [
+	{ label: 'Docs', slug: 'overview', section: 'docs' },
+	{ label: 'Examples', slug: 'tutorials/fleet-demo', section: 'examples' },
+	{ label: 'Reference', slug: 'reference', section: 'reference' },
+	{ label: 'Community', slug: 'community', section: 'community' },
+];
+
+// Highlight the shortcut for the sidebar group you're in. Anything else is docs.
+const sectionByGroup: Record<string, string> = {
+	Examples: 'examples',
+	Reference: 'reference',
+	Batteries: 'reference',
+};
+const group = sidebar.find(
+	(item) => item.type === 'group' && item.entries.some((link) => link.type === 'link' && link.isCurrent),
+)?.label;
+const section = !slug ? null : slug === 'community' ? 'community' : sectionByGroup[group ?? ''] ?? 'docs';
+---
+
+<nav aria-label="Documentation shortcuts" class:list={['top-navigation', { mobile }]}>
+	{links.map(({ label, slug: target, section: group }) => (
+		<a href={`/${target}/`} aria-current={group === section ? (slug === target ? 'page' : 'location') : undefined}>
+			{label}
+		</a>
+	))}
+</nav>
+
+<style>
+	.top-navigation {
+		display: none;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem 18px;
+		font-size: 14px;
+		font-weight: 500;
+	}
+
+	.top-navigation.mobile {
+		display: flex;
+		border-block-end: 1px solid var(--sl-color-hairline);
+		padding-block-end: 0.75rem;
+	}
+
+	a {
+		color: var(--sl-color-gray-3);
+		text-decoration: none;
+	}
+
+	a:hover {
+		color: var(--sl-color-white);
+	}
+
+	a[aria-current] {
+		color: var(--sl-color-text-accent);
+	}
+
+	@media (min-width: 72rem) {
+		.top-navigation:not(.mobile) {
+			display: flex;
+			flex-wrap: nowrap;
+		}
+
+		.top-navigation.mobile {
+			display: none;
+		}
+	}
+</style>

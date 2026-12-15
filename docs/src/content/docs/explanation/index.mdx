@@ -1,0 +1,76 @@
+---
+title: Understand Den
+description: Every page that explains how Den works, grouped by the question it answers.
+---
+
+These pages explain how Den organizes your config, passes context to it, and
+moves settings between hosts, users and homes. For step-by-step tasks, see
+[Build guides](/guides/). For exact options and functions, see
+[Reference](/reference/).
+
+## Start here
+
+- [How Den works](/explanation/core-principles/): features over hosts, aspects
+  over modules.
+- [Where config lands](/explanation/where-config-lands/): which host, user or
+  home receives each setting, and why.
+- [Choosing a mechanism](/explanation/choosing-a-mechanism/): when to use
+  includes, policies, quirks or a custom class.
+
+## Building blocks
+
+- [Hosts, users and homes](/explanation/entities/): entity kinds, their
+  schemas and their classes.
+- [Aspects](/explanation/aspects/): aspects, nested aspects and aspects you can
+  call like functions.
+- [Classes](/explanation/class-modules/): what Den passes to class modules
+  besides the usual module arguments.
+- [Parametric aspects](/explanation/parametric/): taking the host or user as an
+  argument, required and optional arguments, and fan-out.
+
+## Moving content between entities
+
+- [Policies](/explanation/policies/): what a policy is and the effects it
+  returns.
+- [Activating policies](/explanation/policy-activation/): how policies are
+  registered, when they run and how to exclude them.
+- [Resolving scopes](/explanation/resolving-scopes/): where a policy's output
+  is configured.
+- [Receiving content](/explanation/receiving-content/): `include.at`,
+  `admits`, `policyEnforcement` and exact excludes.
+- [Crossing scopes](/explanation/crossing-scopes/): delivery between host and
+  user scopes, and the transition defaults.
+
+## Data flow
+
+- [Quirks and pipes](/explanation/quirks-and-pipes/): how aspects publish data
+  and how other aspects collect it.
+- [Fleets](/explanation/fleet/): configs that span many hosts.
+
+## Diagrams
+
+- [Diagrams](/explanation/diagrams/): draw how Den resolved your config.
+
+## Internals (advanced)
+
+- [Resolution pipeline](/explanation/context-pipeline/): every step from your
+  declarations to flake outputs.
+- [Scope partitioning](/explanation/scope-partitioning/): how scopes keep state
+  apart and remove duplicate modules.
+- [Effects](/explanation/effects/): the effects and handlers behind
+  resolution.
+- [Structural introspection](/explanation/structural-introspection/): declared
+  versus applied aspects, `hasAspect` and constraints.
+- [Library or framework](/explanation/library-vs-framework/): using `den.lib`
+  for things other than operating systems.
+
+## Explanations in other sections
+
+- [Why Den exists](/motivation/) (Project): why Den organizes config by
+  feature instead of by host.
+- [Coming from other setups](/explanation/coming-from/) (Getting started): how
+  NixOS, Home Manager and flake-parts ideas map to Den.
+- [Starter templates](/tutorials/overview/) (Getting started): the templates,
+  demos and case studies.
+- [Roadmap](/future/) (Project): where Den is going next.
+- [Glossary](/reference/glossary/) (Reference): Den's terms, A to Z.

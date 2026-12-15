@@ -1,112 +1,108 @@
 ---
-title: Coming from...
-description: Map familiar Nix concepts to their Den equivalents.
+title: "Coming from other setups"
+description: How what you know from NixOS, Home Manager and flake-parts maps onto Den.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-This page helps you translate concepts you already know into Den's model.
-Den does not replace NixOS, home-manager, or flake-parts -- it sits on top of them
-and generates the same flake outputs you are used to.
+If you already use NixOS, Home Manager or flake-parts, you keep your modules
+when you move to Den. Den groups them by feature into [aspects](/explanation/aspects/),
+then lets you choose which hosts, users or standalone homes get each feature.
+This page maps what you already know onto how Den does it.
 
-## Coming from NixOS
+{/* Section ids from the old version of this page, so existing links still land here. */}
 
-| NixOS concept | Den equivalent |
-|---|---|
-| `lib.nixosSystem { modules = [...]; }` | `den.hosts.<system>.<name>` -- Den calls `nixosSystem` for you |
-| `configuration.nix` / module files | `den.aspects.<name>.nixos` -- [aspects](/explanation/aspects/) bundle per-class config |
-| `imports = [ ./module.nix ]` | `includes = [ den.aspects.foo ]` -- typed references, not file paths |
-| `specialArgs = { ... }` | Parametric dispatch -- `{ host, user }: { ... }` -- function args, not module args |
-| `lib.mkIf condition { ... }` | Context shape IS the condition -- `{ host, user }: ...` only runs when both exist |
-| Per-host module directories | Aspects with owned configs per class -- one aspect, multiple platforms |
-| `nixos-rebuild switch --flake .#host` | Same command -- Den produces `nixosConfigurations` as usual |
+## <span id="coming-from-nixos"></span>NixOS
 
-<Aside>
-Den does not change how you deploy. The flake outputs it generates are standard
-`nixosConfigurations`, so `nixos-rebuild`, `colmena`, `deploy-rs`, and similar
-tools all work without modification.
-</Aside>
+| In a NixOS flake | In Den |
+| --- | --- |
+| A `nixosSystem` call per machine, with a list of modules | Declare the machine in `den.hosts.<system>.<name>`. Den calls `nixosSystem` for you and publishes the result as `nixosConfigurations.<name>`. |
+| A module that sets up one feature | Put it under `den.aspects.<feature>.nixos`. |
+| Adding that module to a machine's list | `den.aspects.<host>.includes = [ den.aspects.<feature> ];` |
+| `nixos-rebuild switch --flake .#<name>` | Unchanged. |
 
-## Coming from home-manager
+A `nixos` module inside an aspect is an ordinary NixOS module. It keeps its
+options, `imports` and `lib.mkIf` conditions. Use `includes` to choose aspects,
+and the module's own `imports` to load other NixOS modules.
+[Configuring aspects](/guides/configure-aspects/) has more, and the
+[NixOS manual](https://nixos.org/manual/nixos/stable/#sec-writing-modules)
+covers writing modules.
 
-| home-manager concept | Den equivalent |
-|---|---|
-| `homeManagerConfiguration { modules = [...]; }` | `den.homes.<system>.<name>` for standalone, or `den.hosts.*.users.*.classes = ["homeManager"]` for integrated |
-| HM module files | `den.aspects.<name>.homeManager` -- same module system, different attachment |
-| `home-manager switch --flake .#user@host` | Same command -- Den produces `homeConfigurations` |
-| Separate HM and NixOS configs for one concern | One aspect configures both: `{ nixos = ...; homeManager = ...; }` |
+## <span id="coming-from-home-manager"></span>Home Manager
 
-The key difference is that a single aspect like `gaming` can carry both the NixOS
-system config (drivers, services) and the home-manager user config (dotfiles, apps).
-When Den resolves for a host, it extracts the `nixos` attrs; when it resolves for
-a home, it extracts the `homeManager` attrs. You write the concern once.
+| In Home Manager | In Den |
+| --- | --- |
+| A [standalone](https://nix-community.github.io/home-manager/nix-flakes/standalone.html) `homeManagerConfiguration` | Declare it in `den.homes.<system>.<name>`. `home-manager switch` works against the same name. |
+| Home Manager [as a NixOS module](https://nix-community.github.io/home-manager/nix-flakes/nixos.html), under `home-manager.users.<name>` | Declare the user on its host with `classes = [ "homeManager" ]`. Users get `[ "user" ]` by default, which doesn't include Home Manager. See [Declaring hosts and users](/guides/declare-hosts/#user-declaration). |
+| A Home Manager module for one feature | Put it under `den.aspects.<feature>.homeManager`. |
 
-## Coming from flake-parts
+An aspect can hold both a `nixos` module and a `homeManager` module. Which one
+applies depends on where you include it: a host receives NixOS settings, and a
+user receives Home Manager settings. Until 2027-01-01, a user's NixOS settings
+also reach the user's hosts, with a warning. To keep that delivery after then,
+include [`user-aspects`](/reference/batteries/user-aspects/) on the host.
+[Where config lands](/explanation/where-config-lands/) explains the rules, and
+[Standalone Home Manager](/guides/standalone-home-manager/) covers naming
+standalone homes.
 
-| flake-parts concept | Den equivalent |
-|---|---|
-| `perSystem` | `den.schema.flake-system` -- flake-level [policies](/explanation/policies/) fan out per system |
-| `flake.nixosConfigurations` | `den.hosts` -- Den generates flake outputs from entity declarations |
-| `mkFlake` | `inputs.den.flakeModule` (alias of `inputs.den.flakeModules.default`) -- Den is a flake-parts module |
-| `flakeModules` for sharing | `den.ful` namespaces -- shareable aspect libraries |
+## <span id="coming-from-flake-parts"></span>flake-parts
 
-Den integrates with flake-parts, so the two are complementary. You can use `perSystem`
-alongside Den for outputs that do not involve host or user entities (packages,
-devShells, checks).
+| In flake-parts | In Den |
+| --- | --- |
+| Modules imported in `mkFlake` | Add `inputs.den.flakeModule` to them. It's another name for `inputs.den.flakeModules.default`. |
+| `perSystem` for packages, development shells and checks | Unchanged. Den builds host and home outputs alongside them. |
+| `flakeModules` for sharing flake-parts modules | Still the way to share flake-parts modules. To share aspects, use [namespaces](/guides/namespaces/). |
 
-## Why Den uses real functions, not module args
+[Flake outputs](/guides/flake-outputs/#with-flake-parts) shows how the two fit
+together in one flake.
 
-This is the key architectural difference.
+## <span id="why-den-uses-real-functions-not-module-args"></span>Why Den passes context as function arguments
 
-NixOS modules look like functions (`{ pkgs, config, ... }: { ... }`) but their
-arguments come from `_module.args` and `specialArgs`, which are part of the module
-fixpoint. When config values depend on those args and those args depend on config,
-you get infinite recursion -- a familiar pain point in complex NixOS setups.
+In NixOS you often reach for `specialArgs` or `_module.args` to get data such as
+the host name into your modules. `specialArgs` is available while NixOS works
+out which modules to import, but
+[`_module.args` comes from the evaluated configuration](https://nixos.org/manual/nixpkgs/unstable/#module-system-lib-evalModules).
+Using a `_module.args` value to choose an import can loop back on the
+configuration that import is helping to build.
 
-Den aspects are actual functions that receive [context](/explanation/core-principles/)
-**before** module evaluation begins:
+Den avoids that by passing context, such as the host, straight to aspect
+functions before NixOS sees any modules. An aspect can use `host.name` to pick
+other aspects without depending on the NixOS configuration. The NixOS modules
+inside an aspect can still use `config` and `pkgs` as usual.
 
-```nix
-{ host }: {
-  nixos.networking.hostName = host.hostName;
+In this example, the host schema offers the `choose-editor` aspect to every
+host, and the aspect includes the editor only on `igloo`:
+
+```nix title="modules/editor.nix"
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.hosts.x86_64-linux.iceberg = { };
+
+  den.aspects.editor.nixos.programs.vim.enable = true;
+  den.aspects.choose-editor = { host, ... }: {
+    includes = lib.optional (host.name == "igloo") den.aspects.editor;
+  };
+  den.schema.host.includes = [ den.aspects.choose-editor ];
 }
 ```
 
-The `host` argument is plain data, resolved outside the module system. By the time
-NixOS `evalModules` runs, the aspect has already produced a concrete attrset. This
-means you can freely depend on entity data -- host name, user list, system
-architecture -- without risking infinite recursion.
+`programs.vim.enable` is `true` on `igloo` and stays `false` on `iceberg`. This
+example only evaluates options. To use it on a real machine, add your own
+filesystem and boot settings and keep your existing state version.
 
-<Aside>
-As the [Core Principles](/explanation/core-principles/) page puts it: context is
-**not** `_module.args` **nor** `specialArgs`. It is a real function call with
-real data.
-</Aside>
+An aspect function's arguments decide where it runs. If Den has no `host` to
+pass, as for a standalone home that doesn't belong to a host, the function
+contributes nothing there.
+[Parametric aspects](/explanation/parametric/) explains how Den matches
+arguments to context.
 
-Den also uses context shape for dispatch. A function that takes `{ host, user }`
-is silently skipped in scopes where only `{ host }` exists. No `mkIf`, no
-`enable` flags -- the function signature declares when it applies. See
-[Parametric dispatch](/explanation/parametric/) for details.
+## <span id="where-to-start"></span>Next steps
 
-## What Den adds
-
-Beyond mapping existing concepts, Den introduces:
-
-- **Cross-class composition** -- one aspect configures `nixos` + `homeManager` + `darwin` in a single place.
-- **Parametric dispatch** -- function argument shape determines when config applies, replacing conditionals.
-- **Policy-driven topology** -- [policies](/explanation/policies/) define how entities relate (host-to-users, host-to-wsl, custom), and the graph is extensible.
-- **Reusable batteries** -- common patterns like primary-user setup or user shell config ship as includable aspects via `den.batteries.*`.
-- **Shareable libraries** -- `den.ful` namespaces let you publish and consume aspect collections across flakes.
-
-## What stays the same
-
-- Deployment commands (`nixos-rebuild`, `home-manager switch`) are unchanged.
-- Nix module syntax inside `nixos = { ... }` or `homeManager = { ... }` is standard -- you use the same options you already know.
-- Flake inputs, overlays, and `pkgs` work the same way.
-
-## Next steps
-
-- [Templates overview](/tutorials/overview/) -- start a new Den project
-- [Declare hosts](/guides/declare-hosts/) -- define your first entity
-- [Aspects](/explanation/aspects/) -- understand how aspects compose
-- [Core Principles](/explanation/core-principles/) -- the full design story
+<CardGrid>
+	<LinkCard title="Migrating from configuration.nix" description="Move an existing configuration.nix (no flake) into Den." href="/guides/from-zero-to-den/" />
+	<LinkCard title="Migrating from a flake" description="Move an existing flake to Den, one host at a time." href="/guides/from-flake-to-den/" />
+	<LinkCard title="Starter templates" description="Start a new project from a template." href="/tutorials/overview/" />
+	<LinkCard title="How Den works" description="The ideas behind aspects, classes and includes." href="/explanation/core-principles/" />
+</CardGrid>

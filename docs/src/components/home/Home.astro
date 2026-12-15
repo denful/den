@@ -1,0 +1,597 @@
+---
+// Homepage sections below the hero.
+import { Code } from '@astrojs/starlight/components';
+import Arrow from '../Arrow.astro';
+
+const features = [
+	{
+		title: 'Share features across machines',
+		body: 'Write a feature once and choose which hosts get it.',
+		href: '/explanation/aspects/',
+	},
+	{
+		title: 'Linux and Mac together',
+		body: 'NixOS and nix-darwin machines in one repository.',
+		href: '/guides/declare-hosts/',
+	},
+	{
+		title: 'User homes',
+		body: "Set up each user's home with Home Manager, hjem or nix-maid.",
+		href: '/guides/home-manager/',
+	},
+	{
+		title: 'See what goes where',
+		body: 'Draw a diagram of which settings reach each machine.',
+		href: '/explanation/diagrams/',
+	},
+	{
+		title: 'Reuse host data in infrastructure',
+		body: 'The same host addresses for NixOS routing and Kubernetes manifests.',
+		href: '/tutorials/case-study-kubernetes/',
+	},
+];
+
+const paths = [
+	{
+		who: 'New to Nix configs',
+		title: 'Build your first host',
+		body: 'Start from the minimal template: one NixOS machine, one user.',
+		link: 'Read the guide',
+		href: '/tutorials/minimal/',
+	},
+	{
+		who: 'Have a configuration.nix',
+		title: 'Bring your NixOS config',
+		body: 'No flake yet? Move your existing configuration into Den one step at a time, without rewriting it.',
+		link: 'Migrate from configuration.nix',
+		href: '/guides/from-zero-to-den/',
+	},
+	{
+		who: 'Have a flake',
+		title: 'Adopt Den in your flake',
+		body: 'Keep your flake and modules. Move one host or one feature across first.',
+		link: 'Migrate from a flake',
+		href: '/guides/from-flake-to-den/',
+	},
+];
+
+const vet = [
+	{ title: 'Reference', body: 'Options and functions', href: '/reference/' },
+	{ title: "What's changed", body: 'Release notes and upgrades', href: '/whats-changed/' },
+	{ title: 'Policies', body: 'How hosts, users and homes relate', href: '/explanation/policies/' },
+	{ title: 'Examples and case studies', body: 'Fleets, Kubernetes, MicroVM', href: '/tutorials/overview/#demos' },
+];
+
+const testimonials = [
+	{
+		quote: 'I’m super impressed with den so far, I’m excited to try out some new patterns that Unify couldn’t easily do.',
+		who: '@quasigod',
+		about:
+			'Author of <a href="https://codeberg.org/quasigod/unify">Unify</a>, on adopting Den. <a href="https://tangled.org/quasigod.xyz/nixconfig">Their config</a>',
+	},
+	{
+		quote: 'Thanks for the awesome library and the support for non-flakes… it’s positively brilliant!. I really hope this gets wider adoption.',
+		who: '@vczf',
+		about: 'In the <a href="https://matrix.to/#/#den-lib:matrix.org">#den-lib:matrix.org</a> channel',
+	},
+	{
+		quote: 'Den is a playground for some very advanced concepts. I’m convinced that some of its ideas will play a role in future Nix areas. In my opinion there are some raw diamonds in Den.',
+		who: '@Doc-Steve',
+		about:
+			'Author of the <a href="https://github.com/Doc-Steve/dendritic-design-with-flake-parts">Dendritic Design Guide</a>',
+	},
+];
+
+// Tested in templates/ci/modules/docs-examples/home-quickstart.nix.
+const step1 = `mkdir my-nix && cd my-nix
+nix flake init -t github:denful/den#minimal
+git init && git add -A
+nix flake update den`;
+
+const step2 = `{ den, ... }:
+{
+  den.aspects.bluetooth = {
+    nixos.hardware.bluetooth.enable = true;
+    user =
+      { pkgs, ... }:
+      {
+        packages = [ pkgs.blueman ];
+      };
+  };
+
+  den.aspects.igloo.includes = [ den.aspects.bluetooth ];
+  den.aspects.tux.includes = [ den.aspects.bluetooth ];
+}`;
+
+const step3 = `git add modules/bluetooth.nix
+nix eval \\
+  .#nixosConfigurations.igloo.config.hardware.bluetooth.enable
+nix eval --json \\
+  .#nixosConfigurations.igloo.config.users.users.tux.packages`;
+
+const step4 = `nix build \\
+  .#nixosConfigurations.igloo.config.system.build.toplevel`;
+---
+
+<div class="den-home not-content">
+	<section class="sec first">
+		<header class="sechead">
+			<span class="kicker">What you can do</span>
+			<h2>Organized by feature, not by machine</h2>
+		</header>
+		<div class="grid g5">
+			{
+				features.map((f) => (
+					<a class="card tinted feature" href={f.href}>
+						<h3>{f.title}</h3>
+						<p>{f.body}</p>
+					</a>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="sec">
+		<header class="sechead">
+			<span class="kicker">Quick start</span>
+			<h2>Your first feature in four steps</h2>
+			<p>
+				You need Git, and Nix with the <code>nix-command</code> and <code>flakes</code> features turned on.
+				Step 4 builds a NixOS system for x86_64 Linux, so on a Mac or an ARM machine, stop after step 3.
+			</p>
+			<div class="den-actions">
+				<span class="lead">Already have a configuration?</span>
+				<a class="den-btn quiet" href="/guides/from-zero-to-den/">Migrate a configuration.nix <Arrow /></a>
+				<a class="den-btn quiet" href="/guides/from-flake-to-den/">Migrate a flake <Arrow /></a>
+			</div>
+		</header>
+		<ol class="walk">
+			<li class="wstep">
+				<div class="wtext">
+					<span class="wnum">01</span>
+					<h3>Create a project</h3>
+					<p>
+						Start from the minimal template. It sets up one NixOS machine, <code>igloo</code>, with one
+						user, <code>tux</code>. The last line moves it to the latest Den.
+					</p>
+				</div>
+				<Code code={step1} lang="sh" title="Terminal" />
+			</li>
+			<li class="wstep">
+				<div class="wtext">
+					<span class="wnum">02</span>
+					<h3>Write a feature</h3>
+					<p>
+						An aspect keeps everything for one feature in one place. The <code>nixos</code> line sets up the
+						machine and the <code>user</code> line gives the user the Bluetooth applet. The last two lines choose
+						who gets it.
+					</p>
+				</div>
+				<Code code={step2} lang="nix" title="modules/bluetooth.nix" />
+			</li>
+			<li class="wstep">
+				<div class="wtext">
+					<span class="wnum">03</span>
+					<h3>Check it</h3>
+					<p>
+						Flakes only see files that Git tracks, so add the new file first. The first check prints{' '}
+						<code>true</code>. The second prints a JSON list with one path, like{' '}
+						<code>["/nix/store/…-blueman-&lt;version&gt;"]</code>.
+					</p>
+				</div>
+				<Code code={step3} lang="sh" title="Terminal" />
+			</li>
+			<li class="wstep">
+				<div class="wtext">
+					<span class="wnum">04</span>
+					<h3>Build it</h3>
+					<p>
+						This builds the whole system locally without switching to it, so your running machine stays as it is.
+						A remote builder for x86_64 Linux works too. Nix warns that <code>system.stateVersion</code> isn't
+						set, which is fine for this example.
+					</p>
+				</div>
+				<Code code={step4} lang="sh" title="Terminal" />
+			</li>
+		</ol>
+		<a class="more" href="/tutorials/minimal/">Read the full guide <Arrow /></a>
+	</section>
+
+	<section class="sec" id="pick-your-starting-point">
+		<header class="sechead">
+			<span class="kicker">Get started</span>
+			<h2>Start from where you are</h2>
+		</header>
+		<div class="grid g3">
+			{
+				paths.map((p) => (
+					<a class="card path" href={p.href}>
+						<span class="who">{p.who}</span>
+						<h3>{p.title}</h3>
+						<p>{p.body}</p>
+						<span class="more">
+							{p.link} <Arrow />
+						</span>
+					</a>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="sec">
+		<header class="sechead">
+			<span class="kicker">Already using Den?</span>
+			<h2>Reference material and advanced topics</h2>
+		</header>
+		<div class="vetlinks">
+			{
+				vet.map((v) => (
+					<a href={v.href}>
+						{v.title}
+						<span>{v.body}</span>
+						<Arrow class="go" />
+					</a>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="sec">
+		<header class="sechead">
+			<span class="kicker">Community</span>
+			<h2>What people are saying</h2>
+		</header>
+		<div class="grid g3">
+			{
+				testimonials.map((t) => (
+					<figure class="card quote">
+						<blockquote>{t.quote}</blockquote>
+						<figcaption>
+							<strong>{t.who}</strong>
+							<span set:html={t.about} />
+						</figcaption>
+					</figure>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="sec people">
+		<header class="sechead">
+			<h2>Den is made possible by amazing people</h2>
+			<p>Everyone who has contributed to Den on GitHub.</p>
+		</header>
+		<a class="contributors" href="https://github.com/denful/den/graphs/contributors">
+			{/* contrib.rocks draws the avatars into one image, so pick a column count
+			    that is close to the content width at each screen size. */}
+			<picture>
+				<source media="(min-width: 70rem)" srcset="https://contrib.rocks/image?repo=denful/den&columns=17" />
+				<source media="(min-width: 50rem)" srcset="https://contrib.rocks/image?repo=denful/den&columns=14" />
+				<source media="(min-width: 30rem)" srcset="https://contrib.rocks/image?repo=denful/den&columns=10" />
+				<img src="https://contrib.rocks/image?repo=denful/den&columns=7" alt="Profile pictures of Den contributors on GitHub" loading="lazy" />
+			</picture>
+		</a>
+		<a class="more" href="/contributing/">Contribute to Den <Arrow /></a>
+	</section>
+</div>
+
+<style>
+	.den-home {
+		color: var(--den-fg);
+	}
+	.sec {
+		padding-block: clamp(2.5rem, 6vw, 4.5rem);
+		border-top: 1px solid var(--den-line);
+	}
+	.sec.first {
+		padding-top: 0.5rem;
+		border-top: 0;
+	}
+	.sechead {
+		display: grid;
+		gap: 0.5rem;
+		margin-bottom: 1.75rem;
+	}
+	.sechead p {
+		margin: 0;
+		color: var(--den-muted);
+		max-width: 60ch;
+	}
+	.kicker {
+		display: block;
+		font-size: 0.75rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--den-accent);
+	}
+	h2 {
+		margin: 0;
+		font-size: clamp(1.375rem, 2.6vw, 1.75rem);
+		line-height: 1.2;
+		letter-spacing: -0.02em;
+		font-weight: 700;
+		color: var(--den-fg);
+		text-wrap: balance;
+	}
+	h3 {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		color: var(--den-fg);
+	}
+	p {
+		margin: 0;
+	}
+
+	.grid {
+		display: grid;
+		gap: 1rem;
+	}
+	.g3 {
+		grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+	}
+	/* Five across on wide screens. Narrower layouts are at the end. */
+	.g5 {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
+	.card {
+		margin: 0;
+		border: 1px solid var(--den-line);
+		border-radius: 0.75rem;
+		padding: 1.125rem;
+		display: grid;
+		gap: 0.375rem;
+		align-content: start;
+		background: var(--den-surface);
+		color: inherit;
+		text-decoration: none;
+	}
+	.card p {
+		color: var(--den-muted);
+		font-size: 0.875rem;
+		line-height: 1.55;
+	}
+	.card.tinted {
+		background: var(--den-surface-2);
+	}
+	.card.path {
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+	}
+	.card.path,
+	.card.feature {
+		transition: border-color 0.15s;
+	}
+	.card.path:hover,
+	.card.feature:hover {
+		border-color: var(--den-accent);
+	}
+	.who {
+		font-size: 0.75rem;
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--den-muted);
+	}
+	/* Same as the hero's quiet action (Hero.astro .den-actions, .den-btn.quiet). */
+	.den-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.625rem;
+		align-items: center;
+	}
+	.den-actions .lead {
+		color: var(--den-muted);
+	}
+	.den-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font: 600 0.9rem/1 var(--__sl-font);
+		padding: 0.7rem 1rem;
+		border-radius: 0.55rem;
+		border: 1px solid var(--den-line);
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.den-btn.quiet {
+		background: none;
+		border-color: transparent;
+		color: var(--den-fg);
+		padding-inline: 0.5rem;
+	}
+	.den-btn.quiet:hover {
+		color: var(--den-accent);
+	}
+	.more {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: var(--den-accent);
+		text-decoration: none;
+	}
+	.card.path .more {
+		margin-top: auto;
+		padding-top: 0.5rem;
+	}
+
+	/* Quick start */
+	.walk {
+		list-style: none;
+		margin: 0 0 1.25rem;
+		padding: 0;
+	}
+	.wstep {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		gap: 0.875rem 2.25rem;
+		padding-block: 1.5rem;
+		border-top: 1px solid var(--den-line);
+		align-items: start;
+	}
+	.wtext {
+		display: grid;
+		gap: 0.375rem;
+		align-content: start;
+	}
+	.wnum {
+		font: 600 0.75rem var(--__sl-font-mono);
+		color: var(--den-accent);
+		letter-spacing: 0.06em;
+	}
+	.wtext p {
+		color: var(--den-muted);
+		font-size: 0.9rem;
+		line-height: 1.6;
+		max-width: 46ch;
+	}
+	.wtext code {
+		white-space: nowrap;
+		font: 0.8rem var(--__sl-font-mono);
+		color: var(--den-fg);
+		background: var(--den-surface-2);
+		border: 1px solid var(--den-line);
+		border-radius: 0.25rem;
+		padding: 0 0.25rem;
+	}
+	.wstep :global(.expressive-code) {
+		margin: 0;
+		min-width: 0;
+	}
+
+	/* Already using Den? */
+	.vetlinks {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 1rem;
+		font-size: 0.9rem;
+	}
+	.vetlinks a {
+		align-content: start;
+		color: var(--den-fg);
+		text-decoration: none;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		column-gap: 0.75rem;
+		row-gap: 0.125rem;
+		align-items: center;
+		padding: 0.75rem 0.875rem;
+		border: 1px solid var(--den-line);
+		border-radius: 0.625rem;
+		background: var(--den-surface);
+		font-weight: 600;
+		transition: border-color 0.15s;
+	}
+	.vetlinks a span {
+		grid-column: 1;
+		color: var(--den-muted);
+		font-size: 0.8rem;
+		font-weight: 400;
+	}
+	.vetlinks a :global(.go) {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		color: var(--den-accent);
+		width: 1.1rem;
+		height: 1.1rem;
+		transition: transform 0.15s;
+	}
+	.vetlinks a:hover {
+		border-color: var(--den-accent);
+	}
+	.vetlinks a:hover :global(.go) {
+		transform: translateX(3px);
+	}
+
+	/* Community */
+	.quote {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+	.quote blockquote {
+		margin: 0;
+		font-size: 0.95rem;
+		line-height: 1.6;
+		color: var(--den-fg);
+	}
+	.quote figcaption {
+		display: grid;
+		gap: 0.125rem;
+		margin-top: auto;
+		font-size: 0.8125rem;
+		color: var(--den-muted);
+	}
+	.quote figcaption strong {
+		color: var(--den-fg);
+		font-weight: 600;
+	}
+	.quote figcaption :global(a) {
+		color: var(--den-accent);
+	}
+	/* Part of the Community section above, so no dividing line. */
+	.sec.people {
+		border-top: 0;
+		padding-top: 0;
+	}
+	.people .contributors {
+		display: block;
+		margin-bottom: 1.25rem;
+	}
+	.people .contributors img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+
+	/* Four across, then two by two, then one column. */
+	@media (max-width: 70rem) {
+		.vetlinks {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 50rem) {
+		.wstep {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	@media (max-width: 30rem) {
+		.vetlinks,
+		.g5 {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* Feature cards: three then two, or two, two and a wide last card, so no row is half empty. */
+	@media (min-width: 50.01rem) and (max-width: 70rem) {
+		.g5 {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+		.g5 > * {
+			grid-column: span 2;
+		}
+		.g5 > :nth-child(n + 4) {
+			grid-column: span 3;
+		}
+	}
+	@media (min-width: 30.01rem) and (max-width: 50rem) {
+		.g5 {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.g5 > :last-child {
+			grid-column: 1 / -1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.vetlinks a :global(.go),
+		.card.path,
+		.card.feature {
+			transition: none;
+		}
+	}
+</style>

@@ -1,125 +1,350 @@
 ---
-title: "Template: Minimal"
-description: The smallest possible Den setup — one host, one user, no extra dependencies.
+title: "Installation"
+description: Set up Den in a new project, an existing configuration.nix, or a flake you already have.
 ---
 
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-import { Aside } from '@astrojs/starlight/components';
+{/* Section ids from the old version of this page, so existing links still land here. */}
 
-<Aside title="Source" icon="github">
-[`templates/minimal`](https://github.com/denful/den/tree/main/templates/minimal)
+Den is a set of Nix modules, so there's nothing to install system-wide. You add
+it to a configuration, either a new one or one you already have. Pick the tab
+that matches where you're starting.<span id="initialize"></span><span id="build-the-configuration"></span><span id="how-the-files-work"></span><span id="customize"></span>
+
+<Aside title="Before you start">
+You need Nix and Git. The **New project** and **From a flake** tabs also need
+the `nix-command` and `flakes` experimental features turned on.
 </Aside>
 
-The minimal template demonstrates Den's core with zero extra dependencies beyond nixpkgs.
+<Tabs syncKey="install">
+<TabItem label="New project">
 
-## Initialize
+Start from Den's minimal template. It builds one NixOS machine, `igloo`, with
+one user, `tux`.
 
-```console
-mkdir my-nix && cd my-nix
-nix flake init -t github:denful/den#minimal
-git init && git add -A
-nix flake update den
+<Steps>
+
+1. **Create a project**
+
+   Make a new folder and copy the template into it. The last line moves it to
+   the latest Den.
+
+   ```sh title="Terminal"
+   mkdir my-nix && cd my-nix
+   nix flake init -t github:denful/den#minimal
+   git init && git add -A
+   nix flake update den
+   ```
+
+   Flakes only see files that Git tracks, so `git add` each new file you
+   create.
+
+2. **Look at the configuration**
+
+   `modules/den.nix` declares the machine and its user, and gives each of them
+   some settings.
+
+   ```nix title="modules/den.nix"
+   { inputs, den, ... }:
+   {
+     # we can import this flakeModule even if we dont have flake-parts as input!
+     imports = [ inputs.den.flakeModule ];
+
+     den.hosts.x86_64-linux.igloo.users.tux = {
+       classes = [ "user" ]; # no homeManager
+     };
+
+     den.aspects.igloo = {
+       nixos =
+         { pkgs, ... }:
+         {
+           environment.systemPackages = [ pkgs.hello ];
+
+           # USER TODO: remove this
+           boot.loader.grub.enable = false;
+           fileSystems."/".device = "/dev/null";
+           fileSystems."/".fsType = "auto";
+         };
+     };
+
+     den.aspects.tux = {
+       includes = [ den.batteries.primary-user ];
+       user.extraGroups = [ "audio" ];
+     };
+   }
+   ```
+
+   `den.hosts` declares `igloo` and its user. `den.aspects.igloo` holds the
+   machine's NixOS settings and `den.aspects.tux` holds the user's. The
+   [`primary-user` battery](/reference/batteries/primary-user/) adds `tux` to
+   the `wheel` and `networkmanager` groups.
+
+3. **Check it**
+
+   Ask Nix which groups `tux` ended up in.
+
+   ```sh title="Terminal"
+   nix eval --json \
+     .#nixosConfigurations.igloo.config.users.users.tux.extraGroups
+   ```
+
+   You should see the groups below.
+
+   ```json nocopy
+   ["audio","wheel","networkmanager"]
+   ```
+
+4. **Build it**
+
+   This builds the whole system without switching to it, so your running
+   machine stays as it is. It needs an x86_64 Linux machine, or a remote
+   builder for one. Nix warns that `system.stateVersion` isn't set, which is
+   fine for this example.
+
+   ```sh title="Terminal"
+   nix build \
+     .#nixosConfigurations.igloo.config.system.build.toplevel
+   ```
+
+</Steps>
+
+<Aside type="caution">
+The template uses a placeholder root filesystem and turns GRUB off so that it
+builds anywhere. Replace those lines with your machine's real filesystem and
+boot settings before you switch to it.
+</Aside>
+
+**How the files work**
+
+- `flake.nix` uses import-tree to load the Nix files in `modules/`. It returns
+  `config.flake` as the flake outputs.
+- `modules/den.nix` is the file shown above. Den uses the names `igloo` and
+  `tux` to find their aspects.
+- `modules/nh.nix` adds an `igloo` package that wraps `nh` for the host.
+
+See the [template source](https://github.com/denful/den/tree/main/templates/minimal)
+for the complete files.
+
+To add more, edit `den.aspects.igloo` or add new `.nix` files under `modules/`.
+The template loads every file in that folder. For Home Manager, start from the
+[Default template](/tutorials/default/) instead.
+
+</TabItem>
+<TabItem label="From configuration.nix">
+
+Bring the configuration the NixOS installer wrote into Den, without changing
+it. This path doesn't need flakes.
+
+It reads nixpkgs from your system's channel. Check that you have one:
+
+```sh title="Terminal"
+nix-instantiate --find-file nixpkgs
 ```
 
-## Project Structure
+If that prints an error instead of a path, your system is probably managed by a
+flake. Use the **From a flake** tab instead.
 
-```
-flake.nix
-modules/
-  den.nix
-```
+<Steps>
 
-## flake.nix
+1. **Copy your configuration**
 
-```nix
-{
-  outputs = inputs:
-    (inputs.nixpkgs.lib.evalModules {
-      modules = [ (inputs.import-tree ./modules) ];
-      specialArgs = { inherit inputs; };
-    }).config.flake;
+   ```sh title="Terminal"
+   mkdir ~/den && cd ~/den
+   cp /etc/nixos/configuration.nix /etc/nixos/hardware-configuration.nix .
+   ```
 
-  inputs = {
-    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
-    import-tree.url = "github:denful/import-tree";
-    den.url = "github:denful/den";
-  };
-}
-```
+   Build it once before adding Den. This is what you'll compare against.
 
-Key points:
-- **No flake-parts** — uses `lib.evalModules` directly
-- **import-tree** — recursively loads all `.nix` files under `modules/`
-- **Results** land in `.config.flake` (nixosConfigurations, etc.)
+   ```sh title="Terminal"
+   nixos-rebuild build -I nixos-config=./configuration.nix
+   ```
 
-## modules/den.nix
+2. **Add Den**
 
-```nix
-{ inputs, den, ... }:
-{
-  imports = [ inputs.den.flakeModule ];
+   Create two files. `default.nix` loads Den, and `modules/den.nix` makes your
+   `configuration.nix` the NixOS settings of a Den host.
 
-  den.hosts.x86_64-linux.igloo.users.tux = { };
+   ```nix title="default.nix"
+   let
+     den = import (builtins.fetchTarball "https://github.com/denful/den/archive/<rev>.tar.gz" + "/nix");
+     lib = import <nixpkgs/lib>;
+   in
+   (lib.evalModules {
+     modules = [ ./modules/den.nix ];
+     specialArgs.inputs = { inherit den; };
+   }).config.flake
+   ```
 
-  den.aspects.igloo = {
-    nixos = { pkgs, ... }: {
-      environment.systemPackages = [ pkgs.hello ];
-      boot.loader.grub.enable = false;  # TODO: remove for real hardware
-      fileSystems."/".device = "/dev/null";
-    };
-  };
+   ```nix title="modules/den.nix"
+   { inputs, ... }:
+   {
+     imports = [ inputs.den.flakeModule ];
+     den.hosts.x86_64-linux.igloo.instantiate = import <nixpkgs/nixos/lib/eval-config.nix>;
+     den.aspects.igloo.nixos.imports = [ ../configuration.nix ];
+   }
+   ```
 
-  den.aspects.tux = {
-    includes = [ den.batteries.primary-user ];
-  };
-}
-```
+   Replace `<rev>` with a Den release tag or commit, and `igloo` with your
+   machine's host name.
 
-### What This Declares
+3. **Build it**
 
-1. **One host** named `igloo` on `x86_64-linux` with **one user** named `tux`
-2. **Host aspect** `den.aspects.igloo` — provides NixOS config (a package + boot/fs stubs)
-3. **User aspect** `den.aspects.tux` — includes the [`primary-user`](/reference/batteries/#denbatteriesprimary-user) battery
+   ```sh title="Terminal"
+   nixos-rebuild build --file . -A nixosConfigurations.igloo
+   ```
 
-### How It Works
+4. **Check that nothing changed**
 
-```mermaid
-graph TD
-  H["den.hosts.x86_64-linux.igloo"] -->|"host scope"| A["den.aspects.igloo"]
-  H -->|"user scope"| U["den.aspects.tux"]
-  U -->|"includes"| PU["den.batteries.primary-user"]
-  A -->|"resolve nixos"| NixOS["nixosConfigurations.igloo"]
-```
+   Den hasn't added anything yet. Both commands print the path of the
+   derivation that builds your system, and the two paths should match.
 
-1. Den reads `den.hosts` and creates a **host scope** for `igloo`
-2. The host aspect `igloo` is activated with its NixOS config
-3. For each user, a **user scope** (carrying both host and user) is created
-4. The user aspect `tux` includes `primary-user` (adds wheel/networkmanager groups)
-5. Everything resolves into `nixosConfigurations.igloo`
+   ```sh title="Terminal"
+   nix-instantiate '<nixpkgs/nixos>' -A system -I nixos-config=./configuration.nix
+   nix-instantiate . -A nixosConfigurations.igloo.config.system.build.toplevel
+   ```
 
-## Build It
+</Steps>
 
-```console
-nix build .#nixosConfigurations.igloo.config.system.build.toplevel
-```
+[Migrating from configuration.nix](/guides/from-zero-to-den/) carries on from here:
+pinning your dependencies, adding Home Manager and adding a second machine.
 
-## Customize
+</TabItem>
+<TabItem label="From a flake">
 
-To add your own host configuration, edit `den.aspects.igloo.nixos`. To add user packages, add a `homeManager` key to `den.aspects.tux` (requires adding `home-manager` input). Or keep it simple — the minimal template works without Home-Manager.
+Add Den to one host in a flake that already builds. Your existing modules and
+output names stay as they are.
 
-## What It Provides
+<Steps>
 
-| Feature | Provided |
-|---------|:--------:|
-| NixOS host configuration | ✓ |
-| User with wheel/networkmanager | ✓ |
-| Home-Manager | ✗ |
-| Darwin support | ✗ |
-| Namespaces | ✗ |
-| VM testing | ✗ |
+1. **Add the inputs**
 
-## Next Steps
+   Add Den and import-tree to the inputs in your `flake.nix`.
 
-- Add more aspects in separate files under `modules/`
-- Graduate to the [Default template](/tutorials/default/) for Home-Manager support
-- Read [Core Principles](/explanation/core-principles/) to understand the context pipeline
+   ```nix title="flake.nix"
+   inputs.den.url = "github:denful/den";
+   inputs.import-tree.url = "github:vic/import-tree";
+   ```
+
+2. **Create a Den module**
+
+   This declares your host to Den and adds one small setting, so you can see
+   Den working.
+
+   ```nix title="modules/den.nix"
+   { inputs, ... }:
+   {
+     imports = [ inputs.den.flakeModule ];
+     den.hosts.x86_64-linux.igloo = { };
+     den.aspects.igloo.nixos.environment.etc.den-marker.text = "managed";
+   }
+   ```
+
+   Use your own host name and system in place of `igloo` and
+   `x86_64-linux`, then stage the file with `git add modules/den.nix`.
+
+3. **Add Den to your host**
+
+   Evaluate the Den modules in your `outputs` function and add the host's
+   `mainModule` to its module list. Keep any `specialArgs` or other builder
+   arguments you already pass.
+
+   ```nix title="flake.nix"
+   outputs = inputs@{ nixpkgs, import-tree, ... }:
+     let
+       cfg = (nixpkgs.lib.evalModules {
+         specialArgs = { inherit inputs; };
+         modules = [ (import-tree ./modules) ];
+       }).config;
+     in
+     {
+       nixosConfigurations.igloo = nixpkgs.lib.nixosSystem {
+         system = "x86_64-linux";
+         modules = [
+           ./configuration.nix
+           cfg.den.hosts.x86_64-linux.igloo.mainModule
+         ];
+       };
+     };
+   ```
+
+4. **Check it worked**
+
+   ```sh title="Terminal"
+   nix eval --raw .#nixosConfigurations.igloo.config.environment.etc.den-marker.text
+   ```
+
+   You should see `managed`. Then build the host as usual.
+
+   ```sh title="Terminal"
+   nix build .#nixosConfigurations.igloo.config.system.build.toplevel
+   ```
+
+</Steps>
+
+For a nix-darwin host, declare it under `den.hosts.aarch64-darwin`, use
+`darwin` in place of `nixos`, and add its `mainModule` to your `darwinSystem`
+call.
+
+[Migrating from a flake](/guides/from-flake-to-den/) carries on from here: letting
+Den build the whole host, using flake-parts, adding Home Manager and moving your
+existing modules across.
+
+</TabItem>
+<TabItem label="Without flakes">
+
+Start from Den's no-flake template. It pins its dependencies with
+[npins](https://github.com/andir/npins) and uses the classic Nix commands.
+
+<Steps>
+
+1. **Copy the template**
+
+   ```sh title="Terminal"
+   git clone --depth 1 https://github.com/denful/den den-template-source
+   cp -R den-template-source/templates/noflake my-nix
+   cd my-nix
+   ```
+
+2. **Check the configuration**
+
+   Read one setting from the configuration without building anything.
+
+   ```sh title="Terminal"
+   nix-instantiate --eval --strict --json ./default.nix \
+     -A nixosConfigurations.igloo.config.users.users.tux.description
+   ```
+
+   You should see `"Cute Penguin"`.
+
+3. **Build it**
+
+   ```sh title="Terminal"
+   nix-build ./default.nix -A nixosConfigurations.igloo.config.system.build.toplevel
+   ```
+
+   On NixOS you can use `nixos-rebuild build --file . -A nixosConfigurations.igloo`
+   instead.
+
+</Steps>
+
+<Aside type="caution">
+The template uses a placeholder root filesystem and turns GRUB off. Set your
+machine's real filesystem, boot settings and `system.stateVersion` before you
+switch to it.
+</Aside>
+
+To update Den later, run `npins update den`. The
+[No-flake template](/tutorials/noflake/) page explains what each file does.
+
+</TabItem>
+</Tabs>
+
+Already using Den and upgrading? [What's changed](/whats-changed/)
+lists what's different in each release and how to update your config.
+
+## Next steps
+
+<CardGrid>
+	<LinkCard title="How Den works" description="Aspects, classes and includes, with a complete example." href="/explanation/core-principles/" />
+	<LinkCard title="Starter templates" description="Compare the templates and pick one for a real machine." href="/tutorials/overview/" />
+</CardGrid>

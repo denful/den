@@ -1,0 +1,23 @@
+---
+title: "den.batteries.hostname"
+description: "Copy an entity's hostname to the operating system."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Sets the system hostname from `den.hosts.<system>.<name>.hostName`. Works on NixOS and Darwin.
+
+Include this aspect directly. It takes no arguments.
+
+```nix
+# Partial. Add to a Den module.
+den.default.includes = [ den.batteries.hostname ];
+```
+
+For a declared NixOS host named `igloo` with its default `hostName`, this sets `networking.hostName` to `"igloo"`.
+
+<Aside title="Source" icon="github">
+[`modules/aspects/batteries/hostname.nix`](https://github.com/denful/den/blob/main/modules/aspects/batteries/hostname.nix)
+</Aside>
+
+[All batteries](/reference/batteries/)

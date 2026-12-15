@@ -8,9 +8,9 @@
     constructor() {
       super();
       const sel = document.createElement("select");
+      sel.setAttribute("aria-label", "Documentation version");
 
       const init = () => {
-        this.appendChild(sel);
         sel.addEventListener("change", _ => { document.location.pathname = sel.value; });
         addVersion("main");
       };
@@ -21,14 +21,19 @@
         const opt = document.createElement("option");
         opt.selected = document.location.pathname.startsWith(value);
         opt.value = value;
-        opt.innerHTML = name;
+        opt.textContent = name;
         sel.appendChild(opt);
       };
 
       fetch('/versions.json')
-        .then(r => r.json()).catch(e => [])
-        .then(r => { init(); return r.map((v: { name: string }) => v.name) })
-        .then(r => r.forEach(addVersion));
+        .then(r => r.json()).catch(() => [])
+        .then((versions: { name: string }[]) => {
+          const names = [...new Set(versions.map(({ name }) => name))].filter(name => name !== "main");
+          if (!names.length) return;
+          init();
+          names.forEach(addVersion);
+          this.appendChild(sel);
+        });
     }
   };
   customElements.define('den-version-select', DenVersionSelect);
