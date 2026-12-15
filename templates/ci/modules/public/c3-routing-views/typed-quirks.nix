@@ -208,7 +208,7 @@ in
             };
         }
         (
-          throws "den\\.attributes\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
+          throws "den\\.attributes\\.homeDirs\\.\"[^\"]*user=tux\\)\"\\.login.*(used but not defined|has no value defined)"
         );
 
     # A transform makes a new result, which isn't checked against the type.
