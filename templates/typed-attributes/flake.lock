@@ -1,0 +1,56 @@
+{
+  "nodes": {
+    "den": {
+      "locked": {
+        "lastModified": 1797372843,
+        "narHash": "sha256-ceg0EiGzoWUJUmuOv8ZaJTzXjr3D530bhXoD6CLqSBg=",
+        "owner": "denful",
+        "repo": "den",
+        "rev": "5d6112626dba0ec03b4e0d76293f1de8a4bc65e9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denful",
+        "repo": "den",
+        "type": "github"
+      }
+    },
+    "import-tree": {
+      "locked": {
+        "lastModified": 1788467110,
+        "narHash": "sha256-ljEMTXP/rH0tOvDzc9gzwww6KcHRPRnEHzd9lK48V7s=",
+        "owner": "vic",
+        "repo": "import-tree",
+        "rev": "eb1b52eaecc57f7c136d07ae8a93e724dfecac46",
+        "type": "github"
+      },
+      "original": {
+        "owner": "vic",
+        "repo": "import-tree",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1797189117,
+        "narHash": "sha256-zsKOzohNknKI3FfrbWAdSFvq2di/VyGUHtca4IMzQO8=",
+        "rev": "39b5f66b5e5b20ccd09f8bb68dfb44126068fe94",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre1142255.39b5f66b5e5b/nixexprs.tar.xz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz"
+      }
+    },
+    "root": {
+      "inputs": {
+        "den": "den",
+        "import-tree": "import-tree",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
