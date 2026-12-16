@@ -1537,6 +1537,8 @@ let
               go [ ] start;
 
             # Resolve and mark a pipe's base values (imports + exposed), used by pipe.as routing.
+            # Where a value made by `pipe.as` came from, for its target's type errors.
+            asSource = e: "pipe.as from ${e.pipeName} at ${scopeId}";
             mkCombinedBase =
               pn:
               let
@@ -1594,27 +1596,31 @@ let
                   && e.pipeName != pipeName
                 ) scopeEffects;
 
-                # Process each inbound pipe.as effect against its SOURCE pipe's base values.
+                # Process each inbound pipe.as effect against its SOURCE pipe's base
+                # values. Its output becomes values of this attribute, so it is
+                # checked against this attribute's type.
                 asResults = lib.concatMap (
                   e:
                   let
                     combinedSrc = mkCombinedBase e.pipeName;
                   in
-                  applyEffectStages {
-                    inherit
-                      scopeContexts
-                      scopeParent
-                      scopeEntityKind
-                      scopedClassImports
-                      allExposed
-                      scopeEntityClass
-                      hostConfigs
-                      finalSpawn
-                      ownedScopes
-                      ;
-                    currentScopeId = scopeId;
-                    pipeName = e.pipeName;
-                  } combinedSrc (stripAsStage (e.stages or [ ]))
+                  map (checkValue pipeName (asSource e)) (
+                    applyEffectStages {
+                      inherit
+                        scopeContexts
+                        scopeParent
+                        scopeEntityKind
+                        scopedClassImports
+                        allExposed
+                        scopeEntityClass
+                        hostConfigs
+                        finalSpawn
+                        ownedScopes
+                        ;
+                      currentScopeId = scopeId;
+                      pipeName = e.pipeName;
+                    } combinedSrc (stripAsStage (e.stages or [ ]))
+                  )
                 ) asInbound;
 
                 normalResult =
@@ -1722,11 +1728,12 @@ let
                             ;
                           currentScopeId = scopeId;
                         } combinedSrc [ (e // { stages = stripAsStage (e.stages or [ ]); }) ];
+                        checked = lib.mapAttrs (_: map (checkValue pipeName (asSource e))) result;
                       in
                       # Merge: concatenate values per aspect name.
                       lib.foldl' (
-                        a: aspectName: a // { ${aspectName} = (a.${aspectName} or [ ]) ++ result.${aspectName}; }
-                      ) acc (builtins.attrNames result)
+                        a: aspectName: a // { ${aspectName} = (a.${aspectName} or [ ]) ++ checked.${aspectName}; }
+                      ) acc (builtins.attrNames checked)
                     ) { } asTargetedInbound;
 
                   in

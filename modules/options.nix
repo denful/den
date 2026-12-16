@@ -117,8 +117,9 @@ let
               Optional type of every value emitted for this attribute. A value that
               doesn't fit fails where it was emitted, naming the aspect and scope;
               a value that fits reaches readers with the type's defaults filled in.
-              Values a pipe stage makes (`transform`, `fold`, `for`, `append`) are
-              new results and aren't checked.
+              Values a pipe stage makes within its own attribute (`transform`,
+              `fold`, `for`, `append`) aren't checked; values `pipe.as` delivers
+              into this attribute are.
             '';
             type = lib.types.nullOr lib.types.optionType;
             default = null;
