@@ -39,7 +39,7 @@ let
   quirkRecipe =
     { den, ... }:
     {
-      den.quirks.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
+      den.attributes.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
 
       den.aspects.rust.nixpkgs-overlays = _: [ (marker "rust-tools") ];
 
@@ -67,7 +67,7 @@ let
       config.allowUnfree = true;
     in
     {
-      den.quirks.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
+      den.attributes.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
 
       den.aspects.nixpkgs = {
         nixpkgs-overlays = _: [

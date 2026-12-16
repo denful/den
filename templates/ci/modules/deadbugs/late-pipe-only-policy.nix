@@ -8,7 +8,7 @@ let
     { den, ... }:
     {
       den.hosts.x86_64-linux.igloo.users.tux = { };
-      den.quirks.lp-items.description = "items";
+      den.attributes.lp-items.description = "items";
       den.aspects.tux.lp-items = [
         { n = "a"; }
         { n = "b"; }

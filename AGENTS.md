@@ -20,7 +20,7 @@ nix/                       — all library and flake-module code
     diag/capture.nix       — trace capture (graph/rendering moved to denful/den-diagram)
   nixModule/               — den.aspects, den.policies, den.lib option declarations
 modules/                   — NixOS-module-style option declarations and batteries
-  options.nix              — den.hosts, den.homes, den.schema, den.classes, den.quirks
+  options.nix              — den.hosts, den.homes, den.schema, den.classes, den.attributes
   aspects/batteries/       — built-in batteries (define-user, home-manager, hostname, etc.)
   policies/                — core and flake-level policy declarations
 templates/                 — example flakes (one per directory) + the CI test suite
@@ -35,7 +35,7 @@ templates/                 — example flakes (one per directory) + the CI test 
 - **Classes** — output buckets (`nixos`, `darwin`, `homeManager`). Aspect keys matching registered classes emit modules into that class. Registered via `den.classes`.
 - **Provides / `_`** — sub-aspect namespace on every aspect. Used for selectable includes, self-provide, and cross-entity delivery. `_` is an alias for `provides`.
 - **Policies** — context-driven functions that emit typed effects (routes, includes, provides). Fire when their argument signature is satisfied by scope context.
-- **Pipes / Quirks** — registered via `den.quirks`. Pipe keys in aspects register pipe effects assembled post-pipeline.
+- **Pipes / Den attributes** — registered via `den.attributes` (former name `den.quirks`, kept as an alias). Pipe keys in aspects register pipe effects assembled post-pipeline.
 - **Scope** — context-derived identity (`"host=igloo,user=tux"`) isolating emissions per entity level. Scope tree emerges from policy-driven context expansion.
 
 ## FX pipeline

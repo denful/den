@@ -10,7 +10,7 @@ let
     {
       imports = [ transition ];
       den.hosts.x86_64-linux.igloo.users.tux = { };
-      den.quirks.secrets.description = "Secret paths";
+      den.attributes.secrets.description = "Secret paths";
       den.policies.app-secrets =
         { host, ... }:
         let

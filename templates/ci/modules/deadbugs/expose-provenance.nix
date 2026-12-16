@@ -19,7 +19,7 @@ let
         alice = { };
         bob = { };
       };
-      den.quirks.preserveHome.description = "Home directories to keep";
+      den.attributes.preserveHome.description = "Home directories to keep";
       den.aspects.alice.preserveHome = alicePaths;
       den.policies.expose-preserve-home =
         { user, ... }: [ (den.lib.policy.pipe.from "preserveHome" (exposeStages den.lib.policy.pipe)) ];
@@ -79,7 +79,7 @@ let
           isEntity = true;
           parent = "user";
         };
-        den.quirks.preserveHome.description = "Home directories to keep";
+        den.attributes.preserveHome.description = "Home directories to keep";
         den.policies.tux-pets =
           { user, ... }:
           lib.optional (user.name == "tux") (den.lib.policy.resolve.to "pet" { pet.name = "rex"; });

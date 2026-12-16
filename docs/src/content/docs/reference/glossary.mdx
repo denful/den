@@ -17,11 +17,11 @@ Den gives everyday words such as *class*, *aspect*, *scope*, *context*, and *pol
 - [context](#context) — Read the named values available while an aspect or policy runs.
 - [scope](#scope) — Keep each set of context bindings and its collected modules together.
 - [policy](#policy) — Choose what to include or deliver by a rule that reads context.
-- [quirk](#quirk) — Collect named data that aspects can share.
+- [Den attribute](#attribute) — Collect named data that aspects can share.
 
 **A–Z**
 
-[adapter](#adapter) · [admission](#admission) · [aspect](#aspect) · [aspect chain](#aspect-chain) · [battery](#battery) · [binding](#binding) · [class](#class) · [class module](#class-module) · [collision policy](#collision-policy) · [conditional aspect](#conditional-aspect) · [config thunk](#config-thunk) · [context](#context) · [default aspect](#default-aspect) · [deferredModule](#deferredmodule) · [effect](#effect) · [entity](#entity) · [entity kind](#entity-kind) · [excludes](#excludes) · [fan-out](#fan-out) · [forward](#forward) · [freeform](#freeform) · [functor](#functor) · [guard](#guard) · [home](#home) · [host](#host) · [includes](#includes) · [instantiation](#instantiation) · [landing](#landing) · [namespace](#namespace) · [nested aspect](#nested-aspect) · [owned configuration](#owned-configuration) · [parametric](#parametric) · [pipe](#pipe) · [policy](#policy) · [policy enforcement](#policy-enforcement) · [predicate](#predicate) · [provenance](#provenance) · [provider](#provider) · [provides](#provides) · [quirk](#quirk) · [receiver](#receiver) · [registrant](#registrant) · [relatum](#relatum) · [reserved key](#reserved-key) · [resolution](#resolution) · [route](#route) · [schema](#schema) · [scope](#scope) · [stage](#stage) · [standalone home](#standalone-home) · [strict schema](#strict-schema) · [structural query](#structural-query) · [user](#user) · [user registry](#user-registry)
+[adapter](#adapter) · [admission](#admission) · [aspect](#aspect) · [aspect chain](#aspect-chain) · [battery](#battery) · [binding](#binding) · [class](#class) · [class module](#class-module) · [collision policy](#collision-policy) · [conditional aspect](#conditional-aspect) · [config thunk](#config-thunk) · [context](#context) · [default aspect](#default-aspect) · [deferredModule](#deferredmodule) · [Den attribute](#attribute) · [effect](#effect) · [entity](#entity) · [entity kind](#entity-kind) · [excludes](#excludes) · [fan-out](#fan-out) · [forward](#forward) · [freeform](#freeform) · [functor](#functor) · [guard](#guard) · [home](#home) · [host](#host) · [includes](#includes) · [instantiation](#instantiation) · [landing](#landing) · [namespace](#namespace) · [nested aspect](#nested-aspect) · [owned configuration](#owned-configuration) · [parametric](#parametric) · [pipe](#pipe) · [policy](#policy) · [policy enforcement](#policy-enforcement) · [predicate](#predicate) · [provenance](#provenance) · [provider](#provider) · [provides](#provides) · [quirk](#quirk) · [receiver](#receiver) · [registrant](#registrant) · [relatum](#relatum) · [reserved key](#reserved-key) · [resolution](#resolution) · [route](#route) · [schema](#schema) · [scope](#scope) · [stage](#stage) · [standalone home](#standalone-home) · [strict schema](#strict-schema) · [structural query](#structural-query) · [user](#user) · [user registry](#user-registry)
 
 ## Building blocks
 
@@ -319,30 +319,42 @@ An entity related to a policy instance by its firing scope. For exclusion, the r
 <dt id="route"><strong>route</strong></dt>
 <dd>
 
-A policy effect that takes content already collected for a class or quirk and delivers it to a target class. A route can name a receiver and a destination option path.
+A policy effect that takes content already collected for a class and delivers it to a target class. A route that names a Den attribute is refused; Den attribute values move through pipes. A route can name a receiver and a destination option path.
 
 [Policy effects](/reference/policies/), [Crossing Scopes](/explanation/crossing-scopes/)
 
 </dd>
 </dl>
 
-## Quirks and pipes
+<span id="quirks-and-pipes"></span>
+
+## Den attributes and pipes
 
 <dl class="glossary-definitions">
 <dt id="config-thunk"><strong>config thunk</strong></dt>
 <dd>
 
-A quirk value that needs evaluated configuration. Den evaluates the function with the producer's configuration when that configuration is available.
+A Den attribute value that is a function taking an argument its scope doesn't supply, such as `config` or `pkgs`. Den calls it later, inside the module system, with the producer's configuration.
 
-[Config-dependent thunks](/explanation/quirks-and-pipes/#config-dependent-thunks)
+[Config-dependent thunks](/explanation/attributes-and-pipes/#config-dependent-thunks)
+
+</dd>
+<dt id="attribute"><strong>Den attribute</strong> (<code>den.attributes</code>)</dt>
+<dd>
+
+A Den attribute is a named piece of configuration data that an aspect can provide and that other parts of your Den configuration can use. Declare it under `den.attributes`. For example, after `den.attributes.persist = "System paths to keep";`, each service aspect sets `persist = { directories = [ "/var/lib/postgresql" ]; };`, and the host's impermanence module reads `persist` to keep every listed directory.
+
+Nix itself also says *attribute* for any key of an attribute set, such as `networking` in `{ networking = …; }`. A Den attribute is the Den concept above; where both senses are nearby, the docs say *Den attribute*.
+
+[Attributes and pipes](/explanation/attributes-and-pipes/), [`den.attributes`](/reference/attributes/)
 
 </dd>
 <dt id="pipe"><strong>pipe</strong></dt>
 <dd>
 
-The flow of values for a named quirk. Policies can add steps that filter, transform or move those values before a consumer receives them.
+The flow of values for a named Den attribute. Policies can add steps that filter, transform or move those values before a consumer receives them.
 
-[Quirks & Pipes](/explanation/quirks-and-pipes/)
+[Attributes and pipes](/explanation/attributes-and-pipes/)
 
 </dd>
 <dt id="provenance"><strong>provenance</strong></dt>
@@ -350,15 +362,13 @@ The flow of values for a named quirk. Policies can add steps that filter, transf
 
 Information about where content came from. For example, `pipe.withProvenance` lets a consumer see the producing scope's context next to a collected value.
 
-[Collect with provenance](/guides/quirks-cross-scope/#collect-with-provenance)
+[Collect with provenance](/guides/cross-scope-pipes/#collect-with-provenance)
 
 </dd>
 <dt id="quirk"><strong>quirk</strong></dt>
 <dd>
 
-A named data channel declared in `den.quirks`. A matching aspect key contributes values, and a consumer can request the collected values by that name.
-
-[Quirks & Pipes](/explanation/quirks-and-pipes/)
+Former name of a [Den attribute](#attribute); see Den attribute. `den.quirks` still works as an alias of `den.attributes`.
 
 </dd>
 <dt id="stage"><strong>stage</strong></dt>
@@ -366,7 +376,7 @@ A named data channel declared in `den.quirks`. A matching aspect key contributes
 
 A step in a pipe, such as `filter` or `collect`. Older Den material also uses *stage* for what current docs call an entity scope.
 
-[Pipe stages](/reference/quirks/), [Resolution Pipeline](/explanation/context-pipeline/)
+[Pipe stages](/reference/attributes/), [Resolution Pipeline](/explanation/context-pipeline/)
 
 </dd>
 </dl>
@@ -462,7 +472,7 @@ A request that the resolution pipeline handles. A policy can return effects to a
 <dt id="functor"><strong>functor</strong></dt>
 <dd>
 
-A Nix attribute set with a `__functor` function that makes the set callable. Den uses callable aspects and batteries so they can accept arguments while exposing attributes.
+A Nix attribute set with a `__functor` function that makes the set callable. Den uses callable aspects and batteries so they can accept arguments while still exposing their keys.
 
 [Aspects & Functors](/explanation/aspects/)
 
@@ -470,7 +480,7 @@ A Nix attribute set with a `__functor` function that makes the set callable. Den
 <dt id="reserved-key"><strong>reserved key</strong></dt>
 <dd>
 
-An aspect key set aside for Den's structure or for metadata. A key listed in `den.reservedKeys` is outside normal class, quirk and child-aspect dispatch.
+An aspect key set aside for Den's structure or for metadata. A key listed in `den.reservedKeys` is outside normal class, Den attribute and child-aspect dispatch.
 
 [Reserved keys](/reference/aspects/#reserved-keys)
 

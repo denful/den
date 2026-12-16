@@ -19,7 +19,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.libraries.producer.persist.directories = [ "/var/lib/alpha" ];
         den.aspects.libraries.consumer.nixos =
@@ -45,7 +45,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.libraries.producer.persist.directories = [ "/var/lib/alpha" ];
         den.aspects.libraries.consumer.nixos =
@@ -70,7 +70,7 @@
     test-via-flat-host-instance-includes = denTest (
       { den, igloo, ... }:
       {
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.libraries.producer.persist.directories = [ "/var/lib/alpha" ];
         den.aspects.libraries.consumer.nixos =
@@ -99,7 +99,7 @@
     test-instance-producer-aspect-consumer = denTest (
       { den, igloo, ... }:
       {
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.libraries.producer.persist.directories = [ "/var/lib/alpha" ];
 
@@ -125,7 +125,7 @@
     test-aspect-producer-instance-consumer = denTest (
       { den, igloo, ... }:
       {
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.igloo.persist.directories = [ "/var/lib/alpha" ];
 
@@ -151,7 +151,7 @@
     test-instance-producer-pipe-policy = denTest (
       { den, igloo, ... }:
       {
-        den.quirks.firewall.description = "Firewall ports";
+        den.attributes.firewall.description = "Firewall ports";
 
         den.aspects.libraries.producer.firewall = [
           {
@@ -194,7 +194,7 @@
       { den, tuxHm, ... }:
       {
         den.default.homeManager.home.stateVersion = "25.11";
-        den.quirks.hmvals.description = "hm values";
+        den.attributes.hmvals.description = "hm values";
 
         den.aspects.libraries.producer.hmvals = [ "u" ];
         den.aspects.libraries.consumer.homeManager =
@@ -221,7 +221,7 @@
     test-instance-includes-two-definitions = denTest (
       { den, igloo, ... }:
       {
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.libraries.producer.persist.directories = [ "/var/lib/alpha" ];
         den.aspects.libraries.consumer.nixos =
@@ -248,7 +248,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.libraries.producer.persist.directories = [ "/var/lib/alpha" ];
         den.aspects.libraries.consumer.nixos =
@@ -275,7 +275,7 @@
     test-flat-host-system-and-content-split = denTest (
       { den, igloo, ... }:
       {
-        den.quirks.persist.description = "Paths to persist";
+        den.attributes.persist.description = "Paths to persist";
 
         den.aspects.libraries.producer.persist.directories = [ "/var/lib/alpha" ];
         den.aspects.libraries.consumer.nixos =

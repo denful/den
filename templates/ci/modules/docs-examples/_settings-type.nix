@@ -4,14 +4,14 @@ let
   inherit (lib) mkOption types;
   inherit (den.lib.aspects.fx.keyClassification) isStructuralKey;
 
-  # Inside an aspect, keys named after a registered class or quirk are that
-  # class's or quirk's data, never child aspects. This doesn't apply at the
+  # Inside an aspect, keys named after a registered class or Den attribute are that
+  # class's or Den attribute's data, never child aspects. This doesn't apply at the
   # root: the keys of den.aspects are always aspect names.
-  reserved = k: (den.classes or { }) ? ${k} || (den.quirks or { }) ? ${k};
+  reserved = k: (den.classes or { }) ? ${k} || (den.attributes or { }) ? ${k};
   skipKey = isRoot: k: isStructuralKey k || (!isRoot && reserved k);
 
   # A reserved key whose `settings` holds real option declarations is an aspect
-  # named like a class or quirk: its settings would otherwise vanish, with only a
+  # named like a class or Den attribute: its settings would otherwise vanish, with only a
   # "does not exist" error at the definition.
   hasOptions =
     v:
@@ -60,9 +60,9 @@ let
             throw "den settings: aspect `${
               lib.concatStringsSep "." (path ++ [ name ])
             }` declares settings, but `${name}` is a registered ${
-              if (den.quirks or { }) ? ${name} then "quirk" else "class"
+              if (den.attributes or { }) ? ${name} then "Den attribute" else "class"
             }, so den reads it as that data and its settings would be dropped. Rename the aspect or the ${
-              if (den.quirks or { }) ? ${name} then "quirk" else "class"
+              if (den.attributes or { }) ? ${name} then "Den attribute" else "class"
             }."
           else
             mkOption {

@@ -9,7 +9,7 @@
 let
   fleet = den: {
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.secrets.description = "secret names";
+    den.attributes.secrets.description = "secret names";
     den.aspects.feat = {
       nixos.environment.etc.probe.text = "x";
       secrets = "feat-secret";

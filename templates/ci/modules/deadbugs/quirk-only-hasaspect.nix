@@ -8,7 +8,7 @@ let
   base =
     { den, ... }:
     {
-      den.quirks.diskoConfig.description = "disk layout fragments";
+      den.attributes.diskoConfig.description = "disk layout fragments";
       den.aspects.core.disks.root-btrfs.diskoConfig.partitions.root = "btrfs";
       den.aspects.core.disks.collector.nixos =
         { diskoConfig, ... }:
@@ -235,7 +235,7 @@ in
         };
         expectedError = {
           type = "ThrownError";
-          msg = "names the quirk `diskoConfig`";
+          msg = "names den\\.attributes\\.diskoConfig\\.";
         };
       }
     );

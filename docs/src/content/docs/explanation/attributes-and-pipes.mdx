@@ -1,0 +1,195 @@
+---
+title: "Attributes and pipes"
+description: Share data between aspects in one scope and route it between scopes with policies.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Den attributes (`den.attributes`) are named values that aspects can emit
+for other parts of your configuration to use. On this page, *attribute*
+means a Den attribute, not a key of a Nix attribute set. Den attributes
+were called quirks before, and `den.quirks` still works as another name
+for `den.attributes`.
+
+Use a Den attribute when several aspects contribute data that another
+aspect turns into configuration. A web feature can declare which ports it
+needs while a firewall module decides what to do with those ports.
+A shared NixOS option requires each producer to know that option path.
+With a Den attribute, producers agree on a data name and the consumer
+chooses which options to write. A [pipe](/reference/glossary/#pipe) lets a
+[policy](/explanation/policies/) filter, transform, or move those values
+between [scopes](/reference/glossary/#scope). See
+[Choosing a Mechanism](/explanation/choosing-a-mechanism/) for when to
+use attributes, class modules, provides, or policies.
+
+## Share data in one scope
+
+Add this module to a flake that imports `inputs.den.flakeModule` and
+supplies `nixpkgs`. Keep your existing NixOS state version if you adapt
+the example to an existing machine.
+
+```nix
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.attributes.requestedPorts.description = "TCP ports requested by features";
+
+  den.aspects.web.requestedPorts = [ 80 443 ];
+  den.aspects.database.requestedPorts = 5432;
+  den.aspects.firewall.nixos = { requestedPorts, ... }: {
+    networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan requestedPorts;
+  };
+
+  den.aspects.igloo.includes = [
+    den.aspects.firewall
+    den.aspects.web
+    den.aspects.database
+  ];
+}
+```
+
+In `nixosConfigurations.igloo.config`,
+`networking.firewall.allowedTCPPorts` is `[ 80 443 5432 ]`.
+An aspect emits a value for a Den attribute by setting a key with the
+attribute's name, the same way it sets `nixos`. Because `requestedPorts` is
+declared in `den.attributes`, Den treats that key as data, not as a class
+module. `den.attributes.requestedPorts` declares the name. Each aspect
+contributes a value. The consumer gets the collected list, called the pool.
+The two producers emit a list and a single port respectively. Den expands
+a list-valued contribution by one level, so `[ 80 443 ]` adds two entries;
+any other value, such as a single port or an attrset, is one entry. The firewall module receives the
+pool as a function argument.
+
+All three aspects run in the host scope, so they can share this attribute
+without a pipe policy. The firewall module reads the collected values
+even though its aspect appears first in `includes`. Without the
+producers, it receives an empty list.
+
+<Aside type="caution">
+Give an attribute a name distinct from every class in `den.classes`. A name
+shared by both registries causes an evaluation error.
+</Aside>
+
+## Move data across scopes
+
+Each aspect reads and contributes to the pool in its own scope by
+default. A port a user requests stays in the user's pool and doesn't reach
+the host's pool. To deliver it, activate a pipe policy in the user scope.
+
+Try this module by itself in the same flake setup. The user requests
+two ports. The policy selects one and exposes it to the parent scope.
+
+```nix
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo.users.tux = { };
+  den.attributes.requestedPorts.description = "TCP ports requested by features";
+
+  den.aspects.tux.requestedPorts = [ 8080 9090 ];
+  den.policies.expose-app-port = { user, ... }: [
+    (pipe.from "requestedPorts" [ (pipe.filter (port: port == 8080)) pipe.expose ])
+  ];
+  den.aspects.tux.includes = [ den.policies.expose-app-port ];
+
+  den.aspects.igloo = {
+    requestedPorts = 443;
+    nixos = { requestedPorts, ... }: {
+      networking.firewall.allowedTCPPorts = lib.sort builtins.lessThan requestedPorts;
+    };
+  };
+}
+```
+
+The host’s firewall receives `[ 443 8080 ]`. Den filters the user’s
+list before `pipe.expose` sends it up. The exposed values join the
+host’s own contribution. Remove the policy include and the firewall
+receives only `[ 443 ]`.
+
+The policy needs a `user` binding; including it on tux's user aspect,
+`den.aspects.tux`, activates it there. To activate it for every user, include
+it in `den.schema.user.includes` instead. Likewise, a policy included on a
+host aspect, or in `den.schema.host.includes`, is activated in that host's
+scope, or in every host's.
+
+```mermaid
+flowchart LR
+  tux["tux user scope"] -->|"pipe.expose sends 8080"| host["igloo host scope"]
+  local["igloo contributes 443"] --> host
+  host -->|"requestedPorts: 443, 8080"| firewall["NixOS firewall module"]
+```
+
+The [scoping guide](/guides/attributes/#scoping-who-sees-what) shows which
+values are visible to each scope, including when a host policy makes
+its pool available to a user. The [routing reference](/reference/attributes/#routing-stages)
+covers pulling values with `pipe.collect` or `pipe.collectAll`, pushing
+them with `pipe.broadcast`, selecting consumers with `pipe.to`, and
+deriving a separate attribute with `pipe.as`.
+
+## Use data during resolution
+
+A class module can use an attribute to set its options. An aspect function
+can also take an attribute as an argument and use the pool to choose its own
+content or includes. Here `igloo` includes `audit` only when some feature
+requested a port:
+
+```nix
+{ den, lib, ... }:
+{
+  den.default.nixos.system.stateVersion = "25.11";
+  den.hosts.x86_64-linux.igloo = { };
+  den.attributes.requestedPorts.description = "TCP ports requested by features";
+
+  den.aspects.web.requestedPorts = [ 80 443 ];
+  den.aspects.audit.nixos.environment.etc."port-audit".text = "ports requested";
+
+  den.aspects.igloo.includes = [
+    den.aspects.web
+    ({ requestedPorts, ... }: {
+      includes = lib.optional (requestedPorts != [ ]) den.aspects.audit;
+    })
+  ];
+}
+```
+
+`/etc/port-audit` exists on `igloo`; without `den.aspects.web` in the
+includes it doesn't. Den can't call such a function while it is still
+collecting the pool, so it waits: it calls the function once the pool is
+assembled. Values contributed by aspects that are themselves waiting on the
+attribute arrive later: class modules see them, but a waiting function's
+argument doesn't.
+See [Parametric Aspects](/explanation/parametric/) for how Den binds
+function arguments.
+
+## Config-dependent thunks
+
+While collecting the values, Den calls producers whose arguments all come
+from scope context, such as `{ host, ... }:`. The result becomes the attribute value.
+To contribute a function `f` as data, wrap it in `_: [ f ]`. See
+[Producing attribute data](/reference/attributes/#producing-attribute-data).
+
+An attribute-producing function can instead ask for `config`, or any other
+argument its scope doesn't supply, such as `pkgs`, to read an evaluated
+setting. For example, a service can contribute the port its own
+configuration assigns. The function reads the producer’s configuration
+even when a different scope consumes the value.
+
+For a local value, Den defers the function to module evaluation.
+Read it in a class module. An aspect function that requests the attribute
+at this point receives a placeholder. When a value moves to another
+host through `pipe.collect`, `pipe.collectAll` or `pipe.broadcast`, Den resolves the function against
+the source’s instantiated config.
+See the [thunk reference](/reference/attributes/#config-dependent-thunks)
+for nested class context and how pipe stages handle deferred values.
+
+See [Using attributes and pipes](/guides/attributes/) for recipes and
+[Policies](/explanation/policies/) for how pipes fit with the other effects.
+
+## Where the names come from
+
+Den names the attributes and decides how values are shared; Den v2 is
+designed to use Gen to compose and resolve them.

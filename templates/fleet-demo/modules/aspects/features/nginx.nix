@@ -1,7 +1,7 @@
-# Nginx web server aspect — emits an http-backend quirk.
+# Nginx web server aspect — emits an http-backend attribute.
 #
 # Each host including this aspect advertises itself as an HTTP backend.
-# The quirk is collected by haproxy via pipe.collect.
+# The attribute is collected by haproxy via pipe.collect.
 { ... }:
 {
   den.aspects.nginx = {

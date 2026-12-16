@@ -1,6 +1,6 @@
 ---
-title: den.quirks
-description: Reference for quirk declarations and the pipe builder API.
+title: den.attributes
+description: Reference for Den attribute declarations and the pipe builder API.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -11,10 +11,12 @@ import { Aside } from '@astrojs/starlight/components';
 [`nix/lib/aspects/fx/assemble-pipes.nix`](https://github.com/denful/den/blob/main/nix/lib/aspects/fx/assemble-pipes.nix)
 </Aside>
 
-Quirks are named data channels between aspects: producers emit values on a
-quirk key, policies shape the values with pipe stages, and class modules read
-the result as a function argument. The examples on this page are checked by
-[`docs-examples/quirks-ref.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/quirks-ref.nix).
+Den attributes (`den.attributes`) are named values that aspects can emit for
+other parts of your configuration to use: producers emit values under the
+attribute's name, policies shape the values with pipe stages, and class modules
+read the result as a function argument. On this page, *attribute* means a Den
+attribute; a key of a Nix attribute set is called a key. The examples on this page are checked by
+[`docs-examples/attributes-ref.nix`](https://github.com/denful/den/blob/main/templates/ci/modules/docs-examples/attributes-ref.nix).
 Snippets are partial: they go inside a Den module, and the stage snippets go
 inside a `pipe.from` list in a policy. The user-scope examples read a Home
 Manager config, so they also need this setup:
@@ -24,41 +26,47 @@ den.schema.user.classes = lib.mkDefault [ "homeManager" ];
 den.default.homeManager.home.stateVersion = "25.11";
 ```
 
-## `den.quirks`
+<span id="denquirks"></span>
+
+## `den.attributes`
 
 **Type:** `lazyAttrsOf pipeSchemaType`
 
 **Default:** `{}`
 
-Registry of named data routes. Each key declares a quirk name that the
-pipeline classifies as pipe data rather than class modules. A quirk name must
-not also be a class name (`den.classes`); reading `den.quirks` then fails with
-`den.classes and den.quirks must not share keys, but found: <name>`.
+Declarations for named data that aspects share. Each key of `den.attributes`
+declares a Den attribute, and an aspect key with that name is classified as pipe data rather
+than a class module. A Den attribute must not share its name with a class
+(`den.classes`); reading `den.attributes` then fails with
+`den: den.classes and den.attributes both define '<name>'; use distinct names.`
 
-Each entry receives a `name` field matching its attribute name.
+`den.quirks` is the former name of this option and still works: definitions
+under `den.quirks` feed `den.attributes`, and reading `den.quirks` returns it.
+
+Each entry receives a `name` field matching its key.
 
 ```nix
-den.quirks.firewall = {
+den.attributes.firewall = {
   description = "Firewall port declarations";
 };
-# Result: den.quirks.firewall == { description = "Firewall port declarations"; name = "firewall"; }
+# den.attributes.firewall.name == "firewall"
 ```
 
-A quirk can be declared by its description alone:
-`den.quirks.persist = "System paths to keep";` is
-`den.quirks.persist.description = "System paths to keep";`.
+An attribute can be declared by its description alone:
+`den.attributes.persist = "System paths to keep";` is
+`den.attributes.persist.description = "System paths to keep";`.
 
 ### `pipeSchemaType` fields
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `description` | `str` | yes | Human-readable description of the quirk |
-| `type` | option type or `null` | no | The type every value emitted for this quirk must have. Default `null` (unchecked) |
+| `description` | `str` | yes | Human-readable description of the attribute. The string shorthand `den.attributes.<name> = "…";` sets it. |
+| `type` | option type or `null` | no | The type every value emitted for this attribute must have. Default `null` (unchecked) |
 
 ### Typed values
 
-`den.quirks.<name>.type` (optional, default `null`) is the type every value
-emitted for this quirk must have, as a module-system option type
+`den.attributes.<name>.type` (optional, default `null`) is the type every value
+emitted for this attribute must have, as a module-system option type
 (`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, ...). Any option
 type works, including `submodule`, `listOf`, `attrsOf`, `either` and `nullOr`;
 Den evaluates the value as the definition of an option of that type.
@@ -66,23 +74,24 @@ Den evaluates the value as the definition of an option of that type.
 Each value is validated when it's resolved with its producer's config. A value
 that doesn't fit fails, naming the aspect and scope it came from in the option
 path; a value that fits reaches its readers with the type's defaults filled in.
-In the option path `den.quirks.<name>."<aspect> at <scope>".<field>`, the quoted
+In the option path `den.attributes.<name>."<aspect> at <scope>".<field>`, the quoted
 segment is the emitting aspect and its scope, and the rest is the field that
-failed (see [Give a quirk a type](/guides/quirks/#give-a-quirk-a-type)).
+failed (see [Give an attribute a type](/guides/attributes/#give-an-attribute-a-type)).
 The check runs when Den evaluates the entity that emitted the value, which
 building the flake's outputs does for every emitted value. Each top-level field
 is checked with the value, nested values when they're read.
 
 A parametric value is checked once it's bound in the scope that emitted it, a
 value that reads `config` once it's resolved, and a value collected or
-broadcast from another scope at its source. In a spawned node, a typed value is
+broadcast from another scope at its source. In a spawned node (see
+[Producer config](#config-dependent-thunks)), a typed value is
 checked with its producer's config like anywhere else. Values a pipe stage
 makes (`transform`, `fold`, `for`, `append`) are new results and aren't
-checked. Without a `type`, a quirk behaves as before.
+checked. Without a `type`, values are not checked.
 
 ```nix
 # Partial. Add to a Den module taking { lib, ... }.
-den.quirks.preserveHome = {
+den.attributes.preserveHome = {
   description = "per-user directories to preserve";
   type = lib.types.submodule {
     options.login = lib.mkOption { type = lib.types.str; };
@@ -97,78 +106,87 @@ den.quirks.preserveHome = {
 With this declaration, `{ login = "alice"; }` reaches readers as
 `{ login = "alice"; directories = [ ]; }`. A value without `login`, emitted on
 `igloo`, fails with an error naming the option
-`den.quirks.preserveHome."igloo at host=igloo,…".login`.
+`den.attributes.preserveHome."igloo at host=igloo,…".login`.
 
 ## Key classification
 
-When the pipeline encounters a key on an aspect, `classifyKeys`
-(`nix/lib/aspects/fx/key-classification.nix`) sorts it into one of four
+When Den reads a key on an aspect, it sorts the key into one of four
 categories:
 
 | Key matches | Category | What happens |
 |---|---|---|
-| `den.quirks` | Pipe key | Collected as pipe data |
-| `den.classes` (or the target class) | Class key | Emitted as class module |
-| A nested aspect (its value carries a class/pipe/structural key) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
+| A name registered in `den.attributes` | Attribute key | Collected as attribute data |
+| A name registered in `den.classes` (or the target class) | Class key | Emitted as class module |
+| A nested aspect (its value carries a class key, an attribute key or a [reserved key](/reference/glossary/#reserved-key) such as `includes`) | Nested key | Treated as a sub-aspect; it applies only when included, directly or through `<aspect>._` |
 | None of the above | Unregistered class key | Falls through to class (backwards compat) |
 
-Pipe keys are checked first, so a quirk name always wins over a same-named
-class key — but the registries assert they never collide (see above).
+An aspect key matching a registered Den attribute supplies data. A key
+matching a registered class supplies a module. You cannot register the same
+name in both.
 
-Pipe keys flow through the same `emit-class` → `scopedClassImports`
-infrastructure as class keys, but `assemblePipes` consumes them
-post-pipeline instead of `wrapCollectedClasses` wrapping them as modules.
+<span id="producing-quirk-data"></span>
 
-## Producing quirk data
+## Producing attribute data
 
-Any aspect can emit data on a quirk key:
+Any aspect can emit data for a Den attribute by setting a key with its name:
 
 ```nix
 den.aspects.nginx = {
-  firewall = { ports = [ 80 443 ]; };
+  openPorts = { tcp = [ 80 443 ]; };
 };
 ```
 
+Here `openPorts` is the Den attribute and the attrset `{ tcp = [ 80 443 ]; }`
+is one value emitted for it; `tcp` is an ordinary key inside that value.
+
 Values can be attrsets, lists, or any Nix value. A list is flattened one
-level: if a producer emits `[a, b]`, each element is a separate entry in the
+level: if a producer emits `[ a b ]`, each element is a separate entry in the
 pool, while `[ [ a b ] ]` stays one entry.
 
-Function values are interpreted, not carried:
+Den handles each entry after that flattening. A function entry is
+interpreted, not carried:
 
-- a function whose arguments are all bound in the scope (`{ host, ... }:`,
-  or one taking no named arguments such as `_:` or `final: prev:`) is
-  **called** with the scope context, and its result is the value. On a host
-  `igloo`, `{ host, ... }: host.name` contributes `"igloo"`;
-- a function asking for anything else (`config`, `pkgs`, ...) is a
+- a function whose arguments are all bound in the scope, apart from `lib`
+  (`{ host, ... }:`, or one taking no named arguments such as `_:` or
+  `final: prev:`), is **called** with the scope context. Its result is the
+  value; a list result is flattened one level, and its elements are kept as
+  they are, functions included. On a host `igloo`, `{ host, ... }: host.name`
+  contributes `"igloo"`;
+- a function taking any other argument (`config`, `pkgs`, ...) is a
   [config-dependent thunk](#config-dependent-thunks).
 
-To deliver a function itself (an overlay, a helper), wrap it:
-`_: [ overlay ]`. A bare `final: prev:` overlay would be called with the
-scope context and break.
+So to deliver a function itself (an overlay, a helper), wrap it:
+`_: [ overlay ]` is called and yields the entry `overlay`, which isn't called
+again. A bare `final: prev:` overlay, alone or as an element of a list, would
+be called with the scope context and break.
 
-## Consuming quirk data
+<span id="consuming-quirk-data"></span>
 
-Class modules receive quirk data by naming the quirk in their function
+## Consuming attribute data
+
+Class modules receive attribute data by naming the attribute in their function
 arguments, alongside regular module args:
 
 ```nix
-nixos = { firewall, lib, config, ... }: {
+nixos = { openPorts, lib, ... }: {
   networking.firewall.allowedTCPPorts =
-    lib.concatMap (f: f.ports or []) firewall;
+    lib.concatMap (p: p.tcp or [ ]) openPorts;
 };
 ```
 
-The quirk arg receives a list of all values collected in the consuming
+The attribute arg receives a list of all values collected in the consuming
 aspect's scope (host, user or home), whatever the class. Values from other
 scopes arrive only through pipes: `pipe.expose` (child to parent),
 `pipe.collect` / `pipe.collectAll` (pull from other scopes) and
-`pipe.broadcast` (push to other scopes). A host-scope pipe policy for a quirk
-also hands the host's pool to user scopes that emit nothing of their own on
-it. See [Scoping](/guides/quirks/#scoping-who-sees-what).
-If no producers emitted data, it's `[]`, unless a stage adds values: an
-`append`, `fold` or `for` on an empty pool still produces entries. Without such a policy, a user
-scope's consumer does not see the host's values. Delivery uses the same
-`wrapClassModule` mechanism as entity context args.
+`pipe.broadcast` (push to other scopes). If no producers emitted data, it's
+`[]`, unless a stage adds values: an `append`, `fold` or `for` on an empty
+pool still produces entries.
+
+A user scope's consumer doesn't see the host's values, with one exception:
+when a host-scope pipe policy names the attribute, a user scope with nothing
+of its own on it (no local emit, exposed value, broadcast, or user-scope
+policy on it) receives the host's pool. See
+[Scoping](/guides/attributes/#scoping-who-sees-what).
 
 ---
 
@@ -186,8 +204,8 @@ den.policies.my-pipe = { host, ... }:
 
 ### `pipe.from pipeName stages`
 
-Create a pipe effect targeting the named quirk. `pipeName` can be a string
-or a quirk ref (`den.quirks.firewall`). `stages` is a list of pipe stages
+Create a pipe effect for the named Den attribute. `pipeName` is the
+attribute's name, as a string or a ref (`den.attributes.firewall`). `stages` is a list of pipe stages
 applied sequentially.
 
 ```nix
@@ -213,7 +231,7 @@ on the resolved values.
 pipe.filter (e: e.proto == "tcp")
 ```
 
-**Input:** `[1, 2, 3, 4]` with `pipe.filter (n: n > 2)` → **Output:** `[3, 4]`
+**Input:** `[ 1 2 3 4 ]` with `pipe.filter (n: n > 2)` → **Output:** `[ 3 4 ]`
 
 ### `pipe.transform fn`
 
@@ -224,7 +242,7 @@ resolved first and then mapped.
 pipe.transform (e: { label = "x-${e.name}"; })
 ```
 
-**Input:** `[a, b]` → **Output:** `[fn(a), fn(b)]`
+**Input:** `[ a b ]` → **Output:** `[ fn(a) fn(b) ]`
 
 ### `pipe.fold fn init`
 
@@ -234,7 +252,7 @@ Reduce all entries to a single value. The consumer receives a single-element lis
 pipe.fold (acc: n: acc + n) 0
 ```
 
-**Input:** `[10, 20, 30]` → **Output:** `[60]`
+**Input:** `[ 10 20 30 ]` → **Output:** `[ 60 ]`
 
 ### `pipe.append value`
 
@@ -244,34 +262,36 @@ Add a synthetic entry to the pool.
 pipe.append { name = "default"; }
 ```
 
-**Input:** `[a, b]` → **Output:** `[a, b, { name = "default"; }]`
+**Input:** `[ a b ]` → **Output:** `[ a b { name = "default"; } ]`
 
 ### `pipe.for fn`
 
 Replace the entire list. The function receives the full list and must return
-a new **list**; returning an attribute set fails with
+a new **list**; returning an attrset fails with
 `expected a list but found a set`, so wrap it as `[ x ]`.
 
 A scope may have only one `pipe.from` effect with a `pipe.for` for a given
-pipe, whether the effects come from one policy or several. A second one
+attribute, whether the effects come from one policy or several. A second one
 throws `den: multiple pipe.for on '<pipe>' in scope '<scope>' from policies: <names>`.
 Two `pipe.for` stages inside one `pipe.from` list apply in order like any
 other stages. While one effect carries a `pipe.for`, the scope's other
-untargeted effects on that pipe are skipped and that effect supplies the
+effects on that attribute without a `pipe.to` are skipped and that effect supplies the
 result.
 
 ```nix
 pipe.for (vals: lib.reverseList vals)
 ```
 
-**Input:** `[a, b, c]` → **Output:** `[c, b, a]`
+**Input:** `[ a b c ]` → **Output:** `[ c b a ]`
 
 ---
 
 ## Routing stages
 
-Routing stages control where data flows. Put transform stages before the
-terminal routing stages `pipe.expose`, `pipe.as` and `pipe.to`. `pipe.collect`
+Routing stages control where data flows. `pipe.expose`, `pipe.as` and
+`pipe.to` act on the pipe's final output, after its transform stages, so put
+them last. They combine: `pipe.as` with `pipe.to` delivers the renamed output
+to the listed aspects only. `pipe.collect`
 and `pipe.collectAll` can be followed by transforms that act on the collected
 pool, and `pipe.broadcast` applies the sender's transforms wherever they sit
 in the list.
@@ -286,9 +306,9 @@ flowchart LR
 
 ### `pipe.as targetPipeName`
 
-Rename pipe output. Data from the source pipe is delivered under
-`targetPipeName` instead. The target must be a different pipe than the
-source -- self-targeting throws an error.
+Deliver a pipe's output under another Den attribute. Data from the source
+attribute is delivered under `targetPipeName` instead. The target must be a
+different attribute than the source -- self-targeting throws an error.
 
 ```nix
 pipe.from "http-backends" [
@@ -299,9 +319,9 @@ pipe.from "http-backends" [
 ```
 
 Consumers of `monitoring-targets` receive the transformed data.
-Consumers of `http-backends` are unaffected: with `src = [ 1 2 ]` and
-`[ (pipe.transform (n: n * 10)) (pipe.as "q") ]`, `q` is `[10, 20]` and `src`
-stays `[1, 2]`. Composes with `pipe.to`
+Consumers of `http-backends` are unaffected: with `ports` emitting `[ 1 2 ]`
+and `[ (pipe.transform (n: n * 10)) (pipe.as "scaledPorts") ]` on `ports`,
+`scaledPorts` is `[ 10 20 ]` and `ports` stays `[ 1 2 ]`. Composes with `pipe.to`
 for aspect-targeted delivery under the renamed name.
 
 ### `pipe.expose`
@@ -358,7 +378,7 @@ nothing; optional args after a required kind are extra context. A predicate
 with no kind args (`_: true`) matches no scope that has a kind, so the scope
 keeps only its own values. To collect from several kinds, chain one
 `pipe.collect` or `pipe.collectAll` stage per kind; matches can overlap. See
-[Which scopes a predicate matches](/guides/quirks-cross-scope/#collect-with-provenance).
+[Which scopes a predicate matches](/guides/cross-scope-pipes/#lateral-pipecollect).
 
 `pipe.collect` is non-terminal — transform stages can follow it:
 
@@ -388,7 +408,7 @@ every host, for example `tux@igloo` and `tux@iceberg`.
 
 Push the broadcasting scope's pipe value to **every other scope** whose context
 matches the predicate — fleet-wide, not just siblings or parents. The push
-dual of `pipe.expose` (which routes up to the parent). Receivers read the pipe
+dual of `pipe.expose` (which routes up to the parent). Receivers read the attribute
 normally; broadcast values are merged into their pool.
 
 ```nix
@@ -410,7 +430,7 @@ pipe.from "peer-dev" [ (pipe.broadcast ({ user, ... }: true)) ]
   it (the broadcaster's transforms already did).
 - **Config-dependent thunks** are resolved eagerly against the *source* scope's
   producer config when they cross hosts, exactly like `pipe.collect`.
-- **Isolated per pipe name** — broadcasting one quirk never leaks into another.
+- **Isolated per attribute** — broadcasting one attribute never leaks into another.
 
 ### `pipe.to aspects`
 
@@ -422,7 +442,7 @@ pipe.to [ den.aspects.networking ]
 ```
 
 With `[ 1 2 ]` and `[ (pipe.transform (n: n * 10)) (pipe.to [ den.aspects.target ]) ]`,
-`target`'s modules receive `[10, 20]` and other consumers receive `[1, 2]`.
+`target`'s modules receive `[ 10 20 ]` and other consumers receive `[ 1 2 ]`.
 
 ### `pipe.withProvenance`
 
@@ -446,26 +466,32 @@ A local value `"local"` on `igloo` arrives as
 
 ## Config-dependent thunks
 
-Quirk values that are functions taking `{ config, ... }` are detected as
-config-dependent thunks.
+A config-dependent thunk is an attribute value that is a function taking an
+argument its scope doesn't supply, such as `config` or `pkgs` (`lib` is always
+supplied). Den doesn't call it during resolution; it calls it later, inside
+the module system, where that argument exists.
 
 - **Producer config**: `config` is the config of the class and scope that
   *produced* the value, not the consumer's. A host-produced value reads the
   host's NixOS/darwin config; a user-produced value reads that user's
   home-manager config, even when consumed in the host's `nixos` module. The
-  same holds for a value collected from another host and read in a spawned node
-  (a host's `homeManager` projected onto a user), and for a user's value exposed
-  to its host and collected by another host. It also holds for a value passed
-  on into a scope with no config of its own (a fleet) and read by a host
-  through that scope's pool or a broadcast, including values a relaying host
-  combined with `append` or `fold`: each keeps its producer, and what the
-  relaying host added stays the host's. A value that also takes a module
-  argument only the reader has (such as `pkgs`) gets that argument from the
-  reader, with `config` still bound to the producer. A host's own value read in a
-  spawned node uses the host's config when a host-level pipe binds the quirk at
-  the host (`pipe.from "tags" [ ]`); without that binding, `host-aspects`
-  projects the emission onto the user, which emits it in its own context and
-  reads the user's config.
+  same rule covers each of these cases:
+  - a value collected from another host and read in a *spawned node*, the
+    separate evaluation Den makes when it projects a host's `homeManager`
+    content onto a user with [`host-aspects`](/reference/batteries/host-aspects/);
+  - a user's value exposed to its host and collected by another host;
+  - a value passed on into a scope with no config of its own, such as a fleet,
+    and read by a host through that scope's pool or a broadcast;
+  - values a relaying host combined with `append` or `fold`: each keeps its
+    producer, and what the relaying host added stays the host's.
+  
+  A value that also takes a module argument only the reader has, such as
+  `pkgs`, gets that argument from the reader, with `config` still the
+  producer's. A host's own value read in a spawned node uses the host's
+  config when a host-scope pipe policy names the attribute
+  (`pipe.from "tags" [ ]`); without that policy, `host-aspects` projects the
+  emission onto the user, which emits it in its own context and reads the
+  user's config.
 - **Nested classes**: a producer in a nested class (home-manager) also
   receives the owning host's config under the class's `parentArg`
   (`osConfig`).
@@ -473,9 +499,8 @@ config-dependent thunks.
   entity (a host, a home, or a kind a policy instantiates), or a scope under
   one. A value emitted at a scope with no config of its own, such as a fleet or
   an environment, fails when it reads `config` or a parent config such as
-  `osConfig`: reading it is what triggers the error. The error names the quirk,
-  the aspect and the scope, and says the value reads `config`, but a fleet scope
-  has no config of its own. Taking `config` or `osConfig` without reading it
+  `osConfig`: reading it is what triggers the error. The error names the scope
+  and explains why `config` is unavailable. Taking `config` or `osConfig` without reading it
   works, and so does taking it as an optional argument. Values that take neither
   are unaffected.
 - **Local scope**: Marked for deferred resolution inside `evalModules`,
@@ -483,14 +508,14 @@ config-dependent thunks.
   (`filter`, `transform`, `fold`, `append`, `for`, `withProvenance`) still
   apply: a stage that meets a deferred value is deferred with it and runs on
   the resolved list.
-- **Cross-host** (via `pipe.collect` or `pipe.broadcast`): Resolved eagerly
+- **Cross-host** (via `pipe.collect`, `pipe.collectAll` or `pipe.broadcast`): Resolved eagerly
   against the source's instantiated config, with scope context args (`host`,
   `user`, etc.) available alongside `config` and `lib`.
 
 ```nix
 den.aspects.my-service = {
-  firewall = { config, ... }: {
-    ports = [ config.services.my-service.port ];
+  openPorts = { config, ... }: {
+    tcp = [ config.services.my-service.port ];
   };
 };
 
@@ -509,24 +534,24 @@ gives `"tux@<host's networking.hostName>"`.
 
 ## Assembly
 
-Pipe assembly runs post-pipeline in `assemblePipes`, before class module
-wrapping. The sequence:
+Den assembles each attribute's pool after it has resolved every aspect, and
+before it builds the class modules that read it. The sequence:
 
 1. **Expose pass** — bottom-up tree walk collects all `pipe.expose` data
 2. **Broadcast pass** — each broadcaster pushes its (post-transform) value to
    every other scope matching its `pipe.broadcast` predicate
 3. **Per-scope assembly** — for each scope:
-   - Extract raw pipe entries from `scopedClassImports`
+   - Take the values emitted in the scope
    - Merge exposed data from children
-   - Mark local config thunks
-   - Apply untargeted pipe effects
-   - Route inbound `pipe.as` effects from other pipes
-   - Build targeted data (`pipe.to`, `pipe.as` + `pipe.to`)
-4. **Inject into scope contexts** — pipe data becomes available as
-   function args in `wrapClassModule`
+   - Mark local config-dependent thunks
+   - Apply pipe effects without a `pipe.to`
+   - Add values other attributes delivered here with `pipe.as`
+   - Build the targeted views (`pipe.to`, `pipe.as` + `pipe.to`)
+4. **Hand to readers** — each pool becomes available as a function argument
+   of the scope's class modules
 
 ## See also
 
-- [Quirks & Pipes explanation](/explanation/quirks-and-pipes/) — conceptual overview
-- [Quirks guide](/guides/quirks/) — hands-on examples
+- [Attributes and pipes explanation](/explanation/attributes-and-pipes/) — conceptual overview
+- [Using attributes and pipes](/guides/attributes/) — hands-on examples
 - [Policies](/explanation/policies/) — how pipe effects compose with other policy effects

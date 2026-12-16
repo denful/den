@@ -332,7 +332,7 @@ in
       }
     );
 
-    # Includes user-quirks (#879).
+    # Includes user-attributes (#879).
     test-exported-battery-catalog = denTest (
       { den, ... }:
       {
@@ -352,7 +352,7 @@ in
           "tty-autologin"
           "unfree"
           "user-aspects"
-          "user-quirks"
+          "user-attributes"
           "user-shell"
           "vm-autologin"
         ];

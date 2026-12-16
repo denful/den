@@ -16,7 +16,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.hostvals.description = "host values";
+        den.attributes.hostvals.description = "host values";
 
         den.aspects.igloo.includes = [
           den.aspects.host-emitter
@@ -45,7 +45,7 @@
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.homeManager.home.stateVersion = "25.11";
-        den.quirks.hmvals.description = "hm values";
+        den.attributes.hmvals.description = "hm values";
 
         den.aspects.tux.includes = [
           den.aspects.hm-emitter
@@ -76,7 +76,7 @@
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.default.homeManager.home.stateVersion = "25.11";
-        den.quirks.hmvals.description = "hm values";
+        den.attributes.hmvals.description = "hm values";
 
         # Host aspect's homeManager body IS the consumer, projected to opted-in
         # users via host-aspects (the core.nix.nixpkgs analog).

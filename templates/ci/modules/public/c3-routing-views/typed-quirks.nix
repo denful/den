@@ -22,7 +22,7 @@ let
     }:
     {
       den.hosts.x86_64-linux.igloo.users.tux = { };
-      den.quirks.homeDirs = {
+      den.attributes.homeDirs = {
         description = "per-user home settings";
       }
       // lib.optionalAttrs typed { type = homeType; };
@@ -70,7 +70,7 @@ let
           // lib.optionalAttrs valid { login = tag; };
       in
       {
-        den.quirks.homeDirs = {
+        den.attributes.homeDirs = {
           description = "per-host settings";
           type = homeType;
         };
@@ -121,7 +121,7 @@ let
           {
             expectedError = {
               type = "ThrownError";
-              msg = "den\\.quirks\\.homeDirs\\.\"iceberg at [^\"]*\"\\.login.*has no value defined";
+              msg = "den\\.attributes\\.homeDirs\\.\"iceberg at [^\"]*\"\\.login.*has no value defined";
             };
           }
       )
@@ -153,14 +153,14 @@ in
           };
         }
         (
-          throws "den\\.quirks\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
+          throws "den\\.attributes\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
         );
 
     test-wrong-type-fails = cell {
       value = {
         login = 3;
       };
-    } (throws "den\\.quirks\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*is not of type");
+    } (throws "den\\.attributes\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*is not of type");
 
     test-parametric-value-checked-bound =
       cell
@@ -208,7 +208,7 @@ in
             };
         }
         (
-          throws "den\\.quirks\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
+          throws "den\\.attributes\\.homeDirs\\.\"[^\"]*user=tux\\)\"\\.login.*(used but not defined|has no value defined)"
         );
 
     # A transform makes a new result, which isn't checked against the type.
@@ -241,7 +241,7 @@ in
           read = builtins.length;
         }
         (
-          throws "den\\.quirks\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
+          throws "den\\.attributes\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
         );
 
     # Demanding an element runs the check, even without reading the missing field.
@@ -254,7 +254,7 @@ in
           read = v: builtins.seq (builtins.head v) "demanded";
         }
         (
-          throws "den\\.quirks\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
+          throws "den\\.attributes\\.homeDirs\\.\"[^\"]*user=tux\"\\.login.*(used but not defined|has no value defined)"
         );
 
     # Collected from another scope, a value that doesn't fit names its source.
@@ -262,7 +262,7 @@ in
       { den, tuxHm, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.homeDirs = {
+        den.attributes.homeDirs = {
           description = "per-user home settings";
           type = homeType;
         };
@@ -293,7 +293,7 @@ in
         expr = tuxHm.userSees;
         expectedError = {
           type = "ThrownError";
-          msg = "den\\.quirks\\.homeDirs\\.\"igloo at host=igloo,system=x86_64-linux\"\\.login.*is not of type";
+          msg = "den\\.attributes\\.homeDirs\\.\"igloo at host=igloo,system=x86_64-linux\"\\.login.*is not of type";
         };
       }
     );
@@ -303,7 +303,7 @@ in
       { den, tuxHm, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.homeDirs = {
+        den.attributes.homeDirs = {
           description = "per-user home settings";
           type = homeType;
         };
@@ -337,7 +337,7 @@ in
         expr = tuxHm.userSees;
         expectedError = {
           type = "ThrownError";
-          msg = "den\\.quirks\\.homeDirs\\.\"igloo at host=igloo,system=x86_64-linux\"\\.login.*is not of type";
+          msg = "den\\.attributes\\.homeDirs\\.\"igloo at host=igloo,system=x86_64-linux\"\\.login.*is not of type";
         };
       }
     );
@@ -348,7 +348,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo = { };
-        den.quirks.homeDirs = {
+        den.attributes.homeDirs = {
           description = "per-user home settings";
           type = homeType;
         };
@@ -366,7 +366,7 @@ in
         expr = igloo.hostSees;
         expectedError = {
           type = "ThrownError";
-          msg = "den\\.quirks\\.homeDirs\\.\"igloo at host=igloo,system=x86_64-linux\"\\.login.*(used but not defined|has no value defined)";
+          msg = "den\\.attributes\\.homeDirs\\.\"igloo at host=igloo,system=x86_64-linux\"\\.login.*(used but not defined|has no value defined)";
         };
       }
     );
@@ -378,7 +378,7 @@ in
       {
         den.hosts.x86_64-linux.igloo = { };
         den.hosts.x86_64-linux.iceberg = { };
-        den.quirks.homeDirs = {
+        den.attributes.homeDirs = {
           description = "per-host settings";
           type = homeType;
         };
@@ -404,7 +404,7 @@ in
         expr = igloo.hostSees;
         expectedError = {
           type = "ThrownError";
-          msg = "den\\.quirks\\.homeDirs\\.\"iceberg at host=iceberg,system=x86_64-linux\"\\.login.*(used but not defined|has no value defined)";
+          msg = "den\\.attributes\\.homeDirs\\.\"iceberg at host=iceberg,system=x86_64-linux\"\\.login.*(used but not defined|has no value defined)";
         };
       }
     );
@@ -419,7 +419,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo = { };
-        den.quirks.notes = "free-form notes";
+        den.attributes.notes = "free-form notes";
         den.aspects.igloo = {
           notes = [ "a" ];
           nixos =
@@ -431,7 +431,7 @@ in
         };
         expr = {
           sees = igloo.hostSees;
-          inherit (den.quirks.notes) description type;
+          inherit (den.attributes.notes) description type;
         };
         expected = {
           sees = [ "a" ];

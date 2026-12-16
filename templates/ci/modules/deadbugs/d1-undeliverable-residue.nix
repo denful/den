@@ -13,7 +13,7 @@ let
   # one that used to vanish silently.
   fixtureDeferred = den: {
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.firewall.description = "Firewall port declarations";
+    den.attributes.firewall.description = "Firewall port declarations";
 
     den.policies.p-def = _: [
       (den.lib.policy.resolve.to "gA" {
@@ -45,7 +45,7 @@ let
   # `resolve.to` content itself.
   fixturePlain = den: {
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.firewall.description = "Firewall port declarations";
+    den.attributes.firewall.description = "Firewall port declarations";
 
     den.policies.p-plain = _: [
       (den.lib.policy.resolve.to "gB" {
@@ -76,7 +76,7 @@ let
   # loss showed up as nothing at all.
   fixtureEntityFan = den: {
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.firewall.description = "Firewall port declarations";
+    den.attributes.firewall.description = "Firewall port declarations";
 
     den.aspects.igloo = {
       firewall.ports = [ 22 ];
@@ -110,7 +110,7 @@ let
   # the two are not interchangeable, and arm C alone would not have caught it.
   fixtureInertElsewhere = den: {
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.firewall.description = "Firewall port declarations";
+    den.attributes.firewall.description = "Firewall port declarations";
 
     den.aspects.tux.homeManager.programs.direnv.enable = true;
 

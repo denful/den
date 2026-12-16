@@ -59,7 +59,7 @@ in
   den.hosts.x86_64-linux.iceberg = { };
   den.hosts.aarch64-linux.floe = { };
 
-  den.quirks.backends.description = "HTTP endpoints for the load balancer";
+  den.attributes.backends.description = "HTTP endpoints for the load balancer";
   den.aspects.igloo.backends = "10.0.0.1:8080";
   den.aspects.iceberg.backends = "10.0.0.2:80";
   den.aspects.floe.backends = "10.0.0.3:8080";
@@ -94,24 +94,24 @@ the sources being collected. The local `igloo` entry remains.
 
 A predicate that requires `host` selects host scopes. A user scope that
 carries its enclosing host still has its own kind, `user`. The
-[Cross-Scope Pipes guide](/guides/quirks-cross-scope/) has examples for
-[filtering](/guides/quirks-cross-scope/#collect-with-filtering),
-[provenance](/guides/quirks-cross-scope/#collect-with-provenance), and
-[pushing data with broadcast](/guides/quirks-cross-scope/#fleet-wide-pipebroadcast).
+[Cross-Scope Pipes guide](/guides/cross-scope-pipes/) has examples for
+[filtering](/guides/cross-scope-pipes/#collect-with-filtering),
+[provenance](/guides/cross-scope-pipes/#collect-with-provenance), and
+[pushing data with broadcast](/guides/cross-scope-pipes/#fleet-wide-pipebroadcast).
 `pipe.broadcast` can reach hosts on other systems. `pipe.expose` sends
 data to the immediate parent scope, such as from a user to its host.
-See [Crossing system boundaries](/guides/quirks-cross-scope/#crossing-system-boundaries).
+See [Crossing system boundaries](/guides/cross-scope-pipes/#crossing-system-boundaries).
 
 ## Config-dependent cross-host data
 
-A quirk can compute a value from an evaluated option. If a backend
+A Den attribute can compute a value from an evaluated option. If a backend
 reports a port this way, cross-host collection reads the producer’s
 configuration. The consumer receives that host’s value. See
-[Config-dependent thunks](/explanation/quirks-and-pipes/#config-dependent-thunks).
+[Config-dependent thunks](/explanation/attributes-and-pipes/#config-dependent-thunks).
 
 <Aside type="caution">
-Keep dependencies between computed values acyclic. If a quirk reads a
-setting that depends on the quirk itself, evaluation can fail with
+Keep dependencies between computed values acyclic. If a Den attribute reads a
+setting that depends on the Den attribute itself, evaluation can fail with
 `infinite recursion encountered`. Use entity data for a value that both
 sides of the dependency need.
 </Aside>
@@ -145,7 +145,7 @@ for published output names.
 ## From a shared walk to individual outputs
 
 Den first collects aspect contributions and output requests in a
-shared walk. It assembles quirk data from the collected contributions,
+shared walk. It assembles Den attribute data from the collected contributions,
 so the collector can read a sibling regardless of which host was
 visited first. For each output, Den projects the relevant scope subtree
 and keeps ancestor information required for delivery. It then passes

@@ -11,7 +11,7 @@ let
     {
       den.default.homeManager.home.stateVersion = "25.11";
       den.default.includes = [ den.batteries.define-user ];
-      den.quirks.q.description = "probe";
+      den.attributes.q.description = "probe";
       den.aspects.tux.q = { config, ... }: [ "user-${config.home.username}" ];
       den.aspects.alice.q = { config, ... }: [ "user-${config.home.username}" ];
       den.aspects.tux.homeManager =
@@ -47,7 +47,7 @@ let
       {
         den.default.homeManager.home.stateVersion = "25.11";
         den.default.includes = [ den.batteries.define-user ];
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.aspects.hval = {
           homeManager.home.sessionVariables.WHO = "standalone";
           q =

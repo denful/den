@@ -11,7 +11,7 @@ let
       den.hosts.x86_64-linux.iceberg = { };
       den.hosts.aarch64-linux.floe = { };
 
-      den.quirks.backends.description = "HTTP endpoints for the load balancer";
+      den.attributes.backends.description = "HTTP endpoints for the load balancer";
       den.aspects.igloo.backends = "10.0.0.1:8080";
       den.aspects.iceberg.backends = "10.0.0.2:80";
       den.aspects.floe.backends = "10.0.0.3:8080";

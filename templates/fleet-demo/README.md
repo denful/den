@@ -142,22 +142,22 @@ else.
 ## Pipes and Cross-Host Data Sharing
 
 Pipes allow sibling hosts within the same environment to share data
-declaratively. They are built on den's quirk system.
+declaratively. They are built on Den attributes (`den.attributes`).
 
 ### Declaring Pipes
 
-`policies/pipes.nix` declares two quirks as pipes:
+`policies/pipes.nix` declares two Den attributes as pipes:
 
 ```nix
-den.quirks.http-backends = {
+den.attributes.http-backends = {
   description = "HTTP backend addresses for load balancer aggregation";
 };
-den.quirks.host-addrs = {
+den.attributes.host-addrs = {
   description = "Host address entries for /etc/hosts generation";
 };
 ```
 
-Each host includes `pipe.collect` policies that gather these quirks
+Each host includes `pipe.collect` policies that gather these attributes
 from all peers in the same environment:
 
 ```nix
@@ -168,7 +168,7 @@ den.policies.collect-backends = { host, ... }: [
 
 ### Emitting and Consuming
 
-Aspects participate in pipes by defining a key matching the quirk name.
+Aspects participate in pipes by defining a key named after the Den attribute.
 
 **Emitting** — the `nginx` aspect emits an `http-backends` entry:
 
@@ -194,7 +194,7 @@ den.aspects.haproxy = {
 
 The `http-backends` argument in the haproxy NixOS module is automatically
 populated by `pipe.collect` with entries from all sibling hosts that emit
-the `http-backends` quirk. Adding a new web server host to `prod` automatically
+the `http-backends` attribute. Adding a new web server host to `prod` automatically
 adds it to haproxy's backend list — no manual wiring.
 
 The same pattern is used for `host-addrs`: every host emits its IP/hostname
@@ -251,8 +251,8 @@ angles.
 |---------|-------------|
 | **Scope** | A context (node in the scope tree) where aspects and policies evaluate. Scopes inherit parent bindings. |
 | **Policy** | A function that fires at a scope and produces effects: resolving child entities, providing config, or collecting data. |
-| **Aspect** | A reusable unit of configuration. Aspects emit class modules (NixOS, Home Manager) and quirk data. |
-| **Pipe / Quirk** | A data channel between sibling scopes. One aspect emits a quirk, siblings collect it via `pipe.collect`. |
+| **Aspect** | A reusable unit of configuration. Aspects emit class modules (NixOS, Home Manager) and Den attribute data. |
+| **Pipe / Den attribute** | A data channel between sibling scopes. One aspect emits an attribute, siblings collect it via `pipe.collect`. |
 | **Entity** | A named scope with identity: fleet, environment, host, or user. Created by `resolve.to`. |
 | **Registry** | A typed attrset of entity definitions. `fleet.environments` and `den.users.registry` are registries. |
 | **Battery** | A reusable include that generates per-entity aspect identities (e.g., `define-user`, `ssh-keys`). |
@@ -368,8 +368,8 @@ graph TD
 
 ## Pipe Flow
 
-Pipes (quirks declared with `pipe.collect`) allow sibling hosts to
-share data. Each host that includes an aspect emitting a quirk
+Pipes (Den attributes declared with `pipe.collect`) allow sibling hosts to
+share data. Each host that includes an aspect emitting an attribute
 contributes to a collected dataset available to peers in the same
 environment.
 

@@ -52,7 +52,7 @@ The answer below keeps each fact in one place:
 2. One disk-layout aspect per filesystem choice.
 3. The device is a per-host [setting](/guides/aspect-settings/) of that aspect.
 4. Each service aspect declares what it persists through a
-   [quirk](/guides/quirks/), and one collector turns the pool into
+   [Den attribute](/guides/attributes/), and one collector turns the pool into
    `environment.persistence`.
 5. The rollback that runs on boot is picked by which layout the host includes.
 
@@ -313,21 +313,21 @@ disk-device =
 
 ### 4. Each aspect declares what it persists
 
-[Quirk Recipes](/guides/quirk-recipes/#every-aspect-declares-what-it-persists)
-has the short version of this pattern. Four quirks, one per volume and level:
+[Attribute recipes](/guides/attribute-recipes/#every-aspect-declares-what-it-persists)
+has the short version of this pattern. Four Den attributes, one per volume and level:
 
 ```nix
-# Partial. Module body; the aspects that emit these quirks follow.
-den.quirks.persist.description     = "System paths kept on /persist";
-den.quirks.cache.description       = "System paths kept on /cache";
-den.quirks.persistHome.description = "Home paths kept on /persist";
-den.quirks.cacheHome.description   = "Home paths kept on /cache";
+# Partial. Module body; the aspects that emit these attributes follow.
+den.attributes.persist.description     = "System paths kept on /persist";
+den.attributes.cache.description       = "System paths kept on /cache";
+den.attributes.persistHome.description = "Home paths kept on /persist";
+den.attributes.cacheHome.description   = "Home paths kept on /cache";
 ```
 
 A service aspect lists its paths next to the config that creates them:
 
 ```nix
-# Partial. Module body; uses the quirks declared above.
+# Partial. Module body; uses the attributes declared above.
 den.aspects.postgres = {
   nixos.services.postgresql.enable = true;
   persist.directories = [ "/var/lib/postgresql" ];
@@ -384,12 +384,12 @@ and includes the collector and the rollbacks:
 }
 ```
 
-The collector reads each pool as a module argument. A quirk's value is a
+The collector reads each pool as a module argument. A Den attribute's value is a
 list with one entry per aspect that set it, so the collector flattens and
 de-duplicates:
 
 ```nix
-# Partial. Module body; reads the quirks declared above.
+# Partial. Module body; reads the attributes declared above.
 den.aspects.impermanence.collect = {
   nixos = { persist, lib, ... }: {
     environment.persistence."/persist" = {
@@ -521,9 +521,9 @@ flowchart LR
   HP["home.persistence<br/>/persist"]
   HS -- "host.settings" --> Z
   Z --> DK
-  SSH -- "persist quirk" --> C
-  PG -- "persist quirk" --> C
-  VS -- "persistHome quirk" --> C
+  SSH -- "persist attribute" --> C
+  PG -- "persist attribute" --> C
+  VS -- "persistHome attribute" --> C
   IM --> C
   IM --> RB
   C -- "nixos" --> EP
@@ -576,7 +576,7 @@ The source config splits kept state in two: `/persist` for state worth
 backing up (keys, databases) and `/cache` for state that is annoying but safe
 to lose (`/var/tmp`, `~/.cache`, downloads, container images). Each is a
 separate dataset with its own snapshot and backup policy. The `cache` and
-`cacheHome` quirks and a second block in the collector are the whole cost:
+`cacheHome` Den attributes and a second block in the collector are the whole cost:
 
 ```nix
 # Partial. Replaces the collector's `nixos` module above; the `/cache` volume
@@ -681,7 +681,7 @@ definitions.
 
 ## See also
 
-- [Quirk Recipes](/guides/quirk-recipes/#every-aspect-declares-what-it-persists) — the short version of the persistence pattern
+- [Attribute recipes](/guides/attribute-recipes/#every-aspect-declares-what-it-persists) — the short version of the persistence pattern
 - [Aspect Settings](/guides/aspect-settings/) — the `settings` generator used for the device
 - [Custom Class Examples](/guides/custom-class-examples/#an-impermanence-class) — the `persys` class
 - [Batteries](/reference/batteries/) — `host-aspects`, `flake-scope`

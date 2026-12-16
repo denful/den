@@ -5,7 +5,7 @@
 let
   mutualProviderRoot = "den-mutual-provider/";
   userAspectsRoot = "den-user-aspects/";
-  userQuirksRoot = "den-user-quirks/";
+  userAttributesRoot = "den-user-attributes/";
   userAspectsPrefix = host: "${userAspectsRoot}${host.id_hash}/";
   # Published by user-aspects' transition default only: outside the explicit
   # prefix, so it never reads as an explicit acceptance.
@@ -51,13 +51,13 @@ in
     k:
     lib.hasPrefix mutualProviderRoot k
     || lib.hasPrefix userAspectsRoot k
-    || lib.hasPrefix userQuirksRoot k;
+    || lib.hasPrefix userAttributesRoot k;
 
-  # One key per distinct argument set a host includes user-quirks with.
-  userQuirksPrefix = host: "${userQuirksRoot}${host.id_hash}/";
-  userQuirksKey =
+  # One key per distinct argument set a host includes user-attributes with.
+  userAttributesPrefix = host: "${userAttributesRoot}${host.id_hash}/";
+  userAttributesKey =
     host: args:
-    "${userQuirksRoot}${host.id_hash}/${builtins.hashString "sha256" (builtins.toJSON args)}";
+    "${userAttributesRoot}${host.id_hash}/${builtins.hashString "sha256" (builtins.toJSON args)}";
 
   mutualProviderKey = host: "${mutualProviderRoot}${host.id_hash}";
   # Published by mutual-provider's transition default only (until

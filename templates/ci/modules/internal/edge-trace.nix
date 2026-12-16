@@ -267,7 +267,7 @@ in
     test-topology-fleet-environment = denTest (
       { den, lib, ... }:
       {
-        den.quirks.host-addrs.description = "addrs";
+        den.attributes.host-addrs.description = "addrs";
         den.policies.to-fleet = _: [
           (den.lib.policy.resolve.to "fleet" {
             fleet = {
@@ -816,7 +816,7 @@ in
         outEdges = lib.filter (e: e.target ? output) trace;
       in
       {
-        den.quirks.host-addrs.description = "addrs";
+        den.attributes.host-addrs.description = "addrs";
         den.policies.to-fleet = _: [
           (den.lib.policy.resolve.to "fleet" {
             fleet = {

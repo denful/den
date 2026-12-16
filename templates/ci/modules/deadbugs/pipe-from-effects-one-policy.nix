@@ -14,7 +14,7 @@ let
     {
       den.hosts.x86_64-linux.igloo.users.tux = { };
       den.hosts.x86_64-linux.igloo.users.pingu = { };
-      den.quirks.sp-items.description = "items";
+      den.attributes.sp-items.description = "items";
       den.aspects.tux.sp-items = [
         { n = "a"; }
         { n = "b"; }
@@ -327,7 +327,7 @@ in
       { den, ... }@args:
       {
         imports = [ (secondKind args) ];
-        den.quirks.sp-other.description = "other";
+        den.attributes.sp-other.description = "other";
         den.policies.sp-exp =
           { host, user, ... }@ctx:
           lib.optional (kindOf ctx == "sp-kind") (den.lib.policy.pipe.from "sp-other" [ (expose den) ])
@@ -385,8 +385,8 @@ in
     test-delimiters-in-names = cell [ "a" "b" ] (
       { den, ... }:
       {
-        den.quirks."sp-items/x".description = "items, again";
-        den.quirks.sp-got.description = "sp-items/x, renamed";
+        den.attributes."sp-items/x".description = "items, again";
+        den.attributes.sp-got.description = "sp-items/x, renamed";
         den.aspects.tux."sp-items/x" = [ { n = "b"; } ];
         den.aspects.igloo.includes = [
           {

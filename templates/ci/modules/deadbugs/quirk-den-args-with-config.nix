@@ -13,7 +13,7 @@ in
       { den, tuxHm, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.aspects.tux.q = { user, config, ... }: "${user.name}:${toString (config ? home)}";
         den.aspects.tux.homeManager =
           { q, ... }:
@@ -30,7 +30,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.aspects.tux.q = { user, config, ... }: "${user.name}:${config.home.username}";
         den.policies.ex = { user, ... }: [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
         den.schema.user.includes = [ den.policies.ex ];
@@ -44,7 +44,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.aspects.tux.q =
           {
             host,
@@ -68,7 +68,7 @@ in
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.policies.peers =
           { host, ... }:
           [ (den.lib.policy.pipe.from "q" [ (den.lib.policy.pipe.collectAll ({ host, ... }: true)) ]) ];
@@ -99,7 +99,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.aspects.hostval.q = { user, ... }: user.name;
         den.aspects.igloo = {
           includes = [ den.aspects.hostval ];
@@ -108,7 +108,7 @@ in
         expr = igloo.hostSees;
         expectedError = {
           type = "ThrownError";
-          msg = "quirk 'q' value from .* at .* needs 'user', which isn't bound there";
+          msg = "den\\.attributes\\.q \\(emitted by .* at .*\\) needs 'user', which isn't bound there";
         };
       }
     );
@@ -119,7 +119,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.policies.hostnet = { host, ... }: [ (den.lib.policy.resolve { networks = "host-net"; }) ];
         den.policies.ex = { user, ... }: [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
         den.schema.host.includes = [ den.policies.hostnet ];
@@ -136,7 +136,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.policies.net =
           {
             host,
@@ -163,8 +163,8 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
-        den.quirks.other.description = "probe other";
+        den.attributes.q.description = "probe";
+        den.attributes.other.description = "probe other";
         den.policies.ex = { user, ... }: [ (den.lib.policy.pipe.from "q" [ den.lib.policy.pipe.expose ]) ];
         den.schema.user.includes = [ den.policies.ex ];
         den.aspects.tux.other = [ "u" ];
@@ -174,7 +174,7 @@ in
         expr = igloo.hostSees;
         expectedError = {
           type = "ThrownError";
-          msg = "quirk 'q' value from tux at .* takes the quirk 'other' as an argument";
+          msg = "den\\.attributes\\.q \\(emitted by tux at .*\\) takes den\\.attributes\\.other as an argument";
         };
       }
     );
@@ -185,7 +185,7 @@ in
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.aspects.igloo = {
           q =
             {
@@ -212,8 +212,8 @@ in
       { den, tuxHm, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe";
-        den.quirks.other.description = "probe other";
+        den.attributes.q.description = "probe";
+        den.attributes.other.description = "probe other";
         den.policies.coll =
           { user, ... }:
           [
@@ -240,7 +240,7 @@ in
         expr = tuxHm.userSees;
         expectedError = {
           type = "ThrownError";
-          msg = "quirk 'q' value from igloo at .* takes the quirk 'other' as an argument";
+          msg = "den\\.attributes\\.q \\(emitted by igloo at .*\\) takes den\\.attributes\\.other as an argument";
         };
       }
     );

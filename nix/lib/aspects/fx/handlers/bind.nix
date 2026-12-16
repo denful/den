@@ -49,7 +49,7 @@ in
         availRecords = scopeCtx // boundEntities;
         # Detect pipe arg references: if any required keys are pipe names,
         # unconditionally defer — pipe data is assembled post-pipeline.
-        pipeRegistry = den.quirks or { };
+        pipeRegistry = den.attributes or { };
         hasPipeArgs = builtins.any (k: pipeRegistry ? ${k}) requiredKeys;
         # Augment __scopeHandlers with ALL requested keys available in scope
         # context (both required and optional).  This ensures scope.provide

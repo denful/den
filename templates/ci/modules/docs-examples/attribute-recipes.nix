@@ -14,8 +14,8 @@ let
       den.default.homeManager.home.stateVersion = "25.11";
       den.homes.x86_64-linux.tux = { };
 
-      den.quirks.editor-extensions.description = "Language extension packages";
-      den.quirks.editor-settings.description = "Editor settings by feature";
+      den.attributes.editor-extensions.description = "Language extension packages";
+      den.attributes.editor-settings.description = "Editor settings by feature";
 
       den.aspects.lang-go = {
         homeManager =
@@ -83,12 +83,14 @@ let
       den.default.homeManager.home.stateVersion = "25.11";
       den.hosts.x86_64-linux.igloo.users.tux.classes = [ "homeManager" ];
 
-      den.quirks.persist.description = "System paths to keep";
-      den.quirks.persistHome.description = "User paths to keep";
+      den.attributes.persist.description = "System paths to keep";
+      den.attributes.persistHome.description = "User paths to keep";
 
       den.aspects.docker = {
         nixos.virtualisation.docker.enable = true;
-        persist.directories = [ "/var/lib/docker" ];
+        persist = {
+          directories = [ "/var/lib/docker" ];
+        };
       };
       den.aspects.ssh = {
         nixos.services.openssh.enable = true;
@@ -97,12 +99,16 @@ let
           files = [ "/etc/machine-id" ];
         };
       };
-      den.aspects.editor.persistHome.directories = [
-        ".config/VSCodium"
-        ".vscode-oss"
-      ];
+      den.aspects.editor.persistHome = {
+        directories = [
+          ".config/VSCodium"
+          ".vscode-oss"
+        ];
+      };
 
-      den.aspects.system-persistence.persist.directories = [ "/var/lib/nixos" ];
+      den.aspects.system-persistence.persist = {
+        directories = [ "/var/lib/nixos" ];
+      };
       den.aspects.system-persistence.nixos =
         { persist, ... }:
         {
@@ -149,7 +155,7 @@ let
       };
       den.hosts.x86_64-linux.iceberg.users.tux = { };
 
-      den.quirks.nixpkgs-overlays.description = "Overlays requested by included features";
+      den.attributes.nixpkgs-overlays.description = "Overlays requested by included features";
       den.aspects.tux.nixpkgs-overlays = _: [ overlay ];
       den.policies.expose-overlays =
         { host, user, ... }:
@@ -262,7 +268,7 @@ let
   };
   perUserPaths =
     {
-      # "battery": den.batteries.user-quirks on the host (the recipe's form).
+      # "battery": den.batteries.user-attributes on the host (the recipe's form).
       # "policy": the hand-written expose policy that replaces it.
       # "provenance": the policy, with the host grouping by source instead.
       # "none": no sharing at all.
@@ -283,7 +289,7 @@ let
         tux.userName = "alice";
         pingu = { };
       };
-      den.quirks.preserveHome = {
+      den.attributes.preserveHome = {
         description = "Home paths a user keeps";
         type = lib.types.submodule {
           options.login = lib.mkOption { type = lib.types.str; };
@@ -318,7 +324,9 @@ let
           (pipe.from "preserveHome" [ pipe.withProvenance ])
         ];
       den.aspects.igloo.includes =
-        lib.optional (form == "battery") (den.batteries.user-quirks { quirks = [ "preserveHome" ]; })
+        lib.optional (form == "battery") (
+          den.batteries.user-attributes { attributes = [ "preserveHome" ]; }
+        )
         ++ lib.optional (form == "provenance") den.policies.read-preserve-home;
       den.aspects.igloo.nixos =
         { preserveHome, ... }:
@@ -352,7 +360,7 @@ let
     };
 in
 {
-  flake.tests.docs-quirk-recipes = {
+  flake.tests.docs-attribute-recipes = {
     # Runs on main: the user tags each entry with its login (user.userName),
     # and the host groups by it. Only alice gets an entry, and Preservation
     # resolves her paths against alice's home.
@@ -384,12 +392,12 @@ in
       expr = preservedUsers [ (perUserPaths { withLogin = false; }) ];
       expectedError = {
         type = "ThrownError";
-        msg = "den\\.quirks\\.preserveHome\\.\"tux at host=igloo,[^\"]*user=tux\"\\.login.*has no value defined";
+        msg = "den\\.attributes\\.preserveHome\\.\"tux at host=igloo,[^\"]*user=tux\"\\.login.*has no value defined";
       };
     };
-    # The recipe's form: den.batteries.user-quirks on the host. Needs a #879
+    # The recipe's form: den.batteries.user-attributes on the host. Needs a #879
     # that composes with typed quirks (pending a rebase).
-    test-per-user-paths-with-user-quirks = {
+    test-per-user-paths-with-user-attributes = {
       expr = preservedUsers [ (perUserPaths { form = "battery"; }) ];
       expected = {
         aliceHome = "/home/alice";

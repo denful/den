@@ -3,19 +3,19 @@ let
   inherit (den.lib) acceptance;
 
   description = ''
-    A host takes its users' quirk values. Each user's values are exposed up to
+    A host takes its users' Den attribute values. Each user's values are exposed up to
     the host (pipe.expose), so the host's own pipe decides their shape: with
     pipe.withProvenance there, each carries the user it came from. Declared on
-    the host side only. Both arguments are optional: left out, every quirk and
+    the host side only. Both arguments are optional: left out, every attribute and
     every user; `[ ]`, none. `users` names Den users
     (`den.hosts.<sys>.<host>.users.<name>`, read as `user.name`), not OS login
     names.
 
-       den.aspects.igloo.includes = [ (den.batteries.user-quirks { quirks = [ "preserveHome" ]; }) ];
+       den.aspects.igloo.includes = [ (den.batteries.user-attributes { attributes = [ "preserveHome" ]; }) ];
        den.aspects.igloo.includes = [
-         (den.batteries.user-quirks { quirks = [ "preserveHome" ]; users = [ "tux" ]; })
+         (den.batteries.user-attributes { attributes = [ "preserveHome" ]; users = [ "tux" ]; })
        ];
-       den.aspects.igloo.includes = [ den.batteries.user-quirks ];   # every quirk, every user
+       den.aspects.igloo.includes = [ den.batteries.user-attributes ];   # every attribute, every user
   '';
 
   # Like user-aspects, the battery reads the host's admits itself: denied, the
@@ -28,13 +28,14 @@ let
         ((den.schema.${kind} or { }).admits or { })
         ((host.aspect or { }).admits or { })
       ];
-      has = l: builtins.any (layer: builtins.elem den.batteries.user-quirks (layer.${l} or [ ])) layers;
+      has =
+        l: builtins.any (layer: builtins.elem den.batteries.user-attributes (layer.${l} or [ ])) layers;
       defaultDeny = builtins.any (layer: (layer.default or null) == "deny") layers;
     in
     if has "deny" then
       [ ]
     else if defaultDeny && !(has "allow") then
-      throw "den: ${host.name} includes den.batteries.user-quirks but admits.default = \"deny\" and it is not in admits.allow; add it to admits.allow"
+      throw "den: ${host.name} includes den.batteries.user-attributes but admits.default = \"deny\" and it is not in admits.allow; add it to admits.allow"
     else
       publish;
 
@@ -43,16 +44,16 @@ let
     let
       unknownArgs = builtins.attrNames (
         removeAttrs args [
-          "quirks"
+          "attributes"
           "users"
         ]
       );
-      unregistered = builtins.filter (q: !((den.quirks or { }) ? ${q})) (args.quirks or [ ]);
+      unregistered = builtins.filter (q: !((den.attributes or { }) ? ${q})) (args.attributes or [ ]);
     in
     if unknownArgs != [ ] then
-      throw "den: den.batteries.user-quirks takes `quirks` and `users`, not `${lib.concatStringsSep "`, `" unknownArgs}`"
+      throw "den: den.batteries.user-attributes takes `attributes` and `users`, not `${lib.concatStringsSep "`, `" unknownArgs}`"
     else if unregistered != [ ] then
-      throw "den: den.batteries.user-quirks: `${lib.head unregistered}` isn't a registered quirk (den.quirks)"
+      throw "den: den.batteries.user-attributes: `${lib.head unregistered}` isn't a registered Den attribute (den.attributes)"
     else
       args;
 
@@ -60,18 +61,18 @@ let
   # can't push its data into a host.
   publishFor = args: {
     __isPolicy = true;
-    name = "user-quirks-accept(${builtins.toJSON args})";
+    name = "user-attributes-accept(${builtins.toJSON args})";
     fn =
       { host, ... }@ctx:
       lib.optionals (!(ctx ? user) && host ? id_hash) (
         gate host [
-          (den.lib.policy.resolve { ${acceptance.userQuirksKey host args} = checkArgs args; })
+          (den.lib.policy.resolve { ${acceptance.userAttributesKey host args} = checkArgs args; })
         ]
       );
   };
 
   battery = args: {
-    name = "user-quirks(${builtins.toJSON args})";
+    name = "user-attributes(${builtins.toJSON args})";
     meta.aspect-chain = [
       "den"
       "batteries"
@@ -80,19 +81,19 @@ let
     includes = [ (publishFor args) ];
   };
 
-  # In every user scope: exposes the quirks the user's host published for it.
+  # In every user scope: exposes the attributes the user's host published for it.
   exposeAccepted = {
     __isPolicy = true;
-    name = "user-quirks";
+    name = "user-attributes";
     fn =
       { host, user, ... }@ctx:
       let
         records = map (k: ctx.${k}) (
-          builtins.filter (lib.hasPrefix (acceptance.userQuirksPrefix host)) (builtins.attrNames ctx)
+          builtins.filter (lib.hasPrefix (acceptance.userAttributesPrefix host)) (builtins.attrNames ctx)
         );
         forUser = builtins.filter (r: !(r ? users) || builtins.elem user.name r.users) records;
         names = lib.unique (
-          lib.concatMap (r: r.quirks or (builtins.attrNames (den.quirks or { }))) forUser
+          lib.concatMap (r: r.attributes or (builtins.attrNames (den.attributes or { }))) forUser
         );
       in
       lib.optionals (host ? id_hash && !(ctx ? home)) (
@@ -101,7 +102,7 @@ let
   };
 in
 {
-  den.batteries.user-quirks = battery { } // {
+  den.batteries.user-attributes = battery { } // {
     __functor = _: args: battery args;
   };
 

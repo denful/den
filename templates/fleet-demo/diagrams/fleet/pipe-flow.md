@@ -1,7 +1,7 @@
 ## Pipe Flow
 
-Pipes (quirks declared with `pipe.collect`) allow sibling hosts to
-share data. Each host that includes an aspect emitting a quirk
+Pipes (Den attributes declared with `pipe.collect`) allow sibling hosts to
+share data. Each host that includes an aspect emitting an attribute
 contributes to a collected dataset available to peers in the same
 environment.
 

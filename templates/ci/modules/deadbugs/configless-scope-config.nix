@@ -32,7 +32,7 @@ let
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs = {
+        den.attributes.homeDirs = {
           description = "settings";
         }
         // lib.optionalAttrs typed { type = homeType; };
@@ -104,7 +104,7 @@ let
   refused = arg: {
     expectedError = {
       type = "ThrownError";
-      msg = "quirk 'homeDirs' value from fleetvals at fleet=fleet reads `${arg}`, but a fleet scope has no config of its own";
+      msg = "den\\.attributes\\.homeDirs \\(emitted by fleetvals at fleet=fleet\\) reads `${arg}`, but a fleet scope has no config of its own";
     };
   };
 in
@@ -133,7 +133,7 @@ in
         {
           expectedError = {
             type = "ThrownError";
-            msg = "den\\.quirks\\.homeDirs\\..*\\.login.*has no value defined";
+            msg = "den\\.attributes\\.homeDirs\\..*\\.login.*has no value defined";
           };
         };
 
@@ -171,7 +171,7 @@ in
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "settings";
+        den.attributes.homeDirs.description = "settings";
         den.schema.box = {
           isEntity = true;
           parent = "fleet";
@@ -232,7 +232,7 @@ in
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.homeDirs.description = "settings";
+        den.attributes.homeDirs.description = "settings";
         den.schema.env = {
           isEntity = true;
           parent = "fleet";

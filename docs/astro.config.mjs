@@ -5,15 +5,12 @@ import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
 import starlightLinksValidator from 'starlight-links-validator';
 import { unified } from '@astrojs/markdown-remark';
-import redirects from './redirects.mjs';
 
 // https://astro.build/config
 export default defineConfig({
 	// Canonical URLs, the sitemap and Open Graph tags are built against this;
 	// left unset, all three are either relative or absent.
 	site: 'https://den.denful.dev',
-	// Old addresses keep working. See redirects.mjs.
-	redirects,
 	// Sätteri is Astro's default processor; the remark pipeline is opted into
 	// explicitly, as gen's site does, so both sites render markdown the same way
 	// and remark plugins (astro-mermaid's included) run on it.
@@ -125,10 +122,10 @@ export default defineConfig({
 				{
 					label: 'Sharing data',
 					items: [
-						{ label: 'Quirks and pipes', slug: 'explanation/quirks-and-pipes' },
-						{ label: 'Using quirks and pipes', slug: 'guides/quirks' },
-						{ label: 'Cross-scope pipes', slug: 'guides/quirks-cross-scope' },
-						{ label: 'Quirk recipes', slug: 'guides/quirk-recipes' },
+						{ label: 'Attributes and pipes', slug: 'explanation/attributes-and-pipes' },
+						{ label: 'Using attributes and pipes', slug: 'guides/attributes' },
+						{ label: 'Cross-scope pipes', slug: 'guides/cross-scope-pipes' },
+						{ label: 'Attribute recipes', slug: 'guides/attribute-recipes' },
 					],
 				},
 				{
@@ -190,7 +187,7 @@ export default defineConfig({
 						{ label: 'den.schema', slug: 'reference/schema' },
 						{ label: 'den.aspects', slug: 'reference/aspects' },
 						{ label: 'den.policies', slug: 'reference/policies' },
-						{ label: 'den.quirks', slug: 'reference/quirks' },
+						{ label: 'den.attributes', slug: 'reference/attributes' },
 						{ label: 'den.lib', slug: 'reference/lib' },
 						{ label: 'den.lib.capture', slug: 'reference/diag' },
 						{ label: 'Flake outputs and entry points', slug: 'reference/output' },
@@ -221,7 +218,7 @@ export default defineConfig({
 						{ label: 'unfree', slug: 'reference/batteries/unfree' },
 						{ label: 'user class', slug: 'reference/batteries/user-class' },
 						{ label: 'user-aspects', slug: 'reference/batteries/user-aspects' },
-						{ label: 'user-quirks', slug: 'reference/batteries/user-quirks' },
+						{ label: 'user-attributes', slug: 'reference/batteries/user-attributes' },
 						{ label: 'user-shell', slug: 'reference/batteries/user-shell' },
 						{ label: 'vm-autologin', slug: 'reference/batteries/vm-autologin' },
 						{ label: 'wsl class', slug: 'reference/batteries/wsl-class' },

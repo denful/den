@@ -12,7 +12,7 @@ let
   inherit (import ./scope-walk.nix { inherit lib; }) subtreeScopes ownEntityMap;
   inherit (import ./handlers/route.nix { inherit lib; }) routeKey;
   inherit (import ./edges/materialize.nix { inherit lib den; }) assembleSpawnSubtree;
-  pipeNamesSet = lib.genAttrs (builtins.attrNames (den.quirks or { })) (_: true);
+  pipeNamesSet = lib.genAttrs (builtins.attrNames (den.attributes or { })) (_: true);
 in
 {
   # The phase-1 wrap (wrapPerScope) and the recursive nested-route resolver

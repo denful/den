@@ -300,13 +300,13 @@ let
                   ctxArgs = lib.optionalAttrs (!emitted) (
                     lib.genAttrs (builtins.filter (k: ctx ? ${k}) (builtins.attrNames thunkArgs)) (k: ctx.${k})
                   );
-                  source = v.__source or "a quirk value";
+                  source = v.__source or "a Den attribute value";
                   required = builtins.filter (k: !thunkArgs.${k}) (builtins.attrNames thunkArgs);
-                  quirkArg = lib.findFirst (k: (den.quirks or { }) ? ${k}) null (builtins.attrNames thunkArgs);
+                  quirkArg = lib.findFirst (k: (den.attributes or { }) ? ${k}) null (builtins.attrNames thunkArgs);
                   unbound = builtins.filter (k: ctx ? ${k} && !((v.__boundArgs or { }) ? ${k})) required;
                   checked =
                     if emitted && quirkArg != null && !(v.__boundArgs ? ${quirkArg}) then
-                      throw "den: ${source} takes the quirk '${quirkArg}' as an argument; a quirk value can't read another quirk. Read both where they're consumed."
+                      throw "den: ${source} takes den.attributes.${quirkArg} as an argument. A Den attribute value can't read another Den attribute. Read both where they're consumed."
                     else if emitted && unbound != [ ] then
                       throw "den: ${source} needs '${builtins.head unbound}', which isn't bound where it was emitted."
                     else

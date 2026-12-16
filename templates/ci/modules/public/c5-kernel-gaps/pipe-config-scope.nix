@@ -17,7 +17,7 @@
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.dev.description = "device";
+        den.attributes.dev.description = "device";
 
         den.aspects.set-hostname.nixos =
           { host, ... }:
@@ -61,7 +61,7 @@
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.dev.description = "device";
+        den.attributes.dev.description = "device";
 
         den.aspects.tux = {
           dev = { config, ... }: [ "u:${config.home.username}" ];
@@ -89,7 +89,7 @@
       }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.dev.description = "device";
+        den.attributes.dev.description = "device";
 
         den.policies.expose-dev =
           { user, ... }: [ (den.lib.policy.pipe.from "dev" [ den.lib.policy.pipe.expose ]) ];

@@ -8,7 +8,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.prefs = {
+        den.attributes.prefs = {
           description = "User preferences";
         };
 
@@ -55,7 +55,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -112,7 +112,7 @@
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.ports = {
+        den.attributes.ports = {
           description = "Port declarations";
         };
 
@@ -165,7 +165,7 @@
           users.tux = { };
           users.pingu = { };
         };
-        den.quirks.shells = {
+        den.attributes.shells = {
           description = "Shell preferences";
         };
 
@@ -218,7 +218,7 @@
           users.tux = { };
           users.pingu = { };
         };
-        den.quirks.secrets = {
+        den.attributes.secrets = {
           description = "User secrets";
         };
 
@@ -288,7 +288,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -342,7 +342,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.aarch64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -391,7 +391,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.aarch64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -444,7 +444,7 @@
         den.hosts.aarch64-linux.iceberg.users.alice = { };
         den.hosts.aarch64-darwin.floe.users.bob = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -507,7 +507,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.aarch64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -560,7 +560,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.aarch64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -620,7 +620,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -679,7 +679,7 @@
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
 
-        den.quirks.items = {
+        den.attributes.items = {
           description = "Items";
         };
 
@@ -730,7 +730,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -817,7 +817,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.http-backends = {
+        den.attributes.http-backends = {
           description = "HTTP backends";
         };
 
@@ -887,7 +887,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.tags = {
+        den.attributes.tags = {
           description = "Tags";
         };
 
@@ -954,7 +954,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.ssh-keys = {
+        den.attributes.ssh-keys = {
           description = "SSH host public keys";
         };
 
@@ -1018,7 +1018,7 @@
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
 
-        den.quirks.ports = {
+        den.attributes.ports = {
           description = "Port declarations";
         };
 
@@ -1073,7 +1073,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-names = {
+        den.attributes.peer-names = {
           description = "Peer host names";
         };
 
@@ -1141,7 +1141,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.host-info = {
+        den.attributes.host-info = {
           description = "Host info combining entity name and config";
         };
 
@@ -1225,7 +1225,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.host-tags = {
+        den.attributes.host-tags = {
           description = "Host tags";
         };
 
@@ -1290,7 +1290,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev = {
+        den.attributes.peer-dev = {
           description = "per-user device records";
         };
 
@@ -1352,7 +1352,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev = {
+        den.attributes.peer-dev = {
           description = "per-user device records, emitted at host scope";
         };
 

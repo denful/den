@@ -422,18 +422,20 @@ den.homes.x86_64-linux.tux.instantiate = { pkgs, modules }:
   };
 ```
 
-## Quirks in standalone homes
+<span id="quirks-in-standalone-homes"></span>
 
-Each standalone home is its own [scope](/guides/quirks/#scoping-who-sees-what).
-Quirk values emitted by its aspects are read by its own `homeManager` modules,
+## Den attributes in standalone homes
+
+Each standalone home is its own [scope](/guides/attributes/#scoping-who-sees-what).
+Den attribute values emitted by its aspects are read by its own `homeManager` modules,
 as they would be in a host user's scope.
 
-Use the `home` context in a quirk producer to read the standalone home’s
+Use the `home` context in a Den attribute producer to read the standalone home’s
 entity fields:
 
 ```nix
 # Partial: add to a Den module.
-den.quirks.identities.description = "who am I, per machine";
+den.attributes.identities.description = "who am I, per machine";
 
 den.aspects.tux = {
   identities = { home, ... }: [ "${home.userName}@${home.system}" ];

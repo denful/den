@@ -6,7 +6,7 @@ let
   base = {
     den.internal.transitionDefaults = lib.mkForce true;
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.theme.description = "a theme the user emits";
+    den.attributes.theme.description = "a theme the user emits";
     den.aspects.tux.theme = {
       scheme = "rose-pine-moon";
     };

@@ -17,8 +17,8 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.alpha.description = "pipe A";
-        den.quirks.beta.description = "pipe B";
+        den.attributes.alpha.description = "pipe A";
+        den.attributes.beta.description = "pipe B";
 
         den.aspects.tux.alpha = [ { who = "tux-alpha"; } ];
         den.aspects.alice.homeManager =
@@ -69,7 +69,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         # tux emits + broadcasts to HOST scopes. alice emits nothing.
         den.aspects.tux.peer-dev = [ { who = "tux"; } ];
@@ -124,7 +124,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.igloo.users.pingu = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         den.aspects.tux = {
           peer-dev = [ { who = "tux"; } ];
@@ -179,7 +179,7 @@
         den.hosts.x86_64-linux.igloo.users.tux = { };
         den.hosts.x86_64-linux.iceberg.users.alice = { };
 
-        den.quirks.peer-dev.description = "per-user device records";
+        den.attributes.peer-dev.description = "per-user device records";
 
         # Both users emit AND broadcast to all users (so each user's assembled
         # view is amplified to 2 entries).

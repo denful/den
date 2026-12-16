@@ -4,7 +4,7 @@ let
   # boolean presence test rather than a diff-renderer read.
   fixture = den: {
     den.hosts.x86_64-linux.igloo.users.tux = { };
-    den.quirks.firewall.description = "Firewall port declarations";
+    den.attributes.firewall.description = "Firewall port declarations";
 
     den.aspects.igloo = {
       firewall.ports = [ 22 ];

@@ -12,7 +12,7 @@ let
         inherit (den.lib.policy) pipe resolve instantiate;
       in
       {
-        den.quirks.q.description = "probe";
+        den.attributes.q.description = "probe";
         den.policies.to-fleet = _: [ (resolve.to "fleet" { fleet.name = "fleet"; }) ];
         den.policies.fleet-to =
           { fleet, ... }:

@@ -15,7 +15,7 @@ Diagramming is split across two layers:
 
 Keeping capture in Den and rendering in `den-diagram` leaves Den's core flake
 free of rendering dependencies while letting any flake visualize how aspects
-include each other, how policies fan out, and where class modules and quirks
+include each other, how policies fan out, and where class modules and Den attributes
 land.
 
 ## The four-stage pipeline
@@ -79,7 +79,7 @@ in
   den.default.includes = [ den.batteries.define-user ];
 
   den.hosts.x86_64-linux.igloo.users.tux = { };
-  den.quirks.demo-q.description = "Demo quirk for fleet capture";
+  den.attributes.demo-q.description = "Demo attribute for fleet capture";
 
   den.aspects.base.nixos.environment.etc."base.txt".text = "base";
   den.aspects.igloo = {

@@ -1,6 +1,6 @@
 ---
 title: "Kubernetes from a NixOS fleet"
-description: Drive nixidy (Kubernetes) manifests and NixOS host config from one Den fleet with a custom class, quirks and pipes.
+description: Drive nixidy (Kubernetes) manifests and NixOS host config from one Den fleet with a custom class, Den attributes and pipes.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -78,7 +78,7 @@ both sides derive from it:
   next to `nixos`;
 - a **cluster entity** that instantiates that class into a nixidy
   environment;
-- a **quirk** (`bgp-peers`) that hosts emit and the cluster collects.
+- a **Den attribute** (`bgp-peers`) that hosts emit and the cluster collects.
 
 ## Entity topology
 
@@ -281,11 +281,13 @@ den.schema.cluster.includes = [ den.aspects.nixidy-defaults ];
 
 ## The BGP walkthrough
 
-### 1. Declare the quirk
+<span id="1-declare-the-quirk"></span>
+
+### 1. Declare the Den attribute
 
 ```nix
-# Partial. Declares the quirk; its producer and consumers follow.
-den.quirks.bgp-peers.description = "BGP identity of each host";
+# Partial. Declares the attribute; its producer and consumers follow.
+den.attributes.bgp-peers.description = "BGP identity of each host";
 ```
 
 ### 2. The host half: NixOS config plus a record
@@ -341,7 +343,7 @@ The `nixos` module reads `bgp-peers` too. On a host, the pool holds the
 host's own record plus whatever a host-scope policy collects:
 
 ```nix
-# Partial. Uses the quirk and the bgp aspect above.
+# Partial. Uses the attribute and the bgp aspect above.
 den.policies.host-bgp-peers = { host, ... }:
   let inherit (den.lib.policy) pipe; in
   [ (pipe.from "bgp-peers" [ (pipe.collect ({ host, ... }: true)) ]) ];
@@ -361,7 +363,7 @@ environment's hosts. A `pipe.filter` then narrows the pool to members of
 this cluster:
 
 ```nix
-# Partial. Uses the quirk above and the cluster entity from the tree.
+# Partial. Uses the attribute above and the cluster entity from the tree.
 den.policies.cluster-bgp-peers = { cluster, ... }:
   let inherit (den.lib.policy) pipe; in
   [ (pipe.from "bgp-peers" [
@@ -377,7 +379,7 @@ The filter runs in the cluster's scope only. The hosts' own view of
 
 ### 4. The cluster half: Kubernetes config from the records
 
-The cluster aspect's `k8s-manifests` module reads the same quirk by name
+The cluster aspect's `k8s-manifests` module reads the same Den attribute by name
 and generates one Cilium resource per node. It belongs in the same file, and
 the same `let`, as `den.aspects.bgp`, so both halves share `ciliumAsn`:
 
@@ -418,7 +420,7 @@ nixidy can generate typed Nix options from a CRD, which is how
 `ciliumBGPClusterConfigs` is not built into nixidy. It is a resource type
 generated from Cilium's CRDs and registered through
 `nixidy.applicationImports`. The source config emits CRD specs through a
-second quirk (`crds`) and builds the types inside a cluster-wide
+second Den attribute (`crds`) and builds the types inside a cluster-wide
 `k8s-manifests` module, where `pkgs` is available.
 </Aside>
 
@@ -459,7 +461,7 @@ The shape that works:
 | `bgp` | hosts | `nixos`, `bgp-peers` (emit) |
 | `cilium-bgp` | the cluster | `k8s-manifests` (reads `bgp-peers`) |
 
-The quirk is the edge between them. Keep both aspects in one file so the
+The Den attribute is the edge between them. Keep both aspects in one file so the
 concern still reads as one unit.
 
 ## Lessons
@@ -486,7 +488,7 @@ repeating it in each of them.
 **Records for another entity should be context-parametric.** `bgp-peers`
 reads only `host`, so it resolves to a plain record on the host before it
 moves. A value that takes `{ config, ... }` is a
-[config-dependent thunk](/guides/quirks/#config-dependent-thunks) and
+[config-dependent thunk](/guides/attributes/#config-dependent-thunks) and
 resolves against the producing host's NixOS config. That ties the cluster's
 manifests to each member host's NixOS evaluation. Anything the cluster needs
 is better kept as host schema data (`host.addr`, `host.asn`, per-aspect
@@ -500,8 +502,8 @@ itself.
 
 ## See also
 
-- [Cross-Scope Pipes](/guides/quirks-cross-scope/) — `collect`, `collectAll`, predicates
-- [Quirks & Pipes guide](/guides/quirks/) — scoping, context-parametric values, thunks
+- [Cross-Scope Pipes](/guides/cross-scope-pipes/) — `collect`, `collectAll`, predicates
+- [Using attributes and pipes](/guides/attributes/) — scoping, context-parametric values, thunks
 - [Custom Classes](/guides/custom-classes/) — registering classes
 - [Policies reference](/reference/policies/) — `resolve.to`, `include`, `instantiate`
 - [Terranix Demo](/tutorials/terranix-demo/) — the same instantiate pattern for Terraform

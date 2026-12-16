@@ -3,7 +3,7 @@ let
   inherit (den.lib.policy) pipe;
 in
 {
-  den.quirks.login-users.description = "Users admitted to a host by the ACL";
+  den.attributes.login-users.description = "Users admitted to a host by the ACL";
 
   den.policies.expose-login-users = { user, ... }: [ (pipe.from "login-users" [ pipe.expose ]) ];
 

@@ -110,7 +110,7 @@ let
       };
       options.type = lib.mkOption {
         description = ''
-          Optional type of every value emitted for this quirk. A value that
+          Optional type of every value emitted for this attribute. A value that
           doesn't fit fails where it was emitted, naming the aspect and scope;
           a value that fits reaches readers with the type's defaults filled in.
           Values a pipe stage makes (`transform`, `fold`, `for`, `append`) are
@@ -126,6 +126,14 @@ in
   # The registry reads declarations' raw definitions from inside `den`.
   imports = [
     { options.den = lib.mkOption { type = lib.types.submodule types.userRegistryModule; }; }
+    # `den.quirks` is the former name of `den.attributes`, kept for existing configs.
+    {
+      options.den = lib.mkOption {
+        type = lib.types.submodule {
+          imports = [ (lib.mkAliasOptionModule [ "quirks" ] [ "attributes" ]) ];
+        };
+      };
+    }
   ];
   options.den.hosts = types.hostsOption;
   options.den.homes = types.homesOption;
@@ -347,23 +355,23 @@ in
     type = lib.types.lazyAttrsOf classSchemaType;
     default = { };
   };
-  options.den.quirks = lib.mkOption {
-    description = "Quirk declarations — named data routes for structured quirk flow";
-    # A bare string is a quirk's description (`den.quirks.persist = "…";`).
+  options.den.attributes = lib.mkOption {
+    description = "Den attribute declarations: named values that aspects emit and pipes route";
+    # A bare string is an attribute's description (`den.attributes.persist = "…";`).
     type = lib.types.lazyAttrsOf (
       lib.types.coercedTo lib.types.str (description: { inherit description; }) pipeSchemaType
     );
     default = { };
     apply =
-      quirks:
+      attributes:
       let
         classKeys = builtins.attrNames (den.classes or { });
-        overlap = builtins.filter (k: builtins.elem k classKeys) (builtins.attrNames quirks);
+        overlap = builtins.filter (k: builtins.elem k classKeys) (builtins.attrNames attributes);
       in
       assert
         overlap == [ ]
-        || throw "den.classes and den.quirks must not share keys, but found: ${builtins.concatStringsSep ", " overlap}";
-      lib.mapAttrs (name: v: v // { inherit name; }) quirks;
+        || throw "den: den.classes and den.attributes both define '${builtins.concatStringsSep "', '" overlap}'; use distinct names.";
+      lib.mapAttrs (name: v: v // { inherit name; }) attributes;
   };
   # An instance's own `includes` / `excludes` are read by `resolveEntity` for
   # every kind, so `conf` declares them for every kind that inherits it. Left

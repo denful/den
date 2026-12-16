@@ -123,8 +123,8 @@ policy.exclude den.aspects.unwanted
 Deliver collected class content or a new module into class `to`. Set `from`
 to a class name or `{ module = …; }`. The path `at` defaults to `[ ]`. Use
 `route` or `provide` when you need to name a receiving entity. A route or
-class-source delivery whose source or target class is a registered quirk is an
-error; send quirk values with [`pipe.expose`](/reference/quirks/#pipeexpose)
+class-source delivery whose source or target class is a registered Den attribute is an
+error; send Den attribute values with [`pipe.expose`](/reference/attributes/#pipeexpose)
 instead.
 
 ```nix
@@ -250,7 +250,7 @@ policy.spawn { classes = [ "homeManager" ]; }
 ### `policy.pipe`
 
 `pipe.from pipeNameOrRef stages` returns a policy effect that attaches
-stages to a named quirk. See [den.quirks](/reference/quirks/) for the
+stages to a named Den attribute. See [den.attributes](/reference/attributes/) for the
 signatures and results of every stage.
 
 ### `policy.pipelineOnly value`
@@ -491,4 +491,4 @@ traces to see which policies actually ran.
 
 - [Policies explanation](/explanation/policies/) — conceptual overview
 - [Policy Activation Deep Dive](/explanation/policy-activation/) — registry/activation model, dispatch internals
-- [den.quirks](/reference/quirks/) — pipe builder API (a policy effect type)
+- [den.attributes](/reference/attributes/) — pipe builder API (a policy effect type)

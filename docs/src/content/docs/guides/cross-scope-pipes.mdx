@@ -1,13 +1,14 @@
 ---
 title: "Cross-scope pipes"
-description: Send quirk values to a parent, collect from other scopes, or broadcast to selected receivers.
+description: Send Den attribute values to a parent, collect from other scopes, or broadcast to selected receivers.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-A quirk value stays in the scope that emitted it by default. `policy.route`
-and the host batteries carry class content, not quirk values, so use the pipes
-on this page to move quirk values.
+Den attribute (`den.attributes`) values stay in their emitting scope by
+default. `policy.route` moves class modules, not these values. Use a pipe to
+move them between scopes; [`user-attributes`](/reference/batteries/user-attributes/)
+is the built-in form for exposing selected user values to their host.
 Choose a route based on who should decide where the data goes. For each
 recipe, import its module on its own alongside `inputs.den.flakeModule`.
 Supply `nixpkgs` and keep your existing state versions when adapting a
@@ -20,8 +21,8 @@ recipe. The broadcast recipe also uses `home-manager`.
 | Pull values across the fleet | `pipe.collectAll` | The receiving scope |
 | Send values to matching scopes | `pipe.broadcast` | Each sending scope |
 
-See [Scoping: who sees what](/guides/quirks/#scoping-who-sees-what)
-for visibility rules and [Quirks & Pipes](/explanation/quirks-and-pipes/)
+See [Scoping: who sees what](/guides/attributes/#scoping-who-sees-what)
+for visibility rules and [Attributes and pipes](/explanation/attributes-and-pipes/)
 for the scope model.
 
 ```mermaid
@@ -46,7 +47,7 @@ in
 {
   den.default.nixos.system.stateVersion = "25.11";
   den.hosts.x86_64-linux.igloo.users.tux = { };
-  den.quirks.editors.description = "Editor names for the host inventory";
+  den.attributes.editors.description = "Editor names for the host inventory";
 
   den.aspects.igloo = {
     editors = "vim";
@@ -93,16 +94,16 @@ one scope, doesn't deliver it twice. Stages decide what counts as changed:
   always arrives, changed or not.
 
 A value from an anonymous inline aspect, such as `{ ports = [ 7 ]; }` in an
-`includes` list, has no origin, so it arrives once per expose.
+`includes` list (an inline aspect emitting the Den attribute `ports`), has no origin, so it arrives once per expose.
 
 To give a host every user's values without writing an expose policy, include
-[`den.batteries.user-quirks`](/reference/batteries/user-quirks/) on the host.
+[`den.batteries.user-attributes`](/reference/batteries/user-attributes/) on the host.
 
 ## Lateral: `pipe.collect`
 
 Use `collect` when the receiving scope should choose its sources from
 its siblings. In the default [fleet tree](/explanation/fleet/), hosts on
-the same system share a parent. This recipe collects ports into Igloo’s
+the same system (platform, such as `x86_64-linux`) share a parent. This recipe collects ports into Igloo’s
 inventory.
 
 ```nix
@@ -115,7 +116,7 @@ in
   den.hosts.x86_64-linux.igloo.users.tux = { };
   den.hosts.x86_64-linux.iceberg = { };
   den.hosts.aarch64-linux.floe = { };
-  den.quirks.backendPorts.description = "Ports offered by backend hosts";
+  den.attributes.backendPorts.description = "Ports offered by backend hosts";
 
   den.aspects.igloo.backendPorts = 8080;
   den.aspects.iceberg.backendPorts = [ 80 9090 ];
@@ -141,12 +142,19 @@ in
 
 Read `nixosConfigurations.igloo.config.environment.etc."backends.json".text`.
 The array is `["iceberg:80","igloo:8080"]`. Iceberg shares Igloo’s
-parent and Floe belongs to another system.
+parent and Floe belongs to another system (`aarch64-linux`), so only Iceberg
+matches. Tux's `22` doesn't arrive either: the predicate names `host`, so user
+scopes don't match, and nothing exposes tux's value to Igloo.
+`pipe.withProvenance` (see [Collect with provenance](#collect-with-provenance))
+turns each value into `{ value; source; }`, which is why the module reads
+`entry.source.host.name`.
 
 <Aside type="caution" title="Which scopes a predicate matches">
-A scope matches only when the predicate names the scope's own kind as a
+A scope matches only when the predicate names the scope's own
+[entity kind](/reference/glossary/#entity-kind) as a
 required argument: `{ host, ... }: true` matches host scopes. This holds for
-any kind, including one used only with `resolve.to`, such as a fleet:
+any kind, including one that a policy resolves with `resolve.to` without
+instantiating it, such as a fleet:
 `{ fleet, ... }: true` reaches fleet scopes. A kind the scope only inherits
 doesn't select it: a user scope's `host` binding doesn't make it a host scope,
 and a host under a fleet isn't a fleet scope. A kind named only with a
@@ -175,9 +183,9 @@ Matches can overlap, so the same value can arrive twice. For example, a host's
 pool includes what its users exposed to it, so collecting from hosts and from
 users gives that user's value once through its host and once from the user.
 
-Broadcast doesn't combine this way: a pipe uses only its first
-`pipe.broadcast` stage. To broadcast to more than one kind, return a separate
-`pipe.from` effect for each.
+`pipe.broadcast` is different: a pipe uses only its first `pipe.broadcast`
+stage, so to [broadcast](#fleet-wide-pipebroadcast) to more than one kind,
+return a separate `pipe.from` effect for each.
 
 ### Collect with provenance
 
@@ -231,11 +239,14 @@ den.policies.pull-user-ports = { host, ... }:
   ];
 ```
 
+`let receiver = host;` keeps the receiving host in reach: inside the predicate,
+`host` is the source scope's host, not the receiver.
+
 An exposing pipe can't also pull: `collect` or `collectAll` inside a pipe that
 ends in `pipe.expose` is an error that names the stage. Collect in the
-receiving scope instead. In a host consumer of
-the `collectAll` form, keep using `entry.source.host.name` for local host
-entries, whose source has no `user` binding.
+receiving scope instead. In the host's consumer of the `collectAll` form,
+an entry collected from a user has `entry.source.user`, but the host's own
+local entries don't, so name those by `entry.source.host.name`.
 
 ### Collect with filtering
 
@@ -249,7 +260,8 @@ hosts by an entity field, put that test in the collection predicate.
 Replace `pipe.collect` with `pipe.collectAll` in the backend recipe.
 The list becomes `["floe:443","iceberg:80","igloo:8080"]`. The other
 hosts need only emit their ports. Collection policies belong on scopes
-that read the roster. A custom parent can also collect from its hosts.
+that read the collected list. A custom parent, an entity kind you put above
+hosts, can also collect from its hosts.
 See the [Kubernetes case study](/tutorials/case-study-kubernetes/).
 
 ### Bridging specific systems
@@ -290,9 +302,10 @@ in
     users = { tux = { }; alice = { }; };
   };
   den.hosts.aarch64-linux.floe.users.tux = { };
-  den.quirks.devices.description = "Device names by user";
-  den.quirks.hubs.description = "Addresses advertised by sync hubs";
+  den.attributes.devices.description = "Device names by user";
+  den.attributes.hubs.description = "Addresses advertised by sync hubs";
 
+  # "tux@igloo" is the aspect for user tux on host igloo only.
   den.aspects."tux@igloo".devices = "laptop";
   den.aspects."tux@floe".devices = "tablet";
   den.aspects.alice.devices = "workstation";
@@ -333,7 +346,7 @@ The sender’s value transform stages apply to the broadcast, including
 stages after `pipe.broadcast`. The receiver’s transforms run on its
 own pool before incoming broadcasts are appended. To carry the sender’s
 identity, add it to each record with a sender-side transform. See the
-[broadcast reference](/reference/quirks/#pipebroadcast-predicate) for
+[broadcast reference](/reference/attributes/#pipebroadcast-predicate) for
 stage ordering and config-dependent values.
 
 ## Crossing system boundaries
@@ -346,10 +359,11 @@ same group can collect from each other without a group filter in the
 predicate.
 
 `pipe.expose` sends data to the immediate parent. Exposing from a host
-to its system scope does not send that data back to any hosts.
+to its system scope (the parent of the hosts on one platform) does not send
+that data back to any hosts.
 Collection can include values previously exposed into a source scope.
 A broadcast carries the sender’s own emissions and leaves its
 child-exposed data in its pool.
 
-See the [quirks reference](/reference/quirks/) for the full stage API
-and [Quirk Recipes](/guides/quirk-recipes/) for more examples.
+See the [attributes reference](/reference/attributes/) for the full stage API
+and [Attribute recipes](/guides/attribute-recipes/) for more examples.

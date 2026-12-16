@@ -18,7 +18,7 @@
       { den, apple, ... }:
       {
         den.hosts.aarch64-darwin.apple = { };
-        den.quirks.taps.description = "homebrew taps";
+        den.attributes.taps.description = "homebrew taps";
 
         den.aspects.rootshell.taps = [ "kitknox/rootshell" ];
         den.aspects.apple = {
@@ -42,7 +42,7 @@
     test-darwin-instance-includes = denTest (
       { den, apple, ... }:
       {
-        den.quirks.taps.description = "homebrew taps";
+        den.attributes.taps.description = "homebrew taps";
 
         den.aspects.rootshell.taps = [ "kitknox/rootshell" ];
         den.aspects.apple.darwin =
@@ -67,7 +67,7 @@
     test-darwin-flat-instance-includes-split = denTest (
       { den, apple, ... }:
       {
-        den.quirks.taps.description = "homebrew taps";
+        den.attributes.taps.description = "homebrew taps";
 
         den.aspects.rootshell.taps = [ "kitknox/rootshell" ];
         den.aspects.apple.darwin =

@@ -25,7 +25,7 @@ let
       { den, igloo, ... }:
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q = {
+        den.attributes.q = {
           description = "probe quirk";
         }
         // lib.optionalAttrs (qType != null) { type = qType; };
@@ -121,7 +121,7 @@ let
           isEntity = true;
           parent = "user";
         };
-        den.quirks.q = {
+        den.attributes.q = {
           description = "probe quirk";
           type = portType;
         };
@@ -170,7 +170,7 @@ let
           };
           iceberg.users.tux = { };
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.shared.q = [ "s" ];
         den.policies.collect-q =
           { host, ... }:
@@ -356,7 +356,7 @@ in
           isEntity = true;
           parent = "user";
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.shared.q = [ "s" ];
         den.policies.tux-pets =
           { user, ... }:
@@ -436,7 +436,7 @@ in
           isEntity = true;
           parent = "user";
         };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.shared.q = [ ({ config, ... }: "s") ];
         den.policies.tux-pets =
           { user, ... }:
@@ -475,7 +475,7 @@ in
       in
       {
         den.hosts.x86_64-linux.igloo.users.tux = { };
-        den.quirks.q.description = "probe quirk";
+        den.attributes.q.description = "probe quirk";
         den.aspects.tux.q = [ ({ config, ... }: "c") ];
         den.policies.p = { user, ... }: [ (pipe.from "q" [ pipe.expose ]) ];
         den.policies.r = { user, ... }: [ (pipe.from "q" [ pipe.expose ]) ];
@@ -749,7 +749,7 @@ in
       sorted = false;
       expectedError = {
         type = "ThrownError";
-        msg = "den\\.quirks\\.q\\..*\\.name.*has no value defined";
+        msg = "den\\.attributes\\.q\\..*\\.name.*has no value defined";
       };
     } null;
     test-typed-config-dependent-two-routes-bad-element-fails = cell {
@@ -762,7 +762,7 @@ in
       sorted = false;
       expectedError = {
         type = "ThrownError";
-        msg = "den\\.quirks\\.q\\..*\\.name.*has no value defined";
+        msg = "den\\.attributes\\.q\\..*\\.name.*has no value defined";
       };
     } null;
     # Two filter-only hops: each element keeps its position from before the

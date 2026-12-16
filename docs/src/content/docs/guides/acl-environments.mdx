@@ -13,7 +13,7 @@ Built on the same topology as
 </Aside>
 
 This guide builds an access-control layer in user space: no framework
-changes, only `den.schema`, policies, parametric aspects and a quirk. It is a
+changes, only `den.schema`, policies, parametric aspects and a Den attribute. It is a
 pattern, not a battery — copy it and adapt the data model to your fleet.
 
 ## The problem
@@ -75,7 +75,7 @@ module can consume `oauth-grant` from the same graph (see
 | Users admitted by ACL instead of `host.users` | a host policy emitting `resolve.to "user"`, with `den.policies.host-to-users` excluded |
 | Per-user Unix groups | a parametric `{ host, user }` aspect in `den.schema.user.includes` ([Parametric aspects](/explanation/parametric/)) |
 | Environment settings in class modules | the `environment` context argument, inherited by every host scope under it |
-| Host-side view of admitted users | a quirk exposed from user scope with `pipe.expose` ([Cross-Scope Pipes](/guides/quirks-cross-scope/)) |
+| Host-side view of admitted users | a Den attribute exposed from user scope with `pipe.expose` ([Cross-Scope Pipes](/guides/cross-scope-pipes/)) |
 
 ```mermaid
 flowchart TB
@@ -426,13 +426,13 @@ the hosts under it. Vary host config with an aspect that takes `environment`,
 as above, and include it on the hosts (here through `den.default`).
 </Aside>
 
-Quirk emitters can take `environment` too, so records collected across hosts can carry their
+Den attribute emitters can take `environment` too, so records collected across hosts can carry their
 environment:
 
 ```nix
 # Partial. A module body; include node-exporter on the hosts and add a
-# collecting policy, as in Quirks & Pipes.
-den.quirks.monitoring-targets.description = "Scrape targets";
+# collecting policy, as in Den attributes and pipes.
+den.attributes.monitoring-targets.description = "Scrape targets";
 
 den.aspects.node-exporter.monitoring-targets =
   { environment, host, ... }:
@@ -441,7 +441,7 @@ den.aspects.node-exporter.monitoring-targets =
 
 Hosts in one environment are siblings under its scope, so
 `pipe.collect` gathers only same-environment peers, and `pipe.collectAll`
-reaches across environments. See [Quirks & Pipes](/guides/quirks/).
+reaches across environments. See [Using attributes and pipes](/guides/attributes/).
 
 ## Extending
 
@@ -457,7 +457,7 @@ let
   inherit (den.lib.policy) pipe;
 in
 {
-  den.quirks.login-users.description = "Users admitted to a host by the ACL";
+  den.attributes.login-users.description = "Users admitted to a host by the ACL";
 
   den.policies.expose-login-users =
     { user, ... }: [ (pipe.from "login-users" [ pipe.expose ]) ];
@@ -527,4 +527,4 @@ exist for the identity provider and never resolve onto a host.
 - [Template: Fleet Demo](/tutorials/fleet-demo/) — the same topology without ACLs
 - [Policies](/explanation/policies/) and [policy reference](/reference/policies/) — `resolve.to`, `instantiate`, `pipe.*`
 - [Schema reference](/reference/schema/) — `den.schema.<kind>.imports`, `includes`, `excludes`, `isEntity`
-- [Cross-Scope Pipes](/guides/quirks-cross-scope/) — `pipe.expose`, `pipe.collect`, `pipe.collectAll`
+- [Cross-Scope Pipes](/guides/cross-scope-pipes/) — `pipe.expose`, `pipe.collect`, `pipe.collectAll`

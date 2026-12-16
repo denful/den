@@ -80,7 +80,7 @@ with stand-in overlays for those inputs and files.
       config.allowUnfree = true;
     in
     {
-      den.quirks.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
+      den.attributes.nixpkgs-overlays.description = "nixpkgs overlays collected from aspects";
 
       den.aspects.nixpkgs = {
         nixpkgs-overlays = _: [
@@ -125,7 +125,7 @@ with stand-in overlays for those inputs and files.
 
     The source flake also publishes the `local` overlay as
     `self.overlays.default`. Its comments record that referencing that flake
-    output from inside a quirk entry recursed infinitely, because it re-enters
+    output from inside a Den attribute entry recursed infinitely, because it re-enters
     the flake's `outputs`, so the overlay is rebuilt from the per-system
     packages instead.
 

@@ -6,7 +6,7 @@
   ...
 }:
 let
-  pipeRegistry = den.quirks or { };
+  pipeRegistry = den.attributes or { };
   pipeNames = builtins.attrNames pipeRegistry;
 
   # Extract raw quirk value from a pipe entry.
@@ -55,11 +55,11 @@ let
       };
     in
     if quirkArg != null then
-      failing "den: quirk '${pipeName}' value from ${from} at ${scopeId} takes the quirk '${quirkArg}' as an argument; a quirk value can't read another quirk. Read both where they're consumed."
+      failing "den: den.attributes.${pipeName} (emitted by ${from} at ${scopeId}) takes den.attributes.${quirkArg} as an argument. A Den attribute value can't read another Den attribute. Read both where they're consumed."
     else if missing == [ ] then
       val
     else
-      failing "den: quirk '${pipeName}' value from ${from} at ${scopeId} needs '${builtins.head missing}', which isn't bound there";
+      failing "den: den.attributes.${pipeName} (emitted by ${from} at ${scopeId}) needs '${builtins.head missing}', which isn't bound there";
 
   # A quirk's declared value type, null when it has none.
   typeOf = pipeName: (pipeRegistry.${pipeName} or { }).type or null;
@@ -78,12 +78,12 @@ let
     then
       v
     else
-      builtins.addErrorContext "while checking quirk '${pipeName}' value from ${where}" (
+      builtins.addErrorContext "while checking den.attributes.${pipeName} value from ${where}" (
         let
           merged =
             # The source is part of the option path, so every type error, a
             # missing field's included, names where the value came from.
-            (lib.mergeDefinitions [ "den" "quirks" pipeName where ] t [
+            (lib.mergeDefinitions [ "den" "attributes" pipeName where ] t [
               {
                 file = where;
                 value = v;
@@ -145,7 +145,7 @@ let
         check =
           v:
           if finalSpawn && typeOf pipeName != null && builtins.isFunction v then
-            throw "den: quirk '${pipeName}' has a type, but a value that reads `config` collected from ${source} into a spawned node can't be resolved with its producer's config, so it can't be checked."
+            throw "den: den.attributes.${pipeName} has a type, but a value that reads `config` collected from ${source} into a spawned node can't be resolved with its producer's config, so it can't be checked."
           else
             checkValue pipeName source v;
         values = extractChecked pipeName sid (scopeContexts.${sid} or { }) [ e ];
@@ -171,7 +171,7 @@ let
               __configThunk = true;
               __fn = v;
               __boundArgs = scopeArgsOf (scopeContexts.${sid} or { }) v;
-              __source = "quirk '${pipeName}' value from ${source}";
+              __source = "den.attributes.${pipeName} (emitted by ${source})";
               __noConfigAt = sid;
               __producerClass = null;
               __producerName = null;
@@ -436,7 +436,7 @@ let
         ownsUp = sid: sid != null && (builtins.elem sid ownedScopes || ownsUp (scopeParent.${sid} or null));
         owned = if ownedScopes == null then ownerScope != null else ownsUp scopeId;
         kind = builtins.head (lib.splitString "=" (lib.last (lib.splitString "," scopeId)));
-        noConfig = throw "den: a quirk value emitted at ${scopeId} reads `config`, but a ${kind} scope has no config of its own and sits under none; only instantiated entities, such as hosts and homes, have one.";
+        noConfig = throw "den: a Den attribute value emitted at ${scopeId} reads `config`, but a ${kind} scope has no config of its own and sits under none; only instantiated entities, such as hosts and homes, have one.";
       in
       {
         config =
@@ -1117,7 +1117,7 @@ let
                 # multi-level expose chains correct without relying on every consumer
                 # to re-mark). Mirrors mkCombinedBase on the local path.
                 resolvedBase =
-                  markConfigThunks pipeName "quirk '${pipeName}' value emitted at ${scopeId}" scopeCtx
+                  markConfigThunks pipeName "den.attributes.${pipeName} (emitted at ${scopeId})" scopeCtx
                     (producerOf scopeEntityClass scopeContexts scopeId)
                     (extractResolved pipeName scopeId scopeCtx rawEntries);
                 # Child-exposed data is already concrete — each child resolved its
@@ -1172,7 +1172,7 @@ let
                             }
                           )
                           (
-                            markConfigThunks pipeName "quirk '${pipeName}' value emitted at ${scopeId}" scopeCtx producer (
+                            markConfigThunks pipeName "den.attributes.${pipeName} (emitted at ${scopeId})" scopeCtx producer (
                               extractResolved pipeName scopeId scopeCtx [ e ]
                             )
                           )
@@ -1528,19 +1528,19 @@ let
                 # Marked per entry, so a deferred value's source names its aspect.
                 markedBase =
                   if cycle != null then
-                    throw "den: quirk values at ${scopeId} read each other in a cycle: ${lib.concatStringsSep " → " cycle}"
+                    throw "den: Den attribute values at ${scopeId} read each other in a cycle: ${lib.concatStringsSep " → " cycle}"
                   else
                     builtins.concatMap (
                       e:
                       markConfigThunksAt (if ownedScopes != null && !(ownsConfig scopeId) then scopeId else null) pn
-                        "quirk '${pn}' value from ${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${scopeId}"
+                        "den.attributes.${pn} (emitted by ${lib.last (lib.splitString "@" (e.__loc or "?"))} at ${scopeId})"
                         viewCtx
                         producer
                         (extractResolvedWith true pn scopeId viewCtx [ e ])
                     ) rawEntries;
                 exposedValues = exposedForScope.${pn} or [ ];
                 markedExposed =
-                  markConfigThunks pn "quirk '${pn}' value emitted at ${scopeId}" scopeCtx producer
+                  markConfigThunks pn "den.attributes.${pn} (emitted at ${scopeId})" scopeCtx producer
                     exposedValues;
               in
               markedBase ++ markedExposed;

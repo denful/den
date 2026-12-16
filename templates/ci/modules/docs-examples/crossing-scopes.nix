@@ -40,7 +40,7 @@ let
           (
             { den, lib, ... }:
             {
-              den.quirks.ports.description = "Ports to open";
+              den.attributes.ports.description = "Ports to open";
               den.aspects.tux.ports = [ 22 ];
               den.aspects.tux.nixos =
                 { ports, ... }:

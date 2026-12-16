@@ -183,7 +183,7 @@
         {
           imports = [ inputs.den.flakeModules.strict ];
 
-          den.quirks.prefs.description = "User preferences";
+          den.attributes.prefs.description = "User preferences";
           den.aspects.test.prefs = [ { editor = "vim"; } ];
 
           expr = builtins.seq den.aspects.test.prefs true;

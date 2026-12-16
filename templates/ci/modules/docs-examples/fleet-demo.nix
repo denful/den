@@ -37,8 +37,8 @@ let
       inherit (den.lib.policy) pipe;
     in
     {
-      den.quirks.http-backends.description = "HTTP backend addresses for load balancer aggregation";
-      den.quirks.host-addrs.description = "Host address entries for /etc/hosts generation";
+      den.attributes.http-backends.description = "HTTP backend addresses for load balancer aggregation";
+      den.attributes.host-addrs.description = "Host address entries for /etc/hosts generation";
 
       den.policies.collect-backends =
         { host, ... }:
