@@ -87,6 +87,14 @@ On both paths the value is evaluated as the definition of an option at
 `den.attributes.<name>."<aspect> at <scope>"`, so errors name that path, and
 Den then forces the value's top-level fields.
 
+A type means the same thing here as in an entity schema. A field such as
+`den.schema.user.options.home` and a Den attribute with the same type, nixpkgs
+or Gen, take the same data to the same value, fill in the same defaults and
+refuse the same bad value. What differs is what gets checked: a schema field
+checks the instantiated entity, once, and its errors name the entity's option
+path, while an attribute type checks each contribution on its own, and its
+errors name the aspect and scope that emitted it.
+
 Each value is validated when it's resolved with its producer's config. A value
 that doesn't fit fails, naming the aspect and scope it came from in the option
 path; a value that fits reaches its readers with the type's defaults filled in.
