@@ -123,7 +123,9 @@ type fails the same way, with `is not of type` and the value it got.
 the value arrives, and a nested value, such as one element of `directories`,
 only when something reads it.
 
-See [Typed values](/reference/attributes/#typed-values) for exactly when values are
+The type can be a nixpkgs `lib.types` type, as here, or a Gen type built with
+gen-merge, which Den evaluates with gen-merge instead of nixpkgs' merge. See
+[Typed values](/reference/attributes/#typed-values) for exactly when values are
 checked, and the
 [per-user Preservation recipe](/guides/attribute-recipes/#per-user-paths-in-a-host-option)
 for a typed attribute in a full configuration.
