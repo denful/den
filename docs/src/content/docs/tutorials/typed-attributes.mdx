@@ -83,7 +83,8 @@ machine.
 
 `modules/den.nix` declares two hosts, each with one user, and adds to every host
 the four aspects that read the attributes: `firewall`, `persistence`, `backups`
-and `service-directory`. The hosts run these services:
+and `service-directory`. `modules/hosts.nix` includes the services each host
+runs:
 
 | Host | User | Runs |
 |---|---|---|
@@ -174,7 +175,7 @@ the attribute, next to its ordinary configuration. The aspects in
 - `dns` lists port 53 twice, once for UDP and once for TCP.
 - `igloo` and `iceberg` persist `/etc/machine-id`, and `iceberg` backs up
   `/etc/nixos`.
-- `tux` and `alice` persist paths in their homes, and `tux` backs up their
+- `tux` and `alice` persist paths in their homes, and `tux` backs up tux's
   projects.
 
 `web` and `postgres` emit their values next to their NixOS settings:
@@ -333,8 +334,9 @@ their fields without fallbacks. `servicePorts` entries arrive wrapped by
 ## See a type error
 
 `modules/show-type-error.nix` defines a `dns-over-tls` aspect whose port is the
-string `"853"`, and includes it on `iceberg` only when
-`typedAttributesDemo.showTypeError` is on. Turn it on in a new module:
+string `"853"`. It also declares the template's own option
+`typedAttributesDemo.showTypeError`, off by default, and includes the aspect on
+`iceberg` only when the option is on. Turn it on in a new module:
 
 ```nix title="modules/local.nix"
 { typedAttributesDemo.showTypeError = true; }
@@ -363,7 +365,11 @@ error: A definition for option `den.attributes.servicePorts."dns-over-tls at hos
 ```
 
 To fix it, change the port in `modules/show-type-error.nix` to the number
-`853`, or delete `modules/local.nix`.
+`853`, or remove the module that turned the option on:
+
+```sh title="Terminal"
+git rm -f modules/local.nix
+```
 
 `modules/type-tests.nix` holds a [nix-unit](https://github.com/nix-community/nix-unit)
 test that adds a wrong value and expects this error; see

@@ -29,7 +29,8 @@ leave out.
    `den.aspects.<aspect>.servicePorts = …;`, next to the aspect's `nixos` or
    other class settings.
 3. **Include** each emitting aspect on the hosts that should get its values,
-   with `den.aspects.<host>.includes`.
+   with `den.aspects.<host>.includes` (or share values between hosts with a
+   policy, [below](#sharing-typed-values-across-hosts)).
 4. **Read** the values in a [class module](/explanation/class-modules/) that
    takes an argument named after the attribute, `{ servicePorts, ... }:`, and
    is itself included on the host.
@@ -122,10 +123,12 @@ passes it an argument named after the attribute. (It isn't a `specialArgs`
 entry; only class modules of aspects Den resolves get it.)
 
 The reader gets a list of entries, the attribute's *pool*, collected from the
-host's own value and the aspects it includes, in that order: the host first,
-then each included aspect in `includes` order. On `igloo` the pool holds three
-entries, each with `protocol` filled in, so `allowedTCPPorts` is `[ 80 443 ]`
-and `allowedUDPPorts` is `[ 53 ]`.
+host's own value (one emitted on the host's own aspect, such as
+`den.aspects.igloo.servicePorts`) and from the aspects it includes. In a local
+example like this one, with no policy moving values, the host's own value comes
+first, then each included aspect in `includes` order. On `igloo` the pool holds
+three entries, each with `protocol` filled in, so `allowedTCPPorts` is
+`[ 80 443 ]` and `allowedUDPPorts` is `[ 53 ]`.
 
 - An aspect that no host includes adds nothing to any pool, and Den never
   evaluates or checks its values.
@@ -263,8 +266,10 @@ and `{ service = "mosh"; port = 60001; protocol = "udp"; }`.
 So far each host reads only the values of the aspects it includes. To share
 values between hosts, a [policy](/explanation/policies/) returns a
 [pipe](/explanation/attributes-and-pipes/) that moves them. This module
-replaces `modules/firewall.nix` with a two-host version: `igloo` runs the web
-server, `iceberg` runs DNS, and every host collects every host's ports.
+replaces `modules/firewall.nix` with a two-host version: `igloo` includes the
+`web` aspect, which declares its ports, `iceberg` includes `dns`, and every host
+collects every host's ports. (The aspects only emit ports here; they don't
+configure the services themselves.)
 
 ```nix title="modules/firewall.nix"
 { lib, den, ... }:
@@ -350,9 +355,17 @@ in
   each host, and the `user == null` check keeps its pipe in the host's own
   scope rather than its users' scopes (see
   [Where a policy reaches](/explanation/policy-activation/#where-a-policy-reaches-and-how-often-it-fires)).
+- `pipe.from "servicePorts" [ … ]` names the attribute whose pool the pipe
+  shapes, and lists its stages.
 - `pipe.collectAll ({ host, ... }: true)` adds to each host's pool the values
-  of every scope the predicate matches, here every host scope, so each host's
-  pool holds the entries of both hosts.
+  of every scope the predicate matches. Den calls the predicate once per
+  candidate scope, with that scope's context; taking `{ host, ... }` limits it
+  to host scopes, and `true` accepts every host. The collecting host's own
+  values are already in its pool and aren't added again, so `igloo` holds its
+  two entries once, plus `iceberg`'s. To collect only some hosts, test the
+  host: with `den.hosts.x86_64-linux.iceberg.public = true;`, the predicate
+  `({ host, ... }: host.public or false)` collects `iceberg` and skips the
+  others.
 - `pipe.withProvenance` wraps each entry as `{ value; source; }`: `value` is the
   typed entry, with defaults filled in, and `source` is the scope it came from,
   so `source.host.name` is the host that emitted it.
@@ -364,13 +377,14 @@ with `source.host.name == "igloo"`, and the `dns` entry with
 `source.host.name == "iceberg"`. `igloo` opens TCP ports 80 and 443, and
 `iceberg` opens UDP port 53.
 
-A value that moves is checked where it was emitted, so an error names its real
-source. If `dns` emits `{ service = "dns"; port = "53"; }`, evaluating `igloo`
-fails, and the error names `dns` in `iceberg`'s scope, not `igloo`, the host
-that collected it:
+A value is checked in the scope that emitted it, so an error names its real
+source. If `dns` emits `{ service = "dns"; port = "53"; }`, evaluating either
+host fails, and the error names `dns` in `iceberg`'s scope:
 
 ```text
 … while checking den.attributes.servicePorts value from dns at host=iceberg,system=x86_64-linux
+
+… while evaluating the option `den.attributes.servicePorts."dns at host=iceberg,system=x86_64-linux".port':
 
 error: A definition for option `den.attributes.servicePorts."dns at host=iceberg,system=x86_64-linux".port' is not of type `16 bit unsigned integer; between 0 and 65535 (both inclusive)'. Definition values:
 - In `dns at host=iceberg,system=x86_64-linux': "53"
@@ -379,8 +393,11 @@ error: A definition for option `den.attributes.servicePorts."dns at host=iceberg
 [Cross-scope pipes](/guides/cross-scope-pipes/) covers the other ways values
 move, such as a user exposing values to its host.
 
-Pipe stages can compute values: `transform`, `fold`, `for` and `append` replace
-or add entries. In a pipe without `pipe.as`, the computed values stay in the
+Pipe stages can compute values:
+[`transform`](/reference/attributes/#pipetransform-fn),
+[`fold`](/reference/attributes/#pipefold-fn-init),
+[`for`](/reference/attributes/#pipefor-fn) and
+[`append`](/reference/attributes/#pipeappend-value) replace or add entries. In a pipe without `pipe.as`, the computed values stay in the
 same attribute, and Den doesn't check them against its type: a `transform` in
 a `servicePorts` pipe that turns each entry into a string hands its readers
 strings. `pipe.as` puts the computed values into another attribute instead:
@@ -403,8 +420,10 @@ den.policies.open-ports =
 den.schema.host.includes = [ den.policies.open-ports ];
 ```
 
-Readers of `openPorts` get the port numbers, `[ 80 ]` for a host with one
-`servicePorts` entry on port 80. For what happens when the target attribute
+`den.schema.host.includes` is a list, and lists from different modules merge,
+so this adds the policy next to `fleet-ports` rather than replacing it. Readers
+of `openPorts` get the port numbers: `[ 80 ]` for a host with one
+`servicePorts` entry on port 80 and only this policy shaping it. For what happens when the target attribute
 has a type, see [Typed values](/reference/attributes/#typed-values) and
 [Derived attributes with `pipe.as`](/guides/attributes/#derived-attributes-with-pipeas).
 
@@ -445,8 +464,9 @@ error: A definition for option `den.attributes.servicePorts."dns at host=igloo,s
 - The `while evaluating the option` line and the `error:` line come from the
   module system, which Den uses to check the value. Their option path repeats
   the attribute and the quoted `"dns at host=igloo,system=x86_64-linux"`, then
-  adds the field that's wrong, `.protocol`. The field is missing when the entry
-  itself has the wrong type, as in the `trustedHosts` example above.
+  adds the field that's wrong, `.protocol`. When the entry itself has the wrong
+  type, as in the `trustedHosts` example above, there's no field, and no
+  `while evaluating the option` line.
 - `Definition values` shows the value Den got.
 
 To find the code, look for `den.aspects.dns.servicePorts`, or a `servicePorts`
@@ -456,21 +476,34 @@ list position instead:
 
 ```nix
 # Partial. Add to a Den module taking { den, ... }.
-den.aspects.igloo.includes = [ { servicePorts.port = "22"; } ];
+den.aspects.igloo.includes = [
+  {
+    servicePorts = {
+      service = "ssh";
+      port = "22";
+    };
+  }
+];
 ```
 
-This value fails as `"igloo/<anon>:0 at host=igloo,system=x86_64-linux"`, and
-giving the aspect a name makes the error easier to trace.
+Its port fails as `"igloo/<anon>:0 at host=igloo,system=x86_64-linux".port`,
+and giving the aspect a name makes the error easier to trace.
 
 A field without a default that a value leaves out reports a missing value:
 
 ```text
+… while checking den.attributes.servicePorts value from dns at host=igloo,system=x86_64-linux
+
+… while evaluating the option `den.attributes.servicePorts."dns at host=igloo,system=x86_64-linux".port':
+
 error: The option `den.attributes.servicePorts."dns at host=igloo,system=x86_64-linux".port' was accessed but has no value defined. Try setting the option.
 ```
 
-Den checks values as it evaluates them. Evaluating a host, to build it or to
-read any of its options, evaluates the values its aspects emit, so a wrong
-top-level field fails then, even if nothing reads the attribute. A nested
+Den checks values as it evaluates them. Evaluating any host, to build it or
+to read any of its options, evaluates the values that every host's aspects
+emit, so a wrong top-level field anywhere in the flake fails then, even if
+nothing reads the attribute: a wrong value on `iceberg` makes evaluating
+`igloo` fail too, with or without a policy sharing it. A nested
 value fails only when something reads it: in a backup target
 `{ postgres.paths = [ "/var/lib/postgresql" 42 ]; }`, the `42` is an element
 of the `paths` list, and a reader that only uses `keepDaily` never sees an

@@ -573,7 +573,14 @@ in
           (
             { den, ... }:
             {
-              den.aspects.igloo.includes = [ { servicePorts.port = "22"; } ];
+              den.aspects.igloo.includes = [
+                {
+                  servicePorts = {
+                    service = "ssh";
+                    port = "22";
+                  };
+                }
+              ];
             }
           )
         ])).networking.hostName;
@@ -872,6 +879,77 @@ in
         }
       ] "igloo";
       expectedError = throws "den\\.attributes\\.servicePorts\\.\"dns at host=iceberg,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # Evaluating iceberg fails on the same value.
+    test-fleet-error-iceberg-too = {
+      expr =
+        (hostOf "iceberg" (fleet [
+          {
+            den.aspects.dns.servicePorts = lib.mkForce {
+              service = "dns";
+              port = "53";
+            };
+          }
+        ])).networking.hostName;
+      expectedError = throws "den\\.attributes\\.servicePorts\\.\"dns at host=iceberg,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # Without any policy, a wrong value on iceberg fails igloo's evaluation.
+    test-other-host-value-fails-without-policy = {
+      expr =
+        (iglooOf (bareModules [
+          {
+            den.aspects.iceberg.servicePorts = {
+              service = "dns";
+              port = "53";
+            };
+          }
+        ])).networking.hostName;
+      expectedError = throws "den\\.attributes\\.servicePorts\\.\"iceberg at host=iceberg,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # Collecting only some hosts: a host attribute in the predicate.
+    test-fleet-public-only = {
+      expr =
+        builtins.fromJSON
+          (hostOf "igloo" (fleet [
+            (
+              { den, lib, ... }:
+              {
+                den.hosts.x86_64-linux.iceberg.public = true;
+                den.hosts.x86_64-linux.floe = { };
+                den.aspects.floe.servicePorts = {
+                  service = "ntp";
+                  port = 123;
+                  protocol = "udp";
+                };
+                den.policies.fleet-ports = lib.mkForce (
+                  {
+                    host,
+                    user ? null,
+                    ...
+                  }:
+                  lib.optional (user == null) (
+                    den.lib.policy.pipe.from "servicePorts" [
+                      (den.lib.policy.pipe.collectAll ({ host, ... }: host.public or false))
+                      den.lib.policy.pipe.withProvenance
+                    ]
+                  )
+                );
+                den.aspects.pool-reader.nixos =
+                  { servicePorts, ... }:
+                  {
+                    environment.etc."pool.json".text = builtins.toJSON (
+                      map (e: "${e.source.host.name}:${e.value.service}") servicePorts
+                    );
+                  };
+                den.aspects.igloo.includes = [ den.aspects.pool-reader ];
+              }
+            )
+          ])).environment.etc."pool.json".text;
+      expected = [
+        "igloo:http"
+        "igloo:https"
+        "iceberg:dns"
+      ];
     };
     # pipe.as: the printed policy's result.
     test-derived-ports = {
