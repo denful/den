@@ -111,9 +111,17 @@ A parametric value is checked once it's bound in the scope that emitted it, a
 value that reads `config` once it's resolved, and a value collected or
 broadcast from another scope at its source. In a spawned node (see
 [Producer config](#config-dependent-thunks)), a typed value is
-checked with its producer's config like anywhere else. Values a pipe stage
-makes (`transform`, `fold`, `for`, `append`) are new results and aren't
-checked. Without a `type`, values are not checked.
+checked with its producer's config like anywhere else. Without a `type`,
+values are not checked.
+
+Values a pipe stage makes within its own attribute (`transform`, `fold`,
+`for`, `append`) are new results and aren't checked against that attribute's
+type. Values that [`pipe.as`](#pipeas-targetpipename) delivers into another
+attribute are checked against the target's type, the same way as emitted
+values, with the target type's defaults filled in. A delivered value that reads
+`config` is checked when its reader resolves it, after any stages it passed
+through. The option path names the pipe:
+`den.attributes.<target>."pipe.as from <source> at <scope>".<field>`.
 
 ```nix
 # Partial. Add to a Den module taking { lib, ... }.
@@ -334,7 +342,9 @@ flowchart LR
 
 Deliver a pipe's output under another Den attribute. Data from the source
 attribute is delivered under `targetPipeName` instead. The target must be a
-different attribute than the source -- self-targeting throws an error.
+different attribute than the source -- self-targeting throws an error. When
+the target has a `type`, each delivered value is checked against it (see
+[Typed values](#typed-values)).
 
 ```nix
 pipe.from "http-backends" [
