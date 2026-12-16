@@ -303,13 +303,21 @@ Readers of `openPorts` get the port numbers, `[ 80 ]` for a host with one
 `servicePorts` entry on port 80.
 
 {/*
-TODO(pipe-as-check): show once den-f9's Task C PR lands with passing positive
-and negative cells on this base, using its real error text:
-"When that attribute has a type, Den checks each computed value against it, so
-a derived attribute can carry a contract of its own. A transform that returned
-"port 80" instead would fail, and the error names the pipe that made the value
-rather than an aspect, as in
-den.attributes.openPorts."pipe.as from servicePorts at host=igloo,system=x86_64-linux"."
+TODO(pipe-as-check): show once den-f9's Task C (feat/pipe-as-typed, cleared at
+den 8396fbeb) has merged, with passing positive and negative cells on this base,
+and quote the error from a run on that merged head. Settled behaviour, as the
+reference words it: values pipe.as delivers into a typed attribute are "checked
+against the target's type, the same way as emitted values, with the target type's
+defaults filled in. A delivered value that reads `config` is checked when its
+reader resolves it, after any stages it passed through." The label names the
+pipe: den.attributes.openPorts."pipe.as from servicePorts at host=igloo,…",
+followed by the field for a submodule target (e.g. `.port`); a scalar target such
+as lib.types.port has no field segment, so check the real label for this example.
+Draft: "When that attribute has a type, Den checks each delivered value against
+it, the same way as emitted values, and fills in its defaults, so a derived
+attribute can carry a contract of its own. A transform that returned "port 80"
+instead would fail, and the error names the pipe that made the value rather than
+an aspect: <real error>."
 */}
 
 See [Derived attributes with `pipe.as`](/guides/attributes/#derived-attributes-with-pipeas)
