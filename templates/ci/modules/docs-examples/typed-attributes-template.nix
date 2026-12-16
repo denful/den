@@ -171,6 +171,31 @@ in
       };
     };
 
+    # The tutorial's "Add a service" next step: modules/node-exporter.nix.
+    test-add-a-service = {
+      expr =
+        lib.sort lib.lessThan
+          (host [
+            (
+              { den, ... }:
+              {
+                den.aspects.node-exporter = {
+                  nixos.services.prometheus.exporters.node.enable = true;
+                  servicePorts = {
+                    service = "node-exporter";
+                    port = 9100;
+                  };
+                };
+                den.aspects.iceberg.includes = [ den.aspects.node-exporter ];
+              }
+            )
+          ] "iceberg").networking.firewall.allowedTCPPorts;
+      expected = [
+        53
+        9100
+      ];
+    };
+
     # The template's own nix-unit test (modules/type-tests.nix), run as is.
     test-shipped-type-test = (fleet [ ]).flake.tests.servicePorts.test-rejects-a-string-port;
 

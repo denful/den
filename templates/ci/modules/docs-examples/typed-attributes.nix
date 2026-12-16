@@ -37,13 +37,31 @@ let
         .${attr};
       den.default.includes = [ den.aspects."dump-${attr}" ];
     };
-  read =
-    attr: modules:
-    builtins.fromJSON (iglooOf (modules ++ [ (dump attr) ])).environment.etc."${attr}.json".text;
+  readOn =
+    hostName: attr: modules:
+    builtins.fromJSON
+      (hostOf hostName (modules ++ [ (dump attr) ])).environment.etc."${attr}.json".text;
+  read = readOn "igloo";
 
   throws = msg: {
     type = "ThrownError";
     inherit msg;
+  };
+
+  # The servicePorts declaration both printed firewall modules share.
+  servicePortsDecl = lib: {
+    description = "Network ports a service listens on";
+    type = lib.types.submodule {
+      options.service = lib.mkOption { type = lib.types.str; };
+      options.port = lib.mkOption { type = lib.types.port; };
+      options.protocol = lib.mkOption {
+        type = lib.types.enum [
+          "tcp"
+          "udp"
+        ];
+        default = "tcp";
+      };
+    };
   };
 
   # "Declare a type": the printed module, then `patch` on top.
@@ -58,6 +76,7 @@ let
           den.attributes.servicePorts = {
             description = "Network ports a service listens on";
             type = lib.types.submodule {
+              options.service = lib.mkOption { type = lib.types.str; };
               options.port = lib.mkOption { type = lib.types.port; };
               options.protocol = lib.mkOption {
                 type = lib.types.enum [
@@ -70,10 +89,17 @@ let
           };
 
           den.aspects.web.servicePorts = [
-            { port = 80; }
-            { port = 443; }
+            {
+              service = "http";
+              port = 80;
+            }
+            {
+              service = "https";
+              port = 443;
+            }
           ];
           den.aspects.dns.servicePorts = {
+            service = "dns";
             port = 53;
             protocol = "udp";
           };
@@ -100,6 +126,96 @@ let
   firewallOf = patch: {
     tcp = (iglooOf (firewall patch)).networking.firewall.allowedTCPPorts;
     udp = (iglooOf (firewall patch)).networking.firewall.allowedUDPPorts;
+  };
+
+  # "Sharing typed values across hosts": the printed two-host module.
+  fleet =
+    patch:
+    [
+      (
+        { lib, den, ... }:
+        let
+          inherit (den.lib.policy) pipe;
+        in
+        {
+          den.hosts.x86_64-linux.igloo = { };
+          den.hosts.x86_64-linux.iceberg = { };
+
+          den.attributes.servicePorts = {
+            description = "Network ports a service listens on";
+            type = lib.types.submodule {
+              options.service = lib.mkOption { type = lib.types.str; };
+              options.port = lib.mkOption { type = lib.types.port; };
+              options.protocol = lib.mkOption {
+                type = lib.types.enum [
+                  "tcp"
+                  "udp"
+                ];
+                default = "tcp";
+              };
+            };
+          };
+
+          den.aspects.web.servicePorts = [
+            {
+              service = "http";
+              port = 80;
+            }
+            {
+              service = "https";
+              port = 443;
+            }
+          ];
+          den.aspects.dns.servicePorts = {
+            service = "dns";
+            port = 53;
+            protocol = "udp";
+          };
+
+          # Every host collects every host's servicePorts, each tagged with its source.
+          den.policies.fleet-ports =
+            {
+              host,
+              user ? null,
+              ...
+            }:
+            lib.optional (user == null) (
+              pipe.from "servicePorts" [
+                (pipe.collectAll ({ host, ... }: true))
+                pipe.withProvenance
+              ]
+            );
+          den.schema.host.includes = [ den.policies.fleet-ports ];
+
+          # Each host opens only the ports of its own services.
+          den.aspects.firewall.nixos =
+            { host, servicePorts, ... }:
+            let
+              own = map (entry: entry.value) (
+                lib.filter (entry: entry.source.host.name == host.name) servicePorts
+              );
+              portsFor = protocol: map (s: s.port) (lib.filter (s: s.protocol == protocol) own);
+            in
+            {
+              networking.firewall.allowedTCPPorts = portsFor "tcp";
+              networking.firewall.allowedUDPPorts = portsFor "udp";
+            };
+
+          den.aspects.igloo.includes = [
+            den.aspects.web
+            den.aspects.firewall
+          ];
+          den.aspects.iceberg.includes = [
+            den.aspects.dns
+            den.aspects.firewall
+          ];
+        }
+      )
+    ]
+    ++ patch;
+  fleetFirewall = patch: name: {
+    tcp = (hostOf name (fleet patch)).networking.firewall.allowedTCPPorts;
+    udp = (hostOf name (fleet patch)).networking.firewall.allowedUDPPorts;
   };
 
   # "The type describes one entry": the mistaken `listOf` declaration.
@@ -153,6 +269,23 @@ let
       }
     );
 
+  # A bare servicePorts declaration (the shared one), with the given emitters.
+  bareModules =
+    extra:
+    [
+      (
+        { lib, ... }:
+        {
+          den.hosts.x86_64-linux.igloo = { };
+          den.hosts.x86_64-linux.iceberg = { };
+          den.attributes.servicePorts = servicePortsDecl lib;
+        }
+      )
+    ]
+    ++ extra;
+  bare = extra: read "servicePorts" (bareModules extra);
+  bareOn = hostName: extra: readOn hostName "servicePorts" (bareModules extra);
+
   # "Defaults and normalisation": the coercedTo declaration.
   coerced =
     values:
@@ -164,6 +297,7 @@ let
           den.attributes.servicePorts =
             let
               portEntry = lib.types.submodule {
+                options.service = lib.mkOption { type = lib.types.str; };
                 options.port = lib.mkOption { type = lib.types.port; };
                 options.protocol = lib.mkOption {
                   type = lib.types.enum [
@@ -176,7 +310,10 @@ let
             in
             {
               description = "Network ports a service listens on";
-              type = lib.types.coercedTo lib.types.port (port: { inherit port; }) portEntry;
+              type = lib.types.coercedTo lib.types.port (port: {
+                service = "port-${toString port}";
+                inherit port;
+              }) portEntry;
             };
           den.aspects.ssh.servicePorts = values;
           den.aspects.igloo.includes = [ den.aspects.ssh ];
@@ -184,156 +321,92 @@ let
       )
     ];
 
-  # "Across scopes": iceberg's value collected into igloo.
-  collected =
-    icebergValue:
-    read "servicePorts" [
-      (
-        { lib, den, ... }:
-        {
-          den.hosts.x86_64-linux.igloo = { };
-          den.hosts.x86_64-linux.iceberg = { };
-          den.attributes.servicePorts = {
-            description = "Network ports a service listens on";
-            type = lib.types.submodule {
-              options.port = lib.mkOption { type = lib.types.port; };
-            };
-          };
-          den.policies.fleet-ports = _: [
-            (den.lib.policy.pipe.from "servicePorts" [
-              (den.lib.policy.pipe.collectAll ({ host, ... }: true))
-            ])
-          ];
-          den.aspects.igloo.includes = [ den.policies.fleet-ports ];
-          den.aspects.igloo.servicePorts.port = 22;
-          den.aspects.iceberg.servicePorts = icebergValue;
-        }
-      )
-    ];
-
-  # "Across scopes": a pipe stage makes a new, unchecked result.
+  # "Sharing typed values across hosts": the printed pipe.as policy.
   derived =
-    derive:
-    read "openPorts" [
+    derive: transformed:
+    read (if transformed then "servicePorts" else "openPorts") (bareModules [
       (
         { lib, den, ... }:
         {
-          den.hosts.x86_64-linux.igloo = { };
-          den.attributes.servicePorts = {
-            description = "Network ports a service listens on";
-            type = lib.types.submodule {
-              options.port = lib.mkOption { type = lib.types.port; };
-            };
+          den.attributes.openPorts = "Port numbers to open";
+          den.policies.open-ports =
+            {
+              host,
+              user ? null,
+              ...
+            }:
+            lib.optional (user == null) (
+              den.lib.policy.pipe.from "servicePorts" (
+                [ (den.lib.policy.pipe.transform derive) ]
+                ++ lib.optional (!transformed) (den.lib.policy.pipe.as "openPorts")
+              )
+            );
+          den.schema.host.includes = [ den.policies.open-ports ];
+          den.aspects.igloo.servicePorts = {
+            service = "http";
+            port = 80;
           };
-          den.attributes.openPorts = {
-            description = "Port numbers to open";
-            type = lib.types.port;
-          };
-          den.policies.open-ports = _: [
-            (den.lib.policy.pipe.from "servicePorts" [
-              (den.lib.policy.pipe.transform derive)
-              (den.lib.policy.pipe.as "openPorts")
-            ])
-          ];
-          den.aspects.igloo.includes = [ den.policies.open-ports ];
-          den.aspects.igloo.servicePorts.port = 80;
         }
       )
-    ];
+    ]);
 
-  # "Across scopes": a transform that stays in servicePorts' own pipe.
-  transformed =
-    derive:
-    read "servicePorts" [
-      (
-        { lib, den, ... }:
-        {
-          den.hosts.x86_64-linux.igloo = { };
-          den.attributes.servicePorts = {
-            description = "Network ports a service listens on";
-            type = lib.types.submodule {
-              options.port = lib.mkOption { type = lib.types.port; };
-            };
-          };
-          den.policies.label-ports =
-            { host, ... }:
-            [ (den.lib.policy.pipe.from "servicePorts" [ (den.lib.policy.pipe.transform derive) ]) ];
-          den.schema.host.includes = [ den.policies.label-ports ];
-          den.aspects.igloo.servicePorts.port = 80;
-        }
-      )
-    ];
-
-  # "Declare a type": the firewall module with extra emitters, reading the pool.
-  poolWith = extra: read "servicePorts" (firewall extra);
-
-  # A bare declaration with one reader on igloo and the given emitters.
-  bare =
-    extra:
-    read "servicePorts" (
-      [
+  # "Evolving a type": the printed declaration and producer, with `field` as
+  # keepDaily's option, and `paths` as the producer's paths.
+  evolve =
+    {
+      field,
+      paths ? [ "/var/lib/postgresql" ],
+      readField ? null,
+    }:
+    let
+      modules = [
         (
-          { lib, ... }:
+          { lib, den, ... }:
           {
             den.hosts.x86_64-linux.igloo = { };
-            den.hosts.x86_64-linux.iceberg = { };
-            den.attributes.servicePorts = {
-              description = "Network ports a service listens on";
-              type = lib.types.submodule {
-                options.port = lib.mkOption { type = lib.types.port; };
-              };
+            den.attributes.backupTargets = {
+              description = "Named backup jobs and the paths each one saves";
+              type = lib.types.attrsOf (
+                lib.types.submodule {
+                  options.paths = lib.mkOption { type = lib.types.listOf lib.types.str; };
+                  options.keepDaily = field lib;
+                }
+              );
             };
+            den.aspects.postgres.backupTargets.postgres.paths = paths;
+            den.aspects.igloo.includes = [ den.aspects.postgres ];
           }
         )
-      ]
-      ++ extra
-    );
-  bareOn =
-    hostName: extra:
-    builtins.fromJSON
-      (hostOf hostName (
-        [
+      ];
+    in
+    if readField == null then
+      read "backupTargets" modules
+    else
+      # A reader that uses only one field of each target.
+      (iglooOf (
+        modules
+        ++ [
           (
-            { lib, ... }:
+            { den, ... }:
             {
-              den.hosts.x86_64-linux.igloo = { };
-              den.hosts.x86_64-linux.iceberg = { };
-              den.attributes.servicePorts = {
-                description = "Network ports a service listens on";
-                type = lib.types.submodule {
-                  options.port = lib.mkOption { type = lib.types.port; };
+              den.aspects.field-reader.nixos =
+                { backupTargets, ... }:
+                {
+                  environment.etc."field.json".text = builtins.toJSON (
+                    map (t: lib.mapAttrs (_: v: v.${readField}) t) backupTargets
+                  );
                 };
-              };
+              den.aspects.igloo.includes = [ den.aspects.field-reader ];
             }
           )
-          (dump "servicePorts")
         ]
-        ++ extra
-      )).environment.etc."servicePorts.json".text;
-
-  # "Evolving a type": the declaration before and after a new field, and old
-  # values that still fit.
-  evolve =
-    field: values:
-    read "backupTargets" [
-      (
-        { lib, den, ... }:
-        {
-          den.hosts.x86_64-linux.igloo = { };
-          den.attributes.backupTargets = {
-            description = "Named backup jobs and the paths each one saves";
-            type = lib.types.attrsOf (
-              lib.types.submodule {
-                options.paths = lib.mkOption { type = lib.types.listOf lib.types.str; };
-                options.keepDaily = field lib;
-              }
-            );
-          };
-          den.aspects.postgres.backupTargets = values;
-          den.aspects.igloo.includes = [ den.aspects.postgres ];
-        }
-      )
-    ];
+      )).environment.etc."field.json".text;
+  keepDailyDefault =
+    lib:
+    lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 7;
+    };
 in
 {
   flake.tests.docs-typed-attributes = {
@@ -353,17 +426,103 @@ in
       expr = read "servicePorts" (firewall [ ]);
       expected = [
         {
+          service = "http";
           port = 80;
           protocol = "tcp";
         }
         {
+          service = "https";
           port = 443;
           protocol = "tcp";
         }
         {
+          service = "dns";
           port = 53;
           protocol = "udp";
         }
+      ];
+    };
+    # The reader argument isn't a module argument of the host's NixOS config
+    # (pkgs is one, as a control).
+    test-reader-not-module-arg = {
+      expr =
+        let
+          args = (evalReal (firewall [ ])).flake.nixosConfigurations.igloo._module.args;
+        in
+        {
+          servicePorts = args ? servicePorts;
+          pkgs = args ? pkgs;
+        };
+      expected = {
+        servicePorts = false;
+        pkgs = true;
+      };
+    };
+    # Pool order: the host's own value, then included aspects in includes order.
+    test-pool-order = {
+      expr = map (e: e.service) (bare [
+        (
+          { den, ... }:
+          {
+            den.aspects.a.servicePorts = {
+              service = "a";
+              port = 1;
+            };
+            den.aspects.b.servicePorts = {
+              service = "b";
+              port = 2;
+            };
+            den.aspects.igloo.servicePorts = {
+              service = "own";
+              port = 3;
+            };
+            den.aspects.igloo.includes = [
+              den.aspects.b
+              den.aspects.a
+            ];
+          }
+        )
+      ]);
+      expected = [
+        "own"
+        "b"
+        "a"
+      ];
+    };
+    # Nothing emits: the reader gets an empty pool.
+    test-empty-pool = {
+      expr = bare [ ];
+      expected = [ ];
+    };
+    # An aspect no host includes adds nothing, and its value isn't checked.
+    test-not-included-unchecked = {
+      expr = bare [ { den.aspects.unused.servicePorts.port = "not a port"; } ];
+      expected = [ ];
+    };
+    # Duplicates are kept.
+    test-duplicates-kept = {
+      expr = map (e: e.port) (bare [
+        (
+          { den, ... }:
+          {
+            den.aspects.a.servicePorts = {
+              service = "x";
+              port = 1;
+            };
+            den.aspects.b.servicePorts = {
+              service = "x";
+              port = 1;
+            };
+            den.aspects.igloo.includes = [
+              den.aspects.a
+              den.aspects.b
+            ];
+          }
+        )
+      ]);
+      expected = [
+        1
+        1
       ];
     };
     # The string shorthand declares an untyped attribute.
@@ -381,28 +540,83 @@ in
       };
     };
 
-    # Reading errors 1: a value outside the enum.
+    # Reading errors: a value outside the enum.
     test-error-enum = {
-      expr = firewallOf [
-        {
-          den.aspects.dns.servicePorts = lib.mkForce {
-            port = 53;
-            protocol = "upd";
-          };
-        }
-      ];
+      expr =
+        (iglooOf (firewall [
+          {
+            den.aspects.dns.servicePorts = lib.mkForce {
+              service = "dns";
+              port = 53;
+              protocol = "upd";
+            };
+          }
+        ])).networking.hostName;
       expectedError = throws "A definition for option `den\\.attributes\\.servicePorts\\.\"dns at host=igloo,system=x86_64-linux\"\\.protocol' is not of type `one of \"tcp\", \"udp\"'";
     };
-    # Reading errors 2: a missing field without a default.
+    # Reading errors: a missing field without a default.
     test-error-missing = {
       expr = firewallOf [
         {
-          den.aspects.dns.servicePorts = lib.mkForce { protocol = "udp"; };
+          den.aspects.dns.servicePorts = lib.mkForce {
+            service = "dns";
+            protocol = "udp";
+          };
         }
       ];
       expectedError = throws "The option `den\\.attributes\\.servicePorts\\.\"dns at host=igloo,system=x86_64-linux\"\\.port' was accessed but has no value defined";
     };
-    # Reading errors 3: a type that describes a list, given one list element.
+    # Reading errors: an anonymous inline aspect is shown by position.
+    test-error-anonymous-label = {
+      expr =
+        (iglooOf (bareModules [
+          (
+            { den, ... }:
+            {
+              den.aspects.igloo.includes = [ { servicePorts.port = "22"; } ];
+            }
+          )
+        ])).networking.hostName;
+      expectedError = throws "den\\.attributes\\.servicePorts\\.\"igloo/<anon>:0 at host=igloo,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # A wrong top-level field fails when its host is evaluated, even unread.
+    test-unread-value-fails = {
+      expr =
+        (iglooOf (bareModules [
+          {
+            den.aspects.igloo.servicePorts = {
+              service = "dns";
+              port = "53";
+            };
+          }
+        ])).networking.hostName;
+      expectedError = throws "den\\.attributes\\.servicePorts\\.\"igloo at host=igloo,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # A nested value: unread, no error; read, the printed error.
+    test-nested-unread = {
+      expr = builtins.fromJSON (evolve {
+        field = keepDailyDefault;
+        paths = [
+          "/var/lib/postgresql"
+          42
+        ];
+        readField = "keepDaily";
+      });
+      expected = [ { postgres = 7; } ];
+    };
+    test-nested-read = {
+      expr = evolve {
+        field = keepDailyDefault;
+        paths = [
+          "/var/lib/postgresql"
+          42
+        ];
+        readField = "paths";
+      };
+      expectedError = throws "den\\.attributes\\.backupTargets\\.\"postgres at host=igloo,system=x86_64-linux\"\\.postgres\\.paths\\.\"\\[definition 1-entry 2\\]\"' is not of type `string'";
+    };
+
+    # The type describes one entry: listOf given list elements.
     test-error-listof = {
       expr = read "trustedHosts" (listOfMistake (lib: lib.types.listOf lib.types.str));
       expectedError = throws "A definition for option `den\\.attributes\\.trustedHosts\\.\"igloo at host=igloo,system=x86_64-linux\"' is not of type `list of string'";
@@ -413,6 +627,28 @@ in
       expected = [
         "iceberg"
         "floe"
+      ];
+    };
+    # One entry that is itself a list, for a listOf type.
+    test-listof-nested-entry = {
+      expr = read "trustedHosts" (
+        listOfMistake (lib: lib.types.listOf lib.types.str)
+        ++ [
+          {
+            den.aspects.igloo.trustedHosts = lib.mkForce [
+              [
+                "iceberg"
+                "floe"
+              ]
+            ];
+          }
+        ]
+      );
+      expected = [
+        [
+          "iceberg"
+          "floe"
+        ]
       ];
     };
 
@@ -476,6 +712,22 @@ in
         }
       ];
     };
+    # mergeAttrsList over the pool: the later of two equal names wins.
+    test-pattern-attrsof-merge-later-wins = {
+      expr = lib.mergeAttrsList (
+        pattern backupType [
+          { etc.paths = [ "/etc/one" ]; }
+          { etc.paths = [ "/etc/two" ]; }
+        ]
+      );
+      expected = {
+        etc = {
+          paths = [ "/etc/two" ];
+          keepDaily = 7;
+        };
+      };
+    };
+    # nullOr as the entry type: null is an entry of its own.
     test-pattern-nullor = {
       expr = pattern (lib: lib.types.nullOr lib.types.str) [
         null
@@ -500,153 +752,8 @@ in
       expr = pattern (lib: lib.types.either lib.types.port lib.types.str) [ true ];
       expectedError = throws "is not of type `16 bit unsigned integer; between 0 and 65535 \\(both inclusive\\) or string'";
     };
-
-    # Defaults and normalisation: a bare port becomes a full entry.
-    test-coerced = {
-      expr = coerced [
-        22
-        {
-          port = 2222;
-          protocol = "udp";
-        }
-      ];
-      expected = [
-        {
-          port = 22;
-          protocol = "tcp";
-        }
-        {
-          port = 2222;
-          protocol = "udp";
-        }
-      ];
-    };
-
-    # Across scopes: a collected value is checked at its source.
-    test-collected-ok = {
-      expr = map (s: s.port) (collected {
-        port = 53;
-      });
-      expected = [
-        22
-        53
-      ];
-    };
-    test-collected-names-source = {
-      expr = collected { port = "53"; };
-      expectedError = throws "den\\.attributes\\.servicePorts\\.\"iceberg at host=iceberg,system=x86_64-linux\"\\.port' is not of type";
-    };
-    # Across scopes: a transform's result isn't checked, even into a typed attribute.
-    # The printed policy: port numbers into openPorts.
-    test-derived-ports = {
-      expr = derived (s: s.port);
-      expected = [ 80 ];
-    };
-    # pipe.as output into a typed attribute is checked against the target's
-    # type once den-f9's Task C PR lands; its cells (a bad derived value fails,
-    # naming the pipe) get written against that PR. Until then only the
-    # printed policy's valid result is checked, above.
-    # A transform that stays in its own attribute isn't checked.
-    test-transform-own-attribute-unchecked = {
-      expr = transformed (s: "port ${toString s.port}");
-      expected = [ "port 80" ];
-    };
-    # Reading errors: an anonymous inline aspect is shown by position.
-    test-error-anonymous-label = {
-      expr =
-        (iglooOf [
-          (
-            { lib, ... }:
-            {
-              den.hosts.x86_64-linux.igloo = { };
-              den.attributes.servicePorts = {
-                description = "Network ports a service listens on";
-                type = lib.types.submodule {
-                  options.port = lib.mkOption { type = lib.types.port; };
-                };
-              };
-            }
-          )
-          (
-            { den, ... }:
-            {
-              den.aspects.igloo.includes = [ { servicePorts.port = "22"; } ];
-            }
-          )
-        ]).networking.hostName;
-      expectedError = throws "den\\.attributes\\.servicePorts\\.\"igloo/<anon>:0 at host=igloo,system=x86_64-linux\"\\.port' is not of type";
-    };
-    # Testing in your own CI: the printed nix-unit test, with the "Declare a
-    # type" module standing in for ./modules.
-    test-ci-snippet = {
-      expr =
-        (lib.evalModules {
-          specialArgs = { inherit inputs; };
-          modules = [
-            inputs.den.flakeModule
-            { den.default.nixos.system.stateVersion = "25.11"; }
-          ]
-          ++ firewall [ ]
-          ++ [
-            {
-              den.aspects.igloo.servicePorts = {
-                port = "53";
-              };
-            }
-          ];
-        }).config.flake.nixosConfigurations.igloo.config.networking.firewall.allowedTCPPorts;
-      expectedError = {
-        type = "ThrownError";
-        msg = "den\\.attributes\\.servicePorts\\..*\\.port' is not of type";
-      };
-    };
-    # The reader argument isn't a module argument of the host's NixOS config.
-    # (pkgs is one, as a control.)
-    test-reader-not-module-arg = {
-      expr =
-        let
-          args = (evalReal (firewall [ ])).flake.nixosConfigurations.igloo._module.args;
-        in
-        {
-          servicePorts = args ? servicePorts;
-          pkgs = args ? pkgs;
-        };
-      expected = {
-        servicePorts = false;
-        pkgs = true;
-      };
-    };
-    # Nothing emits: the reader gets an empty pool.
-    test-empty-pool = {
-      expr = bare [ ];
-      expected = [ ];
-    };
-    # An aspect no host includes adds nothing, and its value isn't checked.
-    test-not-included-unchecked = {
-      expr = bare [ { den.aspects.unused.servicePorts.port = "not a port"; } ];
-      expected = [ ];
-    };
-    # Duplicates are kept.
-    test-duplicates-kept = {
-      expr = bare [
-        (
-          { den, ... }:
-          {
-            den.aspects.a.servicePorts.port = 1;
-            den.aspects.b.servicePorts.port = 1;
-            den.aspects.igloo.includes = [
-              den.aspects.a
-              den.aspects.b
-            ];
-          }
-        )
-      ];
-      expected = [
-        { port = 1; }
-        { port = 1; }
-      ];
-    };
-    # A parametric value, checked for each host it's emitted for.
+    # A parametric value, checked for each host it's emitted for; an aspect on
+    # two hosts adds to each host's own pool.
     test-parametric-value =
       let
         module =
@@ -655,6 +762,7 @@ in
             den.aspects.web.servicePorts =
               { host, ... }:
               {
+                service = "http";
                 port = if host.name == "igloo" then 80 else 8080;
               };
             den.aspects.igloo.includes = [ den.aspects.web ];
@@ -662,66 +770,123 @@ in
           };
       in
       {
-        expr = map (h: bareOn h [ module ]) [
+        expr = map (h: map (e: e.port) (bareOn h [ module ])) [
           "igloo"
           "iceberg"
         ];
         expected = [
-          [ { port = 80; } ]
-          [ { port = 8080; } ]
+          [ 80 ]
+          [ 8080 ]
         ];
       };
-    # A wrong value fails when its host is evaluated, even if nothing reads it.
-    test-unread-value-fails = {
-      expr =
-        (iglooOf [
-          (
-            { lib, ... }:
-            {
-              den.hosts.x86_64-linux.igloo = { };
-              den.attributes.servicePorts = {
-                description = "Network ports a service listens on";
-                type = lib.types.submodule {
-                  options.port = lib.mkOption { type = lib.types.port; };
-                };
-              };
-              den.aspects.igloo.servicePorts.port = "53";
-            }
-          )
-        ]).networking.hostName;
-      expectedError = throws "den\\.attributes\\.servicePorts\\.\"igloo at host=igloo,system=x86_64-linux\"\\.port' is not of type";
-    };
-    # One entry that is itself a list, for a listOf type.
-    test-listof-nested-entry = {
-      expr = read "trustedHosts" (
-        listOfMistake (lib: lib.types.listOf lib.types.str)
-        ++ [
-          {
-            den.aspects.igloo.trustedHosts = lib.mkForce [
-              [
-                "iceberg"
-                "floe"
-              ]
-            ];
-          }
-        ]
-      );
+
+    # Defaults and normalisation: a bare port becomes a full entry.
+    test-coerced = {
+      expr = coerced [
+        22
+        {
+          service = "mosh";
+          port = 60001;
+          protocol = "udp";
+        }
+      ];
       expected = [
-        [
-          "iceberg"
-          "floe"
-        ]
+        {
+          service = "port-22";
+          port = 22;
+          protocol = "tcp";
+        }
+        {
+          service = "mosh";
+          port = 60001;
+          protocol = "udp";
+        }
       ];
     };
+
+    # Sharing across hosts: each host opens only its own services' ports.
+    test-fleet-firewall = {
+      expr = {
+        igloo = fleetFirewall [ ] "igloo";
+        iceberg = fleetFirewall [ ] "iceberg";
+      };
+      expected = {
+        igloo = {
+          tcp = [
+            80
+            443
+          ];
+          udp = [ ];
+        };
+        iceberg = {
+          tcp = [ ];
+          udp = [ 53 ];
+        };
+      };
+    };
+    # igloo's pool: three entries, each { value; source; }.
+    test-fleet-pool = {
+      expr =
+        builtins.fromJSON
+          (hostOf "igloo" (fleet [
+            (
+              { den, ... }:
+              {
+                den.aspects.pool-reader.nixos =
+                  { servicePorts, ... }:
+                  {
+                    environment.etc."pool.json".text = builtins.toJSON (
+                      map (e: {
+                        inherit (e.value) service;
+                        source = e.source.host.name;
+                      }) servicePorts
+                    );
+                  };
+                den.aspects.igloo.includes = [ den.aspects.pool-reader ];
+              }
+            )
+          ])).environment.etc."pool.json".text;
+      expected = [
+        {
+          service = "http";
+          source = "igloo";
+        }
+        {
+          service = "https";
+          source = "igloo";
+        }
+        {
+          service = "dns";
+          source = "iceberg";
+        }
+      ];
+    };
+    # A collected value is checked at its source.
+    test-fleet-error-names-source = {
+      expr = fleetFirewall [
+        {
+          den.aspects.dns.servicePorts = lib.mkForce {
+            service = "dns";
+            port = "53";
+          };
+        }
+      ] "igloo";
+      expectedError = throws "den\\.attributes\\.servicePorts\\.\"dns at host=iceberg,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # pipe.as: the printed policy's result.
+    test-derived-ports = {
+      expr = derived (s: s.port) false;
+      expected = [ 80 ];
+    };
+    # A transform in a pipe without pipe.as isn't checked.
+    test-transform-own-attribute-unchecked = {
+      expr = derived (s: "port ${toString s.port}") true;
+      expected = [ "port 80" ];
+    };
+
     # Evolving a type: a new field with a default leaves old values valid.
     test-evolve-default = {
-      expr = evolve (
-        lib:
-        lib.mkOption {
-          type = lib.types.ints.positive;
-          default = 7;
-        }
-      ) { postgres.paths = [ "/var/lib/postgresql" ]; };
+      expr = evolve { field = keepDailyDefault; };
       expected = [
         {
           postgres = {
@@ -733,9 +898,7 @@ in
     };
     # Making it required: every value that doesn't set it fails, by name.
     test-evolve-required = {
-      expr = evolve (lib: lib.mkOption { type = lib.types.ints.positive; }) {
-        postgres.paths = [ "/var/lib/postgresql" ];
-      };
+      expr = evolve { field = lib: lib.mkOption { type = lib.types.ints.positive; }; };
       expectedError = throws "den\\.attributes\\.backupTargets\\.\"postgres at host=igloo,system=x86_64-linux\"\\.postgres\\.keepDaily' was accessed but has no value defined";
     };
   };

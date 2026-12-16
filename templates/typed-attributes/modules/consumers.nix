@@ -1,7 +1,8 @@
 # The class modules that read the attributes. Each gets an attribute's values
 # as a module argument named after it. Den checks every value against the
 # attribute's type as it's evaluated and fills in the type's defaults, so these
-# modules use the fields directly.
+# modules use the fields without fallbacks. servicePorts entries arrive wrapped
+# by pipe.withProvenance (see fleet.nix), with their fields under entry.value.
 { lib, ... }:
 {
   # Each host opens the ports of the services it runs.
