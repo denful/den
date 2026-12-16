@@ -1184,6 +1184,10 @@ let
       # walked, less the fan-out copies it dropped, plus the routes into its
       # class (a nest into another entity's place belongs to that entity), per
       # class; and each entity scope below it, in that entity's own classes.
+      # Every landed location is a `{ scope; loc; }` pair naming the scope its
+      # copy came from, so hasAspect reads that copy's include chain and no
+      # other scope's chain for a location of the same name. A routed location
+      # also keeps `chainLoc`, its name at the source, where its chain is kept.
       landingOf =
         {
           rootScopeId,
@@ -1191,22 +1195,19 @@ let
           subtree,
         }:
         let
+          pairsOf =
+            sid: class:
+            map (loc: {
+              scope = sid;
+              inherit loc;
+            }) (locsOf (drainedClassImportsRaw.${sid}.${class} or [ ]));
           ownFor =
             class:
-            builtins.filter (l: !(materialized.__landedFrom.dropped ? ${l})) (
-              lib.concatMap (
-                sid: locsOf (drainedClassImportsRaw.${sid}.${class} or [ ])
-              ) materialized.__landedFrom.scopes
+            builtins.filter (p: !(materialized.__landedFrom.dropped ? ${p.loc})) (
+              lib.concatMap (sid: pairsOf sid class) materialized.__landedFrom.scopes
             );
         in
         {
-          # The scopes whose include chains apply to this entity's locations:
-          # its own subtree and the sources of routes into it. Chains of other
-          # scopes describe other entities' includes.
-          scopes = lib.unique (
-            materialized.__landedFrom.scopes
-            ++ builtins.filter builtins.isString (map (r: r.source or null) materialized.__landed)
-          );
           # Without routes in: a quirk counts only where it is emitted.
           ownForClass = class: lib.unique (ownFor class);
           forClass =
@@ -1220,7 +1221,11 @@ let
                   anotherEntity = r.source != rootScopeId && kind != null;
                 in
                 lib.optionals (r.cls == class && (r.path == [ ] || !anotherEntity)) (
-                  map (l: "${class}@${lib.concatStringsSep "@" (lib.tail (lib.splitString "@" l))}") r.locs
+                  map (l: {
+                    scope = r.source;
+                    loc = "${class}@${lib.concatStringsSep "@" (lib.tail (lib.splitString "@" l))}";
+                    chainLoc = l;
+                  }) r.locs
                 )
               ) materialized.__landed
             );
@@ -1237,13 +1242,10 @@ let
               acc
               // {
                 ${e.id_hash} = {
-                  scopes = ((acc.${e.id_hash} or { }).scopes or [ ]) ++ [ sid ];
-                  locs =
-                    ((acc.${e.id_hash} or { }).locs or [ ])
+                  landed =
+                    ((acc.${e.id_hash} or { }).landed or [ ])
                     # Quirk contributions too: they land in the entity that emits them.
-                    ++ lib.concatMap (c: locsOf (drainedClassImportsRaw.${sid}.${c} or [ ])) (
-                      classes ++ builtins.attrNames (den.attributes or { })
-                    );
+                    ++ lib.concatMap (pairsOf sid) (classes ++ builtins.attrNames (den.attributes or { }));
                   inherit classes;
                 };
               }

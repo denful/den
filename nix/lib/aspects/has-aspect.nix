@@ -67,22 +67,22 @@ let
   # The aspects behind landed class locations (`<class>@<aspect>`) in `classes`,
   # each with every aspect on the include chain it was emitted under, so a role
   # counts through what it includes. `chains`: scope → location → chain.
-  # `scopes` are the entity's own: a location shared with another entity
-  # carries that entity's chain there, which says nothing about this one.
+  # `landed` holds `{ scope; loc; chainLoc?; }` pairs: a location's chain is
+  # read only at the scope its landed copy came from, since another scope's
+  # location of the same name says nothing about this entity.
   landedIds =
     {
-      locs,
+      landed,
       classes,
       chains,
-      scopes,
     }:
     let
       inherit (identity) stripCtxSuffix stripDefIndex;
       classOf = loc: lib.head (lib.splitString "@" loc);
-      own = builtins.filter (loc: lib.hasInfix "@" loc && builtins.elem (classOf loc) classes) locs;
+      own = builtins.filter (p: lib.hasInfix "@" p.loc && builtins.elem (classOf p.loc) classes) landed;
       idOf =
-        loc: stripDefIndex (stripCtxSuffix (lib.concatStringsSep "@" (lib.tail (lib.splitString "@" loc))));
-      chainsOf = loc: lib.concatMap (sid: chains.${sid}.${loc} or [ ]) scopes;
+        p: stripDefIndex (stripCtxSuffix (lib.concatStringsSep "@" (lib.tail (lib.splitString "@" p.loc))));
+      chainsOf = p: chains.${p.scope}.${p.chainLoc or p.loc} or [ ];
     in
     lib.genAttrs (lib.unique (map idOf own ++ lib.concatMap chainsOf own)) (_: true);
 
@@ -98,7 +98,7 @@ let
   # The finalized (late) hasAspect over the fleet landing index: is ref's
   # content, or that of an aspect it includes, in the entity's own evaluation
   # in that class. `landing` is the entity's index entry: a root entity's
-  # (`forClass`), or one below a root (`locs` in its `classes`).
+  # (`forClass`), or one below a root (`landed` in its `classes`).
   __mkLateHasAspect =
     {
       landing,
@@ -106,24 +106,23 @@ let
       classes,
     }:
     let
-      locsFor = c: if landing ? forClass then landing.forClass c else landing.locs;
+      landedFor = c: if landing ? forClass then landing.forClass c else landing.landed;
       idsFor = lib.genAttrs classes (
         c:
         landedIds {
-          locs = locsFor c;
+          landed = landedFor c;
           classes = [ c ];
           inherit chains;
-          inherit (landing) scopes;
         }
       );
       # A quirk contribution has no class of its own; it lands in the entity
       # whose scope collects it, so it counts under each of the entity's classes.
       quirkNames = builtins.attrNames (den.attributes or { });
       quirkIds = landedIds {
-        locs = if landing ? ownForClass then lib.concatMap landing.ownForClass quirkNames else landing.locs;
+        landed =
+          if landing ? ownForClass then lib.concatMap landing.ownForClass quirkNames else landing.landed;
         classes = quirkNames;
         inherit chains;
-        inherit (landing) scopes;
       };
       check =
         c: ref: builtins.elem c classes && (idsFor.${c} ? ${refKey ref} || quirkIds ? ${refKey ref});
