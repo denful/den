@@ -12,16 +12,27 @@ need to share:
 
 - **`servicePorts`**: each service lists the ports it listens on. Every host
   opens the ports of the services it runs, and lists every service in the fleet.
-- **`persist`**: services, hosts and users list the directories and files that
-  must survive a reboot. Each host turns them into rules that create the paths
-  under `/persist`.
+- **`persist`**: services, hosts and users list the directories and files they
+  want kept under `/persist`. Each host turns them into rules that create those
+  paths.
 - **`backupTargets`**: services, hosts and users name backup jobs and the paths
-  each one saves. Each host runs a [restic](https://restic.net/) job for every
-  target.
+  each one saves. Each host declares a [restic](https://restic.net/) job for
+  every target.
 
-Each attribute has a type, so Den checks every value where it's emitted and
-fills in the type's defaults. The [Typed attributes](/guides/typed-attributes/)
+Each attribute has a type, so Den checks every value against it as it's
+evaluated, fills in the type's defaults and reports the aspect and scope that
+emitted a value that doesn't fit. The [Typed attributes](/guides/typed-attributes/)
 guide explains the ideas this template uses.
+
+<Aside title="An example to evaluate, not to deploy">
+The template shows how the data flows, and you explore it with `nix eval`.
+The tmpfiles rules create directories and files under `/persist`; they don't
+mount or bind-mount anything, so there's no impermanence module. The restic jobs
+are declared, but running them needs real storage and a password file. The
+advertised ports show what each host would open; they don't prove that a
+service is listening, or that TLS is set up. No secrets are needed to evaluate
+it.
+</Aside>
 
 ## Create a project
 
@@ -33,11 +44,10 @@ guide explains the ideas this template uses.
    mkdir my-fleet && cd my-fleet
    nix flake init -t github:denful/den#typed-attributes
    git init && git add -A
-   nix flake update den
    ```
 
    Flakes only see files that Git tracks, so `git add` each new file you
-   create. The last line moves the template to the latest Den.
+   create.
 
 2. **Check what the hosts get**
 
@@ -51,12 +61,22 @@ guide explains the ideas this template uses.
    [ 80 443 5432 ]
    ```
 
+3. **Update Den (optional)**
+
+   The template's lock pins a Den release that has typed attributes. To move to
+   the latest Den, run:
+
+   ```sh title="Terminal"
+   nix flake update den
+   ```
+
 </Steps>
 
 <Aside type="caution">
 The hosts use a placeholder root filesystem and turn GRUB off, so that they
-build anywhere. Replace those lines in `modules/hosts.nix` with your machines'
-real filesystem and boot settings before you switch to one.
+evaluate anywhere. Replace those lines in `modules/hosts.nix` with your
+machines' real filesystem and boot settings before you build one for a
+machine.
 </Aside>
 
 ## The fleet
@@ -88,8 +108,9 @@ defaults to `7`.
 
 ## Who emits what
 
-The aspects in `modules/services.nix`, `modules/hosts.nix` and
-`modules/users.nix` emit values next to their ordinary configuration:
+An [aspect](/explanation/aspects/) *emits* a value by setting a key named after
+the attribute, next to its ordinary configuration. The aspects in
+`modules/services.nix`, `modules/hosts.nix` and `modules/users.nix` emit:
 
 - `web` lists two ports, 80 and 443, and persists `/var/www`.
 - `postgres` lists one port, persists its data directory and names a
@@ -97,36 +118,90 @@ The aspects in `modules/services.nix`, `modules/hosts.nix` and
 - `dns` lists port 53 twice, once for UDP and once for TCP.
 - `igloo` and `iceberg` persist `/etc/machine-id`, and `iceberg` backs up
   `/etc/nixos`.
-- `tux` and `alice` persist paths in their homes. Their values are functions of
-  the user, so `user.userName` gives the login name. `tux` also backs up their
+- `tux` and `alice` persist paths in their homes, and `tux` backs up their
   projects.
+
+A user's value needs the user's login name, so it's written as a function that
+Den calls with the user it's emitted for:
+
+```nix title="modules/users.nix (part)"
+den.aspects.alice.persist =
+  { user, ... }:
+  {
+    user = user.userName;
+    directories = [ ".ssh" ];
+  };
+```
+
+For `alice`, Den calls it with her user record, so `user.userName` is
+`"alice"`, and checks the result against the `persist` type.
 
 A list emission, like `web`'s two ports, adds one entry per element. The type
 describes one entry.
 
 ## How the values move
 
-`modules/fleet.nix` says where values go:
+Each host, user and home has its own *scope*, and a value starts in the scope
+of the aspect that emitted it. `modules/fleet.nix` moves values between scopes
+with a [policy](/explanation/policies/) and a battery:
 
-- Every host collects every host's `servicePorts` with `pipe.collectAll`, and
-  `pipe.withProvenance` tags each entry with the host it came from.
-- Every host takes its users' `persist` and `backupTargets` values through the
-  [`user-attributes`](/reference/batteries/user-attributes/) battery.
+```nix title="modules/fleet.nix"
+{ den, lib, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.policies.fleet-services =
+    {
+      host,
+      user ? null,
+      ...
+    }:
+    lib.optional (user == null) (
+      pipe.from "servicePorts" [
+        (pipe.collectAll ({ host, ... }: true))
+        pipe.withProvenance
+      ]
+    );
 
-Den checks each value where it was emitted, before it moves, so an error always
-names the aspect and scope that produced it.
+  den.schema.host.includes = [
+    den.policies.fleet-services
+    (den.batteries.user-attributes {
+      attributes = [
+        "persist"
+        "backupTargets"
+      ];
+    })
+  ];
+}
+```
+
+- `den.schema.host.includes` adds both to every host.
+- The `fleet-services` policy runs at each host. The `user == null` check keeps
+  its pipe in the host's own scope, not in its users' scopes (see
+  [Where a policy reaches](/explanation/policy-activation/#where-a-policy-reaches-and-how-often-it-fires)).
+  It returns a [pipe](/explanation/attributes-and-pipes/) that
+  collects every host's `servicePorts` with `pipe.collectAll`, and
+  `pipe.withProvenance` wraps each entry as `{ value; source; }`, where
+  `source.host` is the host that emitted it.
+- The [`user-attributes`](/reference/batteries/user-attributes/) battery passes
+  each user's `persist` and `backupTargets` values up to the user's host.
+
+Den checks each value in the scope that emitted it, so an error always names
+that aspect and scope, wherever the value ends up.
 
 ## What the hosts get
 
-`modules/consumers.nix` holds the class modules that read the attributes. They
-use each entry's fields directly, without `or` fallbacks or checks, because
-Den has already checked the shape and filled in the defaults.
+`modules/consumers.nix` holds the class modules that read the attributes. Each
+gets an attribute's values as an argument named after it, and uses the fields
+directly, because every value has been checked against the type and has its
+defaults filled in.
 
-- **`firewall`** opens the ports of the entries that came from the host itself.
-  `igloo` opens TCP ports 80, 443 and 5432. `iceberg` opens port 53 for TCP and
-  for UDP.
+- **`firewall`** opens the ports of the entries whose `source` is the host
+  itself. `igloo` opens TCP ports 80, 443 and 5432. `iceberg` opens port 53 for
+  TCP and for UDP.
 - **`service-directory`** writes `/etc/services.json` on every host, listing all
-  five services with the host that runs them.
+  five listener entries with the host that runs each.
 - **`persistence`** turns `persist` entries into tmpfiles rules:
 
   ```sh title="Terminal"
@@ -138,8 +213,8 @@ Den has already checked the shape and filled in the defaults.
   ["f /persist/etc/machine-id 0600 root root -","d /persist/home/alice/.ssh 0755 alice users -"]
   ```
 
-- **`backups`** merges the `backupTargets` entries and defines a restic job for
-  each:
+- **`backups`** merges the `backupTargets` entries and declares a restic job
+  for each:
 
   ```sh title="Terminal"
   nix eval --json .#nixosConfigurations.igloo.config.services.restic.backups \
@@ -167,8 +242,9 @@ git add modules/local.nix
 nix eval .#nixosConfigurations.iceberg.config.system.build.toplevel.drvPath
 ```
 
-The evaluation fails. The end of the message names the attribute, the aspect
-that emitted the bad value and its scope, the field and the value:
+The evaluation fails. The `while checking` line names the attribute, the
+aspect that emitted the value and its scope; the last lines name the field,
+`.port`, and the value Den got:
 
 ```text nocopy
 … while checking den.attributes.servicePorts value from dns-over-tls at host=iceberg,system=x86_64-linux
@@ -179,9 +255,14 @@ error: A definition for option `den.attributes.servicePorts."dns-over-tls at hos
 - In `dns-over-tls at host=iceberg,system=x86_64-linux': "853"
 ```
 
-Change the port to the number `853`, or delete `modules/local.nix`, and the
-evaluation succeeds. [Reading the errors](/guides/typed-attributes/#reading-the-errors)
-explains each part of the message.
+To fix it, change the port in `modules/show-type-error.nix` to the number
+`853`, or delete `modules/local.nix`.
+[Reading the errors](/guides/typed-attributes/#reading-the-errors) explains each
+part of the message.
+
+`modules/type-tests.nix` holds a [nix-unit](https://github.com/nix-community/nix-unit)
+test that adds a wrong value and expects this error; see
+[Testing in your own CI](/guides/typed-attributes/#testing-in-your-own-ci).
 
 ## Next steps
 

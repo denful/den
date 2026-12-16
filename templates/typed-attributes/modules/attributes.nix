@@ -1,5 +1,6 @@
 # The three Den attributes this fleet shares, each with the type every value
-# must have. Den checks each value where it's emitted and fills in defaults.
+# must have. Den checks each value against it as the value is evaluated,
+# reports the aspect and scope that emitted it, and fills in defaults.
 { lib, ... }:
 let
   inherit (lib) mkOption types;

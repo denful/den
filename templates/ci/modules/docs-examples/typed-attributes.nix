@@ -199,14 +199,12 @@ let
               options.port = lib.mkOption { type = lib.types.port; };
             };
           };
-          den.policies.fleet-ports =
-            { host, ... }:
-            [
-              (den.lib.policy.pipe.from "servicePorts" [
-                (den.lib.policy.pipe.collectAll ({ host, ... }: true))
-              ])
-            ];
-          den.schema.host.includes = [ den.policies.fleet-ports ];
+          den.policies.fleet-ports = _: [
+            (den.lib.policy.pipe.from "servicePorts" [
+              (den.lib.policy.pipe.collectAll ({ host, ... }: true))
+            ])
+          ];
+          den.aspects.igloo.includes = [ den.policies.fleet-ports ];
           den.aspects.igloo.servicePorts.port = 22;
           den.aspects.iceberg.servicePorts = icebergValue;
         }
@@ -231,15 +229,13 @@ let
             description = "Port numbers to open";
             type = lib.types.port;
           };
-          den.policies.open-ports =
-            { host, ... }:
-            [
-              (den.lib.policy.pipe.from "servicePorts" [
-                (den.lib.policy.pipe.transform derive)
-                (den.lib.policy.pipe.as "openPorts")
-              ])
-            ];
-          den.schema.host.includes = [ den.policies.open-ports ];
+          den.policies.open-ports = _: [
+            (den.lib.policy.pipe.from "servicePorts" [
+              (den.lib.policy.pipe.transform derive)
+              (den.lib.policy.pipe.as "openPorts")
+            ])
+          ];
+          den.aspects.igloo.includes = [ den.policies.open-ports ];
           den.aspects.igloo.servicePorts.port = 80;
         }
       )
@@ -267,6 +263,53 @@ let
         }
       )
     ];
+
+  # "Declare a type": the firewall module with extra emitters, reading the pool.
+  poolWith = extra: read "servicePorts" (firewall extra);
+
+  # A bare declaration with one reader on igloo and the given emitters.
+  bare =
+    extra:
+    read "servicePorts" (
+      [
+        (
+          { lib, ... }:
+          {
+            den.hosts.x86_64-linux.igloo = { };
+            den.hosts.x86_64-linux.iceberg = { };
+            den.attributes.servicePorts = {
+              description = "Network ports a service listens on";
+              type = lib.types.submodule {
+                options.port = lib.mkOption { type = lib.types.port; };
+              };
+            };
+          }
+        )
+      ]
+      ++ extra
+    );
+  bareOn =
+    hostName: extra:
+    builtins.fromJSON
+      (hostOf hostName (
+        [
+          (
+            { lib, ... }:
+            {
+              den.hosts.x86_64-linux.igloo = { };
+              den.hosts.x86_64-linux.iceberg = { };
+              den.attributes.servicePorts = {
+                description = "Network ports a service listens on";
+                type = lib.types.submodule {
+                  options.port = lib.mkOption { type = lib.types.port; };
+                };
+              };
+            }
+          )
+          (dump "servicePorts")
+        ]
+        ++ extra
+      )).environment.etc."servicePorts.json".text;
 
   # "Evolving a type": the declaration before and after a new field, and old
   # values that still fit.
@@ -510,15 +553,28 @@ in
     };
     # Reading errors: an anonymous inline aspect is shown by position.
     test-error-anonymous-label = {
-      expr = firewallOf [
-        (
-          { den, ... }:
-          {
-            den.aspects.igloo.includes = [ { servicePorts.port = "22"; } ];
-          }
-        )
-      ];
-      expectedError = throws "den\\.attributes\\.servicePorts\\.\"igloo/<anon>:[0-9]+ at host=igloo,system=x86_64-linux\"\\.port' is not of type";
+      expr =
+        (iglooOf [
+          (
+            { lib, ... }:
+            {
+              den.hosts.x86_64-linux.igloo = { };
+              den.attributes.servicePorts = {
+                description = "Network ports a service listens on";
+                type = lib.types.submodule {
+                  options.port = lib.mkOption { type = lib.types.port; };
+                };
+              };
+            }
+          )
+          (
+            { den, ... }:
+            {
+              den.aspects.igloo.includes = [ { servicePorts.port = "22"; } ];
+            }
+          )
+        ]).networking.hostName;
+      expectedError = throws "den\\.attributes\\.servicePorts\\.\"igloo/<anon>:0 at host=igloo,system=x86_64-linux\"\\.port' is not of type";
     };
     # Testing in your own CI: the printed nix-unit test, with the "Declare a
     # type" module standing in for ./modules.
@@ -543,6 +599,119 @@ in
         type = "ThrownError";
         msg = "den\\.attributes\\.servicePorts\\..*\\.port' is not of type";
       };
+    };
+    # The reader argument isn't a module argument of the host's NixOS config.
+    # (pkgs is one, as a control.)
+    test-reader-not-module-arg = {
+      expr =
+        let
+          args = (evalReal (firewall [ ])).flake.nixosConfigurations.igloo._module.args;
+        in
+        {
+          servicePorts = args ? servicePorts;
+          pkgs = args ? pkgs;
+        };
+      expected = {
+        servicePorts = false;
+        pkgs = true;
+      };
+    };
+    # Nothing emits: the reader gets an empty pool.
+    test-empty-pool = {
+      expr = bare [ ];
+      expected = [ ];
+    };
+    # An aspect no host includes adds nothing, and its value isn't checked.
+    test-not-included-unchecked = {
+      expr = bare [ { den.aspects.unused.servicePorts.port = "not a port"; } ];
+      expected = [ ];
+    };
+    # Duplicates are kept.
+    test-duplicates-kept = {
+      expr = bare [
+        (
+          { den, ... }:
+          {
+            den.aspects.a.servicePorts.port = 1;
+            den.aspects.b.servicePorts.port = 1;
+            den.aspects.igloo.includes = [
+              den.aspects.a
+              den.aspects.b
+            ];
+          }
+        )
+      ];
+      expected = [
+        { port = 1; }
+        { port = 1; }
+      ];
+    };
+    # A parametric value, checked for each host it's emitted for.
+    test-parametric-value =
+      let
+        module =
+          { den, ... }:
+          {
+            den.aspects.web.servicePorts =
+              { host, ... }:
+              {
+                port = if host.name == "igloo" then 80 else 8080;
+              };
+            den.aspects.igloo.includes = [ den.aspects.web ];
+            den.aspects.iceberg.includes = [ den.aspects.web ];
+          };
+      in
+      {
+        expr = map (h: bareOn h [ module ]) [
+          "igloo"
+          "iceberg"
+        ];
+        expected = [
+          [ { port = 80; } ]
+          [ { port = 8080; } ]
+        ];
+      };
+    # A wrong value fails when its host is evaluated, even if nothing reads it.
+    test-unread-value-fails = {
+      expr =
+        (iglooOf [
+          (
+            { lib, ... }:
+            {
+              den.hosts.x86_64-linux.igloo = { };
+              den.attributes.servicePorts = {
+                description = "Network ports a service listens on";
+                type = lib.types.submodule {
+                  options.port = lib.mkOption { type = lib.types.port; };
+                };
+              };
+              den.aspects.igloo.servicePorts.port = "53";
+            }
+          )
+        ]).networking.hostName;
+      expectedError = throws "den\\.attributes\\.servicePorts\\.\"igloo at host=igloo,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # One entry that is itself a list, for a listOf type.
+    test-listof-nested-entry = {
+      expr = read "trustedHosts" (
+        listOfMistake (lib: lib.types.listOf lib.types.str)
+        ++ [
+          {
+            den.aspects.igloo.trustedHosts = lib.mkForce [
+              [
+                "iceberg"
+                "floe"
+              ]
+            ];
+          }
+        ]
+      );
+      expected = [
+        [
+          "iceberg"
+          "floe"
+        ]
+      ];
     };
     # Evolving a type: a new field with a default leaves old values valid.
     test-evolve-default = {

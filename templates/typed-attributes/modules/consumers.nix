@@ -1,5 +1,7 @@
-# The class modules that read the attributes. They can rely on every entry's
-# shape, because Den checked it where it was emitted, and on its defaults.
+# The class modules that read the attributes. Each gets an attribute's values
+# as a module argument named after it. Den checks every value against the
+# attribute's type as it's evaluated and fills in the type's defaults, so these
+# modules use the fields directly.
 { lib, ... }:
 {
   # Each host opens the ports of the services it runs.
@@ -31,8 +33,8 @@
       systemd.tmpfiles.rules = lib.concatMap rules persist;
     };
 
-  # Every backup target becomes a restic job. Two values naming the same
-  # target would define the same job twice, so they must not overlap.
+  # Every backup target becomes a restic job. The targets are merged with //,
+  # so if two values use the same name, the last one wins.
   den.aspects.backups.nixos =
     { backupTargets, ... }:
     {

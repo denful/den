@@ -171,7 +171,28 @@ in
       };
     };
 
-    # Both hosts build.
+    # The template's own nix-unit test (modules/type-tests.nix), run as is.
+    test-shipped-type-test = (fleet [ ]).flake.tests.servicePorts.test-rejects-a-string-port;
+
+    # A bad value fails as soon as its host is evaluated, even if nothing
+    # reads it there.
+    test-bad-value-fails-unread = {
+      expr =
+        (host [
+          {
+            den.aspects.igloo.servicePorts = {
+              service = "ntp";
+              port = "123";
+            };
+          }
+        ] "igloo").networking.hostName;
+      expectedError = {
+        type = "ThrownError";
+        msg = "den\\.attributes\\.servicePorts\\.\"igloo at host=igloo,system=x86_64-linux\"\\.port' is not of type";
+      };
+    };
+
+    # Both hosts' toplevels evaluate to derivations.
     test-builds = {
       expr = map (n: lib.isDerivation (host [ ] n).system.build.toplevel) [
         "igloo"
