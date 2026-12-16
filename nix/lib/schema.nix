@@ -26,10 +26,7 @@
 let
   lock = builtins.fromJSON (builtins.readFile ../../templates/ci/flake.lock);
   locked = lock.nodes.gen.locked;
-  genSrc = builtins.fetchTarball {
-    url = "https://github.com/${locked.owner}/${locked.repo}/archive/${locked.rev}.tar.gz";
-    sha256 = locked.narHash;
-  };
+  genSrc = import ./pinned-fetch.nix locked;
   # Two entry shapes for one roster: the flake publishes `lib.roster`, the
   # standalone root yields the roster directly. Dispatch on which channel
   # supplied it rather than probing the value, so a member that changes shape
