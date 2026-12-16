@@ -71,6 +71,15 @@ emitted for this attribute must have, as a module-system option type
 type works, including `submodule`, `listOf`, `attrsOf`, `either` and `nullOr`;
 Den evaluates the value as the definition of an option of that type.
 
+Both nixpkgs `lib.types` types and Gen types are accepted. A Gen type is one
+built with gen-merge, Gen's module library, for example
+`inputs.gen.lib.roster.merge.types.submodule { … }` from the
+[Gen hub](https://github.com/sini/gen). Den checks a nixpkgs type with nixpkgs'
+own merge, so its messages are nixpkgs' messages, and a Gen type with
+gen-merge, whose messages start with `gen-merge:`. Either way, the defaults
+are filled in, only the value's top level is forced, and errors name the same
+option path.
+
 Each value is validated when it's resolved with its producer's config. A value
 that doesn't fit fails, naming the aspect and scope it came from in the option
 path; a value that fits reaches its readers with the type's defaults filled in.
