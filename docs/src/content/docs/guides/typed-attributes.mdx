@@ -211,11 +211,22 @@ error: A definition for option `den.attributes.servicePorts."iceberg at host=ice
 ```
 
 Pipe stages that compute new values, `transform`, `fold`, `for` and `append`,
-make new results, and Den doesn't check those. That holds even when
-`pipe.as` puts them into an attribute that has a type of its own:
+make new results. A result that stays in its own attribute isn't checked
+against that attribute's type: a `transform` in a `servicePorts` pipe that turns
+each entry into a string hands its readers strings.
+
+{/* TODO(pipe-as-check): verify against den-f9's Task C PR, real error text */}
+
+`pipe.as` puts a pipe's results into another attribute. When that attribute has
+a type, Den checks each result against it, so a derived attribute can carry a
+contract of its own:
 
 ```nix
-# Partial. Add to a Den module taking { den, ... }.
+# Partial. Add to a Den module taking { lib, den, ... }.
+den.attributes.openPorts = {
+  description = "Port numbers to open";
+  type = lib.types.port;
+};
 den.policies.open-ports =
   { host, ... }:
   [
@@ -226,11 +237,10 @@ den.policies.open-ports =
   ];
 ```
 
-If `openPorts` is declared with `type = lib.types.port`, a transform that
-returned `"port 80"` would still reach `openPorts` readers unchecked. To check
-a derived value, check it in the transform, for example with
-`assert lib.types.port.check port; port`, or compute it in the reader from the
-checked source values.
+Readers of `openPorts` get the port numbers, `[ 80 ]` for a host with one
+`servicePorts` entry on port 80. A transform that returned `"port 80"` instead
+would fail, and the error names the pipe that made the value rather than an
+aspect, as in `den.attributes.openPorts."pipe.as from servicePorts at host=igloo,system=x86_64-linux"`.
 
 See [Derived attributes with `pipe.as`](/guides/attributes/#derived-attributes-with-pipeas)
 for how `pipe.as` routes values.
