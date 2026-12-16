@@ -67,9 +67,35 @@ An attribute can be declared by its description alone:
 
 `den.attributes.<name>.type` (optional, default `null`) is the type every value
 emitted for this attribute must have, as a module-system option type
-(`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, ...). Any option
-type works, including `submodule`, `listOf`, `attrsOf`, `either` and `nullOr`;
-Den evaluates the value as the definition of an option of that type.
+(`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, ...). It can be a
+nixpkgs `lib.types` option type or a Gen type, including `submodule`, `listOf`,
+`attrsOf`, `either` and `nullOr`; Den evaluates the value as the definition of an
+option of that type.
+
+A Gen type is one built with gen-merge, Gen's module library, for example
+`inputs.gen.lib.roster.merge.types.submodule { … }` from the
+[Gen hub](https://github.com/sini/gen). Den evaluates a value through one of two
+paths, chosen by the type:
+
+- a nixpkgs type goes through nixpkgs' own merge (`lib.mergeDefinitions`), as
+  it always has, so its errors are nixpkgs' messages;
+- a Gen type goes through gen-merge's module evaluation, so its errors are
+  gen-merge's messages. Some carry a `gen-merge:` prefix and some don't; an
+  unknown submodule field, for example, reads "The option `…` does not exist".
+
+On both paths the value is evaluated as the definition of an option at
+`den.attributes.<name>."<aspect> at <scope>"`, so errors name that path, and
+Den then forces the value's top-level fields.
+
+A type means the same thing here as in an entity schema. A field such as
+`den.schema.user.options.home` and a Den attribute with the same type, nixpkgs
+or Gen, take the same data to the same value, fill in the same defaults and
+refuse the same bad value. What differs is what gets checked: a schema field
+checks the entity field, and its errors name the entity's option path, while an
+attribute type checks each contribution on its own, and its errors name the
+aspect and scope that emitted it. Shared input such as `den.users.<name>` isn't
+typed by itself: the field's type applies to the user each host instantiates
+from it.
 
 Each value is validated when it's resolved with its producer's config. A value
 that doesn't fit fails, naming the aspect and scope it came from in the option
