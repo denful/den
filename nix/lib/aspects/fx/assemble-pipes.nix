@@ -80,15 +80,35 @@ let
     else
       builtins.addErrorContext "while checking den.attributes.${pipeName} value from ${where}" (
         let
+          loc = [
+            "den"
+            "attributes"
+            pipeName
+            where
+          ];
+          gm = den.lib.schema.__gen.merge;
+          # The source is part of the option path, so every type error, a
+          # missing field's included, names where the value came from. A gen
+          # type folds through gen-merge over a one-option tree; a nixpkgs type
+          # keeps nixpkgs' own fold, which costs less and keeps its messages.
+          isGenType = t ? __typeSelf || t ? typeMergeRel;
           merged =
-            # The source is part of the option path, so every type error, a
-            # missing field's included, names where the value came from.
-            (lib.mergeDefinitions [ "den" "attributes" pipeName where ] t [
-              {
-                file = where;
-                value = v;
-              }
-            ]).mergedValue;
+            if isGenType then
+              lib.attrByPath loc null
+                (gm.evalModuleTree { } [
+                  (lib.setAttrByPath ([ "options" ] ++ loc) (gm.mkOption { type = t; }))
+                  {
+                    _file = where;
+                    config = lib.setAttrByPath loc v;
+                  }
+                ]).config
+            else
+              (lib.mergeDefinitions loc t [
+                {
+                  file = where;
+                  value = v;
+                }
+              ]).mergedValue;
         in
         if builtins.isAttrs merged then
           lib.foldl' (acc: k: builtins.seq merged.${k} acc) merged (builtins.attrNames merged)
