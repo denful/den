@@ -161,6 +161,39 @@ in
       }
     );
 
+    # A declaration shows users its own fields only, under either name.
+    test-declaration-fields-only = denTest (
+      { den, ... }:
+      {
+        den.attributes.p = "probe";
+        den.quirks.q.description = "probe";
+        expr = map builtins.attrNames [
+          den.attributes.p
+          den.quirks.q
+        ];
+        expected = lib.replicate 2 [
+          "description"
+          "name"
+          "type"
+        ];
+      }
+    );
+
+    test-declaration-unknown-field = denTest (
+      { den, ... }:
+      {
+        den.attributes.p = {
+          description = "probe";
+          tpye = null;
+        };
+        expr = den.attributes.p.description;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: den\\.attributes\\.p has no field `tpye`; a Den attribute declaration takes `description` and `type`\\.";
+        };
+      }
+    );
+
     test-quirks-collision-with-class = denTest (
       { den, ... }:
       {
