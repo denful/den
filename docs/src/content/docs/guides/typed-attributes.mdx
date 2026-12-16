@@ -404,7 +404,10 @@ strings. `pipe.as` puts the computed values into another attribute instead:
 
 ```nix
 # Partial. Add to a Den module taking { lib, den, ... }.
-den.attributes.openPorts = "Port numbers to open";
+den.attributes.openPorts = {
+  description = "Port numbers to open";
+  type = lib.types.port;
+};
 den.policies.open-ports =
   {
     host,
@@ -423,27 +426,26 @@ den.schema.host.includes = [ den.policies.open-ports ];
 `den.schema.host.includes` is a list, and lists from different modules merge,
 so this adds the policy next to `fleet-ports` rather than replacing it. Readers
 of `openPorts` get the port numbers: `[ 80 ]` for a host with one
-`servicePorts` entry on port 80 and only this policy shaping it. For what happens when the target attribute
-has a type, see [Typed values](/reference/attributes/#typed-values) and
-[Derived attributes with `pipe.as`](/guides/attributes/#derived-attributes-with-pipeas).
+`servicePorts` entry on port 80 and only this policy shaping it.
 
-{/*
-TODO(pipe-as-check): show once den-f9's Task C (feat/pipe-as-typed, cleared at
-den 8396fbeb) has merged, with passing positive and negative cells on this base,
-and quote the error from a run on that merged head. Settled behaviour, as the
-reference words it: values pipe.as delivers into a typed attribute are "checked
-against the target's type, the same way as emitted values, with the target type's
-defaults filled in. A delivered value that reads `config` is checked when its
-reader resolves it, after any stages it passed through." The label names the
-pipe: den.attributes.openPorts."pipe.as from servicePorts at host=igloo,…",
-followed by the field for a submodule target (e.g. `.port`); a scalar target such
-as lib.types.port has no field segment, so check the real label for this example.
-Draft: "When that attribute has a type, Den checks each delivered value against
-it, the same way as emitted values, and fills in its defaults, so a derived
-attribute can carry a contract of its own. A transform that returned "port 80"
-instead would fail, and the error names the pipe that made the value rather than
-an aspect: <real error>."
-*/}
+Because `openPorts` has a type, Den checks each value `pipe.as` delivers into
+it, the same way as emitted values, and fills in the type's defaults, so a
+derived attribute carries a contract of its own. If the transform returned
+`"port ${toString s.port}"` instead, reading `openPorts` would fail, and the
+error names the pipe that made the value rather than an aspect:
+
+```text
+… while checking den.attributes.openPorts value from pipe.as from servicePorts at host=igloo,system=x86_64-linux
+
+error: A definition for option `den.attributes.openPorts."pipe.as from servicePorts at host=igloo,system=x86_64-linux"' is not of type `16 bit unsigned integer; between 0 and 65535 (both inclusive)'. Definition values:
+- In `pipe.as from servicePorts at host=igloo,system=x86_64-linux': "port 80"
+```
+
+`openPorts` is a plain port, so the path ends at the quoted segment; with a
+submodule target it would go on to name the field. A delivered value that reads
+`config` is checked when its reader resolves it, after any stages it passed
+through. See [Derived attributes with `pipe.as`](/guides/attributes/#derived-attributes-with-pipeas)
+for how `pipe.as` routes values.
 
 ## Reading the errors
 

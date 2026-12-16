@@ -323,12 +323,19 @@ let
 
   # "Sharing typed values across hosts": the printed pipe.as policy.
   derived =
-    derive: transformed:
+    {
+      derive,
+      transformed ? false,
+      openPortsType ? lib: lib.types.port,
+    }:
     read (if transformed then "servicePorts" else "openPorts") (bareModules [
       (
         { lib, den, ... }:
         {
-          den.attributes.openPorts = "Port numbers to open";
+          den.attributes.openPorts = {
+            description = "Port numbers to open";
+            type = openPortsType lib;
+          };
           den.policies.open-ports =
             {
               host,
@@ -953,12 +960,57 @@ in
     };
     # pipe.as: the printed policy's result.
     test-derived-ports = {
-      expr = derived (s: s.port) false;
+      expr = derived { derive = s: s.port; };
       expected = [ 80 ];
+    };
+    # pipe.as into a typed target: a value that doesn't fit is refused, and the
+    # error names the pipe.
+    test-derived-typed-refused = {
+      expr = derived { derive = s: "port ${toString s.port}"; };
+      expectedError = throws "den\\.attributes\\.openPorts\\.\"pipe\\.as from servicePorts at host=igloo,system=x86_64-linux\"' is not of type `16 bit unsigned integer";
+    };
+    # With a submodule target, the path goes on to name the field.
+    test-derived-typed-submodule-field = {
+      expr = derived {
+        derive = s: { port = "port ${toString s.port}"; };
+        openPortsType =
+          lib:
+          lib.types.submodule {
+            options.port = lib.mkOption { type = lib.types.port; };
+          };
+      };
+      expectedError = throws "den\\.attributes\\.openPorts\\.\"pipe\\.as from servicePorts at host=igloo,system=x86_64-linux\"\\.port' is not of type";
+    };
+    # pipe.as into a typed target fills in the target type's defaults.
+    test-derived-typed-defaults = {
+      expr = derived {
+        derive = s: { inherit (s) port; };
+        openPortsType =
+          lib:
+          lib.types.submodule {
+            options.port = lib.mkOption { type = lib.types.port; };
+            options.protocol = lib.mkOption {
+              type = lib.types.enum [
+                "tcp"
+                "udp"
+              ];
+              default = "tcp";
+            };
+          };
+      };
+      expected = [
+        {
+          port = 80;
+          protocol = "tcp";
+        }
+      ];
     };
     # A transform in a pipe without pipe.as isn't checked.
     test-transform-own-attribute-unchecked = {
-      expr = derived (s: "port ${toString s.port}") true;
+      expr = derived {
+        derive = s: "port ${toString s.port}";
+        transformed = true;
+      };
       expected = [ "port 80" ];
     };
 
