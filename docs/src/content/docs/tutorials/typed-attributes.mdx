@@ -1,0 +1,193 @@
+---
+title: "Typed attributes"
+description: A two-host fleet that shares service ports, persisted paths and backup targets through typed Den attributes.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Den attributes (`den.attributes`) are named values that aspects can emit for
+other parts of your configuration to use. This template builds a small fleet in
+which three typed Den attributes carry the data that services, hosts and users
+need to share:
+
+- **`servicePorts`**: each service lists the ports it listens on. Every host
+  opens the ports of the services it runs, and lists every service in the fleet.
+- **`persist`**: services, hosts and users list the directories and files that
+  must survive a reboot. Each host turns them into rules that create the paths
+  under `/persist`.
+- **`backupTargets`**: services, hosts and users name backup jobs and the paths
+  each one saves. Each host runs a [restic](https://restic.net/) job for every
+  target.
+
+Each attribute has a type, so Den checks every value where it's emitted and
+fills in the type's defaults. The [Typed attributes](/guides/typed-attributes/)
+guide explains the ideas this template uses.
+
+## Create a project
+
+<Steps>
+
+1. **Copy the template**
+
+   ```sh title="Terminal"
+   mkdir my-fleet && cd my-fleet
+   nix flake init -t github:denful/den#typed-attributes
+   git init && git add -A
+   nix flake update den
+   ```
+
+   Flakes only see files that Git tracks, so `git add` each new file you
+   create. The last line moves the template to the latest Den.
+
+2. **Check what the hosts get**
+
+   ```sh title="Terminal"
+   nix eval .#nixosConfigurations.igloo.config.networking.firewall.allowedTCPPorts
+   ```
+
+   You should see the ports of the web server and the database on `igloo`:
+
+   ```text nocopy
+   [ 80 443 5432 ]
+   ```
+
+</Steps>
+
+<Aside type="caution">
+The hosts use a placeholder root filesystem and turn GRUB off, so that they
+build anywhere. Replace those lines in `modules/hosts.nix` with your machines'
+real filesystem and boot settings before you switch to one.
+</Aside>
+
+## The fleet
+
+`modules/den.nix` declares two hosts, each with one user, and gives every host
+the four aspects that read the attributes:
+
+| Host | User | Runs |
+|---|---|---|
+| `igloo` | `tux` | `web` (nginx) and `postgres` |
+| `iceberg` | `alice` | `dns` (unbound) |
+
+## The attributes
+
+`modules/attributes.nix` declares the three attributes and their types.
+
+`servicePorts` is a submodule. Every entry names its service and port, and
+`protocol` is `"tcp"` unless the entry says otherwise. `lib.types.port` rejects
+anything that isn't a number from 0 to 65535, and the `enum` rejects any
+protocol but `"tcp"` and `"udp"`.
+
+`persist` is a submodule whose fields all have defaults. `user` is
+`lib.types.nullOr lib.types.str`: `null`, the default, means system paths, and a
+login name means paths under that user's home.
+
+`backupTargets` is an `attrsOf` submodule, so each value names its jobs:
+`backupTargets.postgres = { paths = [ … ]; keepDaily = 14; };`. `keepDaily`
+defaults to `7`.
+
+## Who emits what
+
+The aspects in `modules/services.nix`, `modules/hosts.nix` and
+`modules/users.nix` emit values next to their ordinary configuration:
+
+- `web` lists two ports, 80 and 443, and persists `/var/www`.
+- `postgres` lists one port, persists its data directory and names a
+  `postgres` backup that keeps 14 daily snapshots.
+- `dns` lists port 53 twice, once for UDP and once for TCP.
+- `igloo` and `iceberg` persist `/etc/machine-id`, and `iceberg` backs up
+  `/etc/nixos`.
+- `tux` and `alice` persist paths in their homes. Their values are functions of
+  the user, so `user.userName` gives the login name. `tux` also backs up their
+  projects.
+
+A list emission, like `web`'s two ports, adds one entry per element. The type
+describes one entry.
+
+## How the values move
+
+`modules/fleet.nix` says where values go:
+
+- Every host collects every host's `servicePorts` with `pipe.collectAll`, and
+  `pipe.withProvenance` tags each entry with the host it came from.
+- Every host takes its users' `persist` and `backupTargets` values through the
+  [`user-attributes`](/reference/batteries/user-attributes/) battery.
+
+Den checks each value where it was emitted, before it moves, so an error always
+names the aspect and scope that produced it.
+
+## What the hosts get
+
+`modules/consumers.nix` holds the class modules that read the attributes. They
+use each entry's fields directly, without `or` fallbacks or checks, because
+Den has already checked the shape and filled in the defaults.
+
+- **`firewall`** opens the ports of the entries that came from the host itself.
+  `igloo` opens TCP ports 80, 443 and 5432. `iceberg` opens port 53 for TCP and
+  for UDP.
+- **`service-directory`** writes `/etc/services.json` on every host, listing all
+  five services with the host that runs them.
+- **`persistence`** turns `persist` entries into tmpfiles rules:
+
+  ```sh title="Terminal"
+  nix eval --json .#nixosConfigurations.iceberg.config.systemd.tmpfiles.rules \
+    --apply 'builtins.filter (r: builtins.match ".* /persist/.*" r != null)'
+  ```
+
+  ```json nocopy
+  ["f /persist/etc/machine-id 0600 root root -","d /persist/home/alice/.ssh 0755 alice users -"]
+  ```
+
+- **`backups`** merges the `backupTargets` entries and defines a restic job for
+  each:
+
+  ```sh title="Terminal"
+  nix eval --json .#nixosConfigurations.igloo.config.services.restic.backups \
+    --apply 'builtins.mapAttrs (_: job: job.pruneOpts)'
+  ```
+
+  ```json nocopy
+  {"postgres":["--keep-daily 14"],"tux-projects":["--keep-daily 7"]}
+  ```
+
+## See a type error
+
+`modules/show-type-error.nix` defines a `dns-over-tls` aspect whose port is the
+string `"853"`, and includes it on `iceberg` only when
+`typedAttributesDemo.showTypeError` is on. Turn it on in a new module:
+
+```nix title="modules/local.nix"
+{ typedAttributesDemo.showTypeError = true; }
+```
+
+Then add the file and evaluate `iceberg`:
+
+```sh title="Terminal"
+git add modules/local.nix
+nix eval .#nixosConfigurations.iceberg.config.system.build.toplevel.drvPath
+```
+
+The evaluation fails. The end of the message names the attribute, the aspect
+that emitted the bad value and its scope, the field and the value:
+
+```text nocopy
+… while checking den.attributes.servicePorts value from dns-over-tls at host=iceberg,system=x86_64-linux
+
+… while evaluating the option `den.attributes.servicePorts."dns-over-tls at host=iceberg,system=x86_64-linux".port':
+
+error: A definition for option `den.attributes.servicePorts."dns-over-tls at host=iceberg,system=x86_64-linux".port' is not of type `16 bit unsigned integer; between 0 and 65535 (both inclusive)'. Definition values:
+- In `dns-over-tls at host=iceberg,system=x86_64-linux': "853"
+```
+
+Change the port to the number `853`, or delete `modules/local.nix`, and the
+evaluation succeeds. [Reading the errors](/guides/typed-attributes/#reading-the-errors)
+explains each part of the message.
+
+## Next steps
+
+- Add a service: write an aspect that configures it and emits `servicePorts`,
+  `persist` and `backupTargets`, and include it on a host.
+- Change a type, and see which producers it breaks:
+  [Evolving a type](/guides/typed-attributes/#evolving-a-type).
+- [Using attributes and pipes](/guides/attributes/) covers the pipe stages that
+  move values between scopes.
