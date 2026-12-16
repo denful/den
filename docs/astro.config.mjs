@@ -124,6 +124,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Attributes and pipes', slug: 'explanation/attributes-and-pipes' },
 						{ label: 'Using attributes and pipes', slug: 'guides/attributes' },
+						{ label: 'Typed attributes', slug: 'guides/typed-attributes' },
 						{ label: 'Cross-scope pipes', slug: 'guides/cross-scope-pipes' },
 						{ label: 'Attribute recipes', slug: 'guides/attribute-recipes' },
 					],
@@ -169,6 +170,7 @@ export default defineConfig({
 						{ label: 'No-flake template', slug: 'tutorials/noflake' },
 						{ label: 'MicroVM', slug: 'tutorials/microvm' },
 						{ label: 'Flake-parts modules', slug: 'tutorials/flake-parts-modules' },
+						{ label: 'Typed attributes', slug: 'tutorials/typed-attributes' },
 						{ label: 'NVF standalone', slug: 'tutorials/nvf-standalone' },
 					],
 				},
