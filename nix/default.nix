@@ -23,6 +23,8 @@ let
     nvf-standalone.description = "Standalone NVF";
     flake-parts-modules.path = ../templates/flake-parts-modules;
     flake-parts-modules.description = "flake-parts classes";
+    typed-attributes.path = ../templates/typed-attributes;
+    typed-attributes.description = "Typed Den attributes across a small fleet";
     ci.path = ../templates/ci;
     ci.description = "Feature Tests";
     bogus.path = ../templates/bogus;

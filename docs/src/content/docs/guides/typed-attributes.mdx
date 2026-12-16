@@ -1,0 +1,619 @@
+---
+title: "Typed attributes"
+description: Give a Den attribute a type, so Den checks every value against it as it's evaluated, fills in defaults and reports the aspect that emitted a wrong value.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Den attributes (`den.attributes`) are named values that aspects can emit for
+other parts of your configuration to use. On this page, *attribute* means a Den
+attribute, not a key of a Nix attribute set.
+
+This guide shows how to give an attribute a type, which shapes to choose, how
+defaults and normalisation work, how typed values move between hosts, how to
+read the errors, and how to change a type without breaking the aspects that
+already emit values. The [typed attributes tutorial](/tutorials/typed-attributes/)
+puts all of it together in a small fleet you can run.
+
+The modules below go in a flake whose outputs load every file under `modules/`,
+for example with import-tree, as the
+[minimal template](/tutorials/minimal/) does, and import
+`inputs.den.flakeModule`. You can `nix eval` the options they set. Building a
+host also needs its real boot and file-system settings, which the examples
+leave out.
+
+## Add a typed attribute to your config
+
+1. **Declare** it, with a type: `den.attributes.servicePorts = { description = "…"; type = …; };`.
+2. **Emit** values from [aspects](/explanation/aspects/): set
+   `den.aspects.<aspect>.servicePorts = …;`, next to the aspect's `nixos` or
+   other class settings.
+3. **Include** each emitting aspect on the hosts that should get its values,
+   with `den.aspects.<host>.includes` (or share values between hosts with a
+   policy, [below](#sharing-typed-values-across-hosts)).
+4. **Read** the values in a [class module](/explanation/class-modules/) that
+   takes an argument named after the attribute, `{ servicePorts, ... }:`, and
+   is itself included on the host.
+5. **Check** an option the reader sets, for example
+   `nix eval .#nixosConfigurations.igloo.config.networking.firewall.allowedTCPPorts`.
+
+The next two sections do this for a firewall.
+
+## Why give an attribute a type
+
+An attribute connects two kinds of code that are usually written apart. Its
+producers are aspects that emit values, such as a web server listing the ports
+it listens on. Its readers are class modules that turn the values into
+configuration, such as a firewall. Without a type, the only description of what
+a value should look like is the reader's code. A producer that writes
+`prot = "udp"` instead of `protocol = "udp"`, or a port as the string `"53"`,
+fails later inside the reader, in an error about the reader's code.
+
+A type makes the contract explicit. Den checks values against it as they're
+evaluated and reports the aspect that emitted a value that doesn't fit, the
+*scope* it was emitted in and the field that's wrong. Den resolves each host,
+user and home in its own scope: `host=igloo,system=x86_64-linux` is the scope
+of the host `igloo` on the `x86_64-linux` system, and a user's scope adds
+`user=tux` (see [Scope](/reference/glossary/#scope)). A reader can then rely on
+the shape and on the type's defaults.
+
+## Declare a type
+
+Set `den.attributes.<name>.type` to a nixpkgs `lib.types` option type. Den checks
+each emitted value against it and fills in any type defaults; your class module
+reads the collected values.
+
+```nix title="modules/firewall.nix"
+{ lib, den, ... }:
+{
+  den.hosts.x86_64-linux.igloo = { };
+
+  den.attributes.servicePorts = {
+    description = "Network ports a service listens on";
+    type = lib.types.submodule {
+      options.service = lib.mkOption { type = lib.types.str; };
+      options.port = lib.mkOption { type = lib.types.port; };
+      options.protocol = lib.mkOption {
+        type = lib.types.enum [
+          "tcp"
+          "udp"
+        ];
+        default = "tcp";
+      };
+    };
+  };
+
+  den.aspects.web.servicePorts = [
+    {
+      service = "http";
+      port = 80;
+    }
+    {
+      service = "https";
+      port = 443;
+    }
+  ];
+  den.aspects.dns.servicePorts = {
+    service = "dns";
+    port = 53;
+    protocol = "udp";
+  };
+
+  den.aspects.firewall.nixos =
+    { servicePorts, ... }:
+    let
+      portsFor = protocol: map (s: s.port) (lib.filter (s: s.protocol == protocol) servicePorts);
+    in
+    {
+      networking.firewall.allowedTCPPorts = portsFor "tcp";
+      networking.firewall.allowedUDPPorts = portsFor "udp";
+    };
+
+  den.aspects.igloo.includes = [
+    den.aspects.web
+    den.aspects.dns
+    den.aspects.firewall
+  ];
+}
+```
+
+`web` and `dns` *emit* `servicePorts` values by setting a `servicePorts` key
+next to their other settings. The `firewall` class module *reads* them: Den
+passes it an argument named after the attribute. (It isn't a `specialArgs`
+entry; only class modules of aspects Den resolves get it.)
+
+The reader gets a list of entries, the attribute's *pool*, collected from the
+host's own value (one emitted on the host's own aspect, such as
+`den.aspects.igloo.servicePorts`) and from the aspects it includes. In a local
+example like this one, with no policy moving values, the host's own value comes
+first, then each included aspect in `includes` order. On `igloo` the pool holds
+three entries, each with `protocol` filled in, so `allowedTCPPorts` is
+`[ 80 443 ]` and `allowedUDPPorts` is `[ 53 ]`.
+
+- An aspect that no host includes adds nothing to any pool, and Den never
+  evaluates or checks its values.
+- An aspect included on two hosts adds its values to each host's own pool.
+- When nothing emits a value, the reader gets `[ ]`.
+- Den keeps every entry, duplicates included: two aspects that both emit the
+  same value give the reader two equal entries.
+
+An attribute declared with a description alone has no type, and its values
+aren't checked: `den.attributes.notes = "Free-form notes";` is the same as
+`den.attributes.notes = { description = "Free-form notes"; type = null; };`.
+
+## The type describes one entry
+
+A producer that emits a list adds each element to the pool as a separate
+entry, and a producer that emits anything else adds one entry. Den checks each
+entry against the type, so `type` is the type of one entry, not of the whole
+pool. Above, `web` emits a list of two entries and `dns` emits one.
+
+That makes `listOf` a common mistake:
+
+```nix
+# Partial. Add to a Den module taking { lib, ... }.
+den.attributes.trustedHosts = {
+  description = "Hosts this machine trusts";
+  type = lib.types.listOf lib.types.str; # wrong: this is the type of the whole pool
+};
+den.aspects.igloo.trustedHosts = [
+  "iceberg"
+  "floe"
+];
+```
+
+Each element is checked on its own, and `"iceberg"` is not a list:
+
+```text
+… while checking den.attributes.trustedHosts value from igloo at host=igloo,system=x86_64-linux
+
+error: A definition for option `den.attributes.trustedHosts."igloo at host=igloo,system=x86_64-linux"' is not of type `list of string'. TypeError: Definition values:
+- In `igloo at host=igloo,system=x86_64-linux': "iceberg"
+```
+
+Declare the type of one entry, `lib.types.str`, and the reader gets
+`[ "iceberg" "floe" ]`. Use `listOf` only when one entry is itself a list. To
+emit one such entry, wrap it in another list:
+`den.aspects.igloo.trustedHosts = [ [ "iceberg" "floe" ] ];` gives the reader
+`[ [ "iceberg" "floe" ] ]`.
+
+## Shape patterns
+
+Use a nixpkgs `lib.types` option type. These are the ones attributes use most.
+
+| Type | One entry | Use it for |
+|---|---|---|
+| `lib.types.str`, `int`, `port`, `bool` | `"ssh"`, `22` | Plain values; a list emission adds several. |
+| `lib.types.enum [ "tcp" "udp" ]` | `"udp"` | A fixed set of choices. Anything else fails, naming the choices. |
+| `lib.types.submodule { options = …; }` | `{ port = 53; }` | Records with named fields and defaults. The most common shape. |
+| `lib.types.attrsOf (lib.types.submodule …)` | `{ postgres.paths = [ … ]; }` | Named entries, where the name matters to the reader. |
+| `lib.types.nullOr t` | `null` or a `t` | Inside a submodule, a field that may be unset. As the entry type, emitting `null` adds a `null` entry that the reader has to skip. |
+| `lib.types.either a b` | an `a` or a `b` | Two accepted forms. Prefer `coercedTo` (below) so the reader sees one. |
+
+`attrsOf` gives one attribute set per emission, so the reader merges them
+itself. With two producers emitting `{ postgres.paths = [ "/var/lib/postgresql" ]; }`
+and `{ etc = { paths = [ "/etc/nixos" ]; keepDaily = 30; }; }` against a
+submodule whose `keepDaily` defaults to `7`, the reader gets:
+
+```nix
+[
+  { postgres = { paths = [ "/var/lib/postgresql" ]; keepDaily = 7; }; }
+  { etc = { paths = [ "/etc/nixos" ]; keepDaily = 30; }; }
+]
+```
+
+`lib.mergeAttrsList` turns that into one set. If two producers use the same
+name, the one later in the pool wins, so check for duplicates in the reader
+when that matters.
+
+A value can also be a function of where it's emitted. A
+[parametric](/explanation/parametric/) value takes the host or user it's
+emitted for:
+
+```nix
+# Partial. Add to a Den module.
+den.aspects.web.servicePorts =
+  { host, ... }:
+  {
+    service = "http";
+    port = if host.name == "igloo" then 80 else 8080;
+  };
+```
+
+Included on `igloo` and `iceberg`, it gives `igloo` port 80 and `iceberg` port
+8080. Den checks the value it returns, for each host.
+
+## Defaults and normalisation
+
+A submodule's option defaults fill in for every value that leaves them out, as
+`protocol` does above.
+
+To accept a short form, normalise it with `lib.types.coercedTo`. This
+declaration replaces the `servicePorts` declaration above. It lets a producer
+write a bare port number, and the reader always gets a full entry:
+
+```nix
+# Partial. Add to a Den module taking { lib, ... }.
+den.attributes.servicePorts =
+  let
+    portEntry = lib.types.submodule {
+      options.service = lib.mkOption { type = lib.types.str; };
+      options.port = lib.mkOption { type = lib.types.port; };
+      options.protocol = lib.mkOption {
+        type = lib.types.enum [
+          "tcp"
+          "udp"
+        ];
+        default = "tcp";
+      };
+    };
+  in
+  {
+    description = "Network ports a service listens on";
+    type = lib.types.coercedTo lib.types.port (port: {
+      service = "port-${toString port}";
+      inherit port;
+    }) portEntry;
+  };
+```
+
+`den.aspects.ssh.servicePorts = [ 22 { service = "mosh"; port = 60001; protocol = "udp"; } ];`
+reaches the reader as `{ service = "port-22"; port = 22; protocol = "tcp"; }`
+and `{ service = "mosh"; port = 60001; protocol = "udp"; }`.
+
+## Sharing typed values across hosts
+
+So far each host reads only the values of the aspects it includes. To share
+values between hosts, a [policy](/explanation/policies/) returns a
+[pipe](/explanation/attributes-and-pipes/) that moves them. This module
+replaces `modules/firewall.nix` with a two-host version: `igloo` includes the
+`web` aspect, which declares its ports, `iceberg` includes `dns`, and every host
+collects every host's ports. (The aspects only emit ports here; they don't
+configure the services themselves.)
+
+```nix title="modules/firewall.nix"
+{ lib, den, ... }:
+let
+  inherit (den.lib.policy) pipe;
+in
+{
+  den.hosts.x86_64-linux.igloo = { };
+  den.hosts.x86_64-linux.iceberg = { };
+
+  den.attributes.servicePorts = {
+    description = "Network ports a service listens on";
+    type = lib.types.submodule {
+      options.service = lib.mkOption { type = lib.types.str; };
+      options.port = lib.mkOption { type = lib.types.port; };
+      options.protocol = lib.mkOption {
+        type = lib.types.enum [
+          "tcp"
+          "udp"
+        ];
+        default = "tcp";
+      };
+    };
+  };
+
+  den.aspects.web.servicePorts = [
+    {
+      service = "http";
+      port = 80;
+    }
+    {
+      service = "https";
+      port = 443;
+    }
+  ];
+  den.aspects.dns.servicePorts = {
+    service = "dns";
+    port = 53;
+    protocol = "udp";
+  };
+
+  # Every host collects every host's servicePorts, each tagged with its source.
+  den.policies.fleet-ports =
+    {
+      host,
+      user ? null,
+      ...
+    }:
+    lib.optional (user == null) (
+      pipe.from "servicePorts" [
+        (pipe.collectAll ({ host, ... }: true))
+        pipe.withProvenance
+      ]
+    );
+  den.schema.host.includes = [ den.policies.fleet-ports ];
+
+  # Each host opens only the ports of its own services.
+  den.aspects.firewall.nixos =
+    { host, servicePorts, ... }:
+    let
+      own = map (entry: entry.value) (
+        lib.filter (entry: entry.source.host.name == host.name) servicePorts
+      );
+      portsFor = protocol: map (s: s.port) (lib.filter (s: s.protocol == protocol) own);
+    in
+    {
+      networking.firewall.allowedTCPPorts = portsFor "tcp";
+      networking.firewall.allowedUDPPorts = portsFor "udp";
+    };
+
+  den.aspects.igloo.includes = [
+    den.aspects.web
+    den.aspects.firewall
+  ];
+  den.aspects.iceberg.includes = [
+    den.aspects.dns
+    den.aspects.firewall
+  ];
+}
+```
+
+- `den.schema.host.includes` adds the policy to every host. The policy runs at
+  each host, and the `user == null` check keeps its pipe in the host's own
+  scope rather than its users' scopes (see
+  [Where a policy reaches](/explanation/policy-activation/#where-a-policy-reaches-and-how-often-it-fires)).
+- `pipe.from "servicePorts" [ … ]` names the attribute whose pool the pipe
+  shapes, and lists its stages.
+- `pipe.collectAll ({ host, ... }: true)` adds to each host's pool the values
+  of every scope the predicate matches. Den calls the predicate once per
+  candidate scope, with that scope's context; taking `{ host, ... }` limits it
+  to host scopes, and `true` accepts every host. The collecting host's own
+  values are already in its pool and aren't added again, so `igloo` holds its
+  two entries once, plus `iceberg`'s. To collect only some hosts, test the
+  host: with `den.hosts.x86_64-linux.iceberg.public = true;`, the predicate
+  `({ host, ... }: host.public or false)` collects `iceberg` and skips the
+  others.
+- `pipe.withProvenance` wraps each entry as `{ value; source; }`: `value` is the
+  typed entry, with defaults filled in, and `source` is the scope it came from,
+  so `source.host.name` is the host that emitted it.
+- The `firewall` reader keeps the entries whose source is its own host, and
+  reads the fields of their `value`.
+
+On `igloo`, `servicePorts` holds three entries: the `http` and `https` entries
+with `source.host.name == "igloo"`, and the `dns` entry with
+`source.host.name == "iceberg"`. `igloo` opens TCP ports 80 and 443, and
+`iceberg` opens UDP port 53.
+
+A value is checked in the scope that emitted it, so an error names its real
+source. If `dns` emits `{ service = "dns"; port = "53"; }`, evaluating either
+host fails, and the error names `dns` in `iceberg`'s scope:
+
+```text
+… while checking den.attributes.servicePorts value from dns at host=iceberg,system=x86_64-linux
+
+… while evaluating the option `den.attributes.servicePorts."dns at host=iceberg,system=x86_64-linux".port':
+
+error: A definition for option `den.attributes.servicePorts."dns at host=iceberg,system=x86_64-linux".port' is not of type `16 bit unsigned integer; between 0 and 65535 (both inclusive)'. Definition values:
+- In `dns at host=iceberg,system=x86_64-linux': "53"
+```
+
+[Cross-scope pipes](/guides/cross-scope-pipes/) covers the other ways values
+move, such as a user exposing values to its host.
+
+Pipe stages can compute values:
+[`transform`](/reference/attributes/#pipetransform-fn),
+[`fold`](/reference/attributes/#pipefold-fn-init),
+[`for`](/reference/attributes/#pipefor-fn) and
+[`append`](/reference/attributes/#pipeappend-value) replace or add entries. In a pipe without `pipe.as`, the computed values stay in the
+same attribute, and Den doesn't check them against its type: a `transform` in
+a `servicePorts` pipe that turns each entry into a string hands its readers
+strings. `pipe.as` puts the computed values into another attribute instead:
+
+```nix
+# Partial. Add to a Den module taking { lib, den, ... }.
+den.attributes.openPorts = "Port numbers to open";
+den.policies.open-ports =
+  {
+    host,
+    user ? null,
+    ...
+  }:
+  lib.optional (user == null) (
+    den.lib.policy.pipe.from "servicePorts" [
+      (den.lib.policy.pipe.transform (s: s.port))
+      (den.lib.policy.pipe.as "openPorts")
+    ]
+  );
+den.schema.host.includes = [ den.policies.open-ports ];
+```
+
+`den.schema.host.includes` is a list, and lists from different modules merge,
+so this adds the policy next to `fleet-ports` rather than replacing it. Readers
+of `openPorts` get the port numbers: `[ 80 ]` for a host with one
+`servicePorts` entry on port 80 and only this policy shaping it. For what happens when the target attribute
+has a type, see [Typed values](/reference/attributes/#typed-values) and
+[Derived attributes with `pipe.as`](/guides/attributes/#derived-attributes-with-pipeas).
+
+{/*
+TODO(pipe-as-check): show once den-f9's Task C (feat/pipe-as-typed, cleared at
+den 8396fbeb) has merged, with passing positive and negative cells on this base,
+and quote the error from a run on that merged head. Settled behaviour, as the
+reference words it: values pipe.as delivers into a typed attribute are "checked
+against the target's type, the same way as emitted values, with the target type's
+defaults filled in. A delivered value that reads `config` is checked when its
+reader resolves it, after any stages it passed through." The label names the
+pipe: den.attributes.openPorts."pipe.as from servicePorts at host=igloo,…",
+followed by the field for a submodule target (e.g. `.port`); a scalar target such
+as lib.types.port has no field segment, so check the real label for this example.
+Draft: "When that attribute has a type, Den checks each delivered value against
+it, the same way as emitted values, and fills in its defaults, so a derived
+attribute can carry a contract of its own. A transform that returned "port 80"
+instead would fail, and the error names the pipe that made the value rather than
+an aspect: <real error>."
+*/}
+
+## Reading the errors
+
+A type error has the same parts every time. Here a `dns` aspect emitted
+`protocol = "upd"`:
+
+```text
+… while checking den.attributes.servicePorts value from dns at host=igloo,system=x86_64-linux
+
+… while evaluating the option `den.attributes.servicePorts."dns at host=igloo,system=x86_64-linux".protocol':
+
+error: A definition for option `den.attributes.servicePorts."dns at host=igloo,system=x86_64-linux".protocol' is not of type `one of "tcp", "udp"'. Definition values:
+- In `dns at host=igloo,system=x86_64-linux': "upd"
+```
+
+- The `while checking` line is Den's: it names the attribute, the aspect that
+  emitted the value, `dns`, and its scope.
+- The `while evaluating the option` line and the `error:` line come from the
+  module system, which Den uses to check the value. Their option path repeats
+  the attribute and the quoted `"dns at host=igloo,system=x86_64-linux"`, then
+  adds the field that's wrong, `.protocol`. When the entry itself has the wrong
+  type, as in the `trustedHosts` example above, there's no field, and no
+  `while evaluating the option` line.
+- `Definition values` shows the value Den got.
+
+To find the code, look for `den.aspects.dns.servicePorts`, or a `servicePorts`
+key on an aspect named `dns`. A value in an aspect written inline in an
+`includes` list has no aspect name, so Den shows the including aspect and the
+list position instead:
+
+```nix
+# Partial. Add to a Den module taking { den, ... }.
+den.aspects.igloo.includes = [
+  {
+    servicePorts = {
+      service = "ssh";
+      port = "22";
+    };
+  }
+];
+```
+
+Its port fails as `"igloo/<anon>:0 at host=igloo,system=x86_64-linux".port`,
+and giving the aspect a name makes the error easier to trace.
+
+A field without a default that a value leaves out reports a missing value:
+
+```text
+… while checking den.attributes.servicePorts value from dns at host=igloo,system=x86_64-linux
+
+… while evaluating the option `den.attributes.servicePorts."dns at host=igloo,system=x86_64-linux".port':
+
+error: The option `den.attributes.servicePorts."dns at host=igloo,system=x86_64-linux".port' was accessed but has no value defined. Try setting the option.
+```
+
+Den checks values as it evaluates them. Evaluating any host, to build it or
+to read any of its options, evaluates the values that every host's aspects
+emit, so a wrong top-level field anywhere in the flake fails then, even if
+nothing reads the attribute: a wrong value on `iceberg` makes evaluating
+`igloo` fail too, with or without a policy sharing it. A nested
+value fails only when something reads it: in a backup target
+`{ postgres.paths = [ "/var/lib/postgresql" 42 ]; }`, the `42` is an element
+of the `paths` list, and a reader that only uses `keepDaily` never sees an
+error. A reader that uses `paths` fails with
+``den.attributes.backupTargets."postgres at host=igloo,system=x86_64-linux".postgres.paths."[definition 1-entry 2]"' is not of type `string'``.
+
+## Evolving a type
+
+Producers and readers often live in different files, or different
+repositories. Change a type in steps that keep existing values valid. The
+examples use a backup target type:
+
+```nix
+# Partial. Add to a Den module taking { lib, ... }.
+den.attributes.backupTargets = {
+  description = "Named backup jobs and the paths each one saves";
+  type = lib.types.attrsOf (
+    lib.types.submodule {
+      options.paths = lib.mkOption { type = lib.types.listOf lib.types.str; };
+      options.keepDaily = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 7;
+      };
+    }
+  );
+};
+den.aspects.postgres.backupTargets.postgres.paths = [ "/var/lib/postgresql" ];
+```
+
+**Adding a field.** Give the new field a default, and every existing value
+still fits. `keepDaily` was added with `default = 7`, so the `postgres` value,
+written before it existed, reaches readers as
+`{ postgres = { paths = [ "/var/lib/postgresql" ]; keepDaily = 7; }; }`, with
+no change to the producer.
+
+**Making a field required.** Drop the default only once every producer sets the
+field. Until then, each value that leaves it out fails, naming its producer:
+
+```text
+error: The option `den.attributes.backupTargets."postgres at host=igloo,system=x86_64-linux".postgres.keepDaily' was accessed but has no value defined. Try setting the option.
+```
+
+Here the type is an `attrsOf`, so the path has two names in a row: the quoted
+segment's `postgres` is the aspect that emitted the value, and the `postgres`
+after it is the key of the backup target inside that value.
+
+**Typing an attribute that had no type.** Write the type that describes the
+values producers already emit, and make fields that some producers leave out
+optional with defaults. If producers emit two forms, accept both with
+`coercedTo` and normalise to one, as in
+[Defaults and normalisation](#defaults-and-normalisation), then move producers
+to the full form at your own pace.
+
+## Testing in your own CI
+
+Evaluating a host with a wrong value fails, so a test that adds one wrong value
+shows the type does its job. The
+[typed attributes template](/tutorials/typed-attributes/) ships one, in
+`modules/type-tests.nix`, for [nix-unit](https://github.com/nix-community/nix-unit).
+It uses the template's `servicePorts` type, the same as the one on this page,
+and its host `iceberg`:
+
+```nix title="modules/type-tests.nix"
+# A nix-unit test that a wrong value is refused. Run it with
+#   nix run github:nix-community/nix-unit -- --flake .#tests
+# It evaluates this fleet again with one bad servicePorts value added.
+{ inputs, lib, ... }:
+{
+  flake.tests.servicePorts.test-rejects-a-string-port = {
+    expr =
+      (lib.evalModules {
+        specialArgs = { inherit inputs; };
+        modules = [
+          (inputs.import-tree ./.)
+          {
+            den.aspects.iceberg.servicePorts = {
+              service = "ntp";
+              port = "123";
+            };
+          }
+        ];
+      }).config.flake.nixosConfigurations.iceberg.config.networking.hostName;
+    expectedError = {
+      type = "ThrownError";
+      msg = "den\\.attributes\\.servicePorts\\..*\\.port' is not of type";
+    };
+  };
+}
+```
+
+It assumes the template's layout: `modules/` holds every module, one of them
+imports `inputs.den.flakeModule`, and the flake has an `import-tree` input.
+Match on the option path and the `is not of type` or `has no value defined`
+text rather than the whole message, so the test doesn't depend on Nix's exact
+wording.
+
+{/*
+TODO(gen-types): Gen types. A separate Den PR is building gen-merge integration,
+after which an attribute's `type` accepts both nixpkgs `lib.types` and Gen types.
+Write this section once that lands: what a Gen type adds, how to write one, and
+that `lib.types` keep working.
+*/}
+
+## See also
+
+- [Typed attributes tutorial](/tutorials/typed-attributes/): service ports,
+  persisted paths and backup targets across a small fleet.
+- [Using attributes and pipes](/guides/attributes/): declaring, scoping and
+  shaping attributes.
+- [Typed values](/reference/attributes/#typed-values) in the `den.attributes`
+  reference: exactly when values are checked.
+- [Attribute recipes](/guides/attribute-recipes/): typed attributes in complete
+  configurations.
