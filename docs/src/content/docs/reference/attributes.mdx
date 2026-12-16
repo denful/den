@@ -67,9 +67,10 @@ An attribute can be declared by its description alone:
 
 `den.attributes.<name>.type` (optional, default `null`) is the type every value
 emitted for this attribute must have, as a module-system option type
-(`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, ...). Any option
-type works, including `submodule`, `listOf`, `attrsOf`, `either` and `nullOr`;
-Den evaluates the value as the definition of an option of that type.
+(`lib.types.submodule { … }`, `lib.types.listOf lib.types.str`, ...). It can be a
+nixpkgs `lib.types` option type or a Gen type, including `submodule`, `listOf`,
+`attrsOf`, `either` and `nullOr`; Den evaluates the value as the definition of an
+option of that type.
 
 A Gen type is one built with gen-merge, Gen's module library, for example
 `inputs.gen.lib.roster.merge.types.submodule { … }` from the
