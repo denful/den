@@ -1200,6 +1200,13 @@ let
             );
         in
         {
+          # The scopes whose include chains apply to this entity's locations:
+          # its own subtree and the sources of routes into it. Chains of other
+          # scopes describe other entities' includes.
+          scopes = lib.unique (
+            materialized.__landedFrom.scopes
+            ++ builtins.filter builtins.isString (map (r: r.source or null) materialized.__landed)
+          );
           # Without routes in: a quirk counts only where it is emitted.
           ownForClass = class: lib.unique (ownFor class);
           forClass =
@@ -1230,6 +1237,7 @@ let
               acc
               // {
                 ${e.id_hash} = {
+                  scopes = ((acc.${e.id_hash} or { }).scopes or [ ]) ++ [ sid ];
                   locs =
                     ((acc.${e.id_hash} or { }).locs or [ ])
                     # Quirk contributions too: they land in the entity that emits them.

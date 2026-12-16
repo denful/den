@@ -67,11 +67,14 @@ let
   # The aspects behind landed class locations (`<class>@<aspect>`) in `classes`,
   # each with every aspect on the include chain it was emitted under, so a role
   # counts through what it includes. `chains`: scope → location → chain.
+  # `scopes` are the entity's own: a location shared with another entity
+  # carries that entity's chain there, which says nothing about this one.
   landedIds =
     {
       locs,
       classes,
       chains,
+      scopes,
     }:
     let
       inherit (identity) stripCtxSuffix stripDefIndex;
@@ -79,7 +82,7 @@ let
       own = builtins.filter (loc: lib.hasInfix "@" loc && builtins.elem (classOf loc) classes) locs;
       idOf =
         loc: stripDefIndex (stripCtxSuffix (lib.concatStringsSep "@" (lib.tail (lib.splitString "@" loc))));
-      chainsOf = loc: lib.concatMap (byLoc: byLoc.${loc} or [ ]) (builtins.attrValues chains);
+      chainsOf = loc: lib.concatMap (sid: chains.${sid}.${loc} or [ ]) scopes;
     in
     lib.genAttrs (lib.unique (map idOf own ++ lib.concatMap chainsOf own)) (_: true);
 
@@ -110,6 +113,7 @@ let
           locs = locsFor c;
           classes = [ c ];
           inherit chains;
+          inherit (landing) scopes;
         }
       );
       # A quirk contribution has no class of its own; it lands in the entity
@@ -119,6 +123,7 @@ let
         locs = if landing ? ownForClass then lib.concatMap landing.ownForClass quirkNames else landing.locs;
         classes = quirkNames;
         inherit chains;
+        inherit (landing) scopes;
       };
       check =
         c: ref: builtins.elem c classes && (idsFor.${c} ? ${refKey ref} || quirkIds ? ${refKey ref});
