@@ -111,7 +111,7 @@ base
       '' (opts: mkInstanceTypeFor opts a);
   mkSchemaOption = withLib base.mkSchemaOption;
   # gen-algebra's term algebra and the mint it takes, for `den.lib.cond`.
-  __gen = { inherit (roster) algebra identity; };
+  __gen = { inherit (roster) algebra identity merge; };
   mkInstanceRegistry =
     opts: kindValue: withLib base.mkInstanceRegistry (withResolved opts kindValue) kindValue;
 
