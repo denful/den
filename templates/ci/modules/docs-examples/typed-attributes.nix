@@ -245,6 +245,29 @@ let
       )
     ];
 
+  # "Across scopes": a transform that stays in servicePorts' own pipe.
+  transformed =
+    derive:
+    read "servicePorts" [
+      (
+        { lib, den, ... }:
+        {
+          den.hosts.x86_64-linux.igloo = { };
+          den.attributes.servicePorts = {
+            description = "Network ports a service listens on";
+            type = lib.types.submodule {
+              options.port = lib.mkOption { type = lib.types.port; };
+            };
+          };
+          den.policies.label-ports =
+            { host, ... }:
+            [ (den.lib.policy.pipe.from "servicePorts" [ (den.lib.policy.pipe.transform derive) ]) ];
+          den.schema.host.includes = [ den.policies.label-ports ];
+          den.aspects.igloo.servicePorts.port = 80;
+        }
+      )
+    ];
+
   # "Evolving a type": the declaration before and after a new field, and old
   # values that still fit.
   evolve =
@@ -476,22 +499,15 @@ in
       expr = derived (s: s.port);
       expected = [ 80 ];
     };
-    test-derived-unchecked = {
-      expr = derived (s: "port ${toString s.port}");
+    # pipe.as output into a typed attribute is checked against the target's
+    # type once den-f9's Task C PR lands; its cells (a bad derived value fails,
+    # naming the pipe) get written against that PR. Until then only the
+    # printed policy's valid result is checked, above.
+    # A transform that stays in its own attribute isn't checked.
+    test-transform-own-attribute-unchecked = {
+      expr = transformed (s: "port ${toString s.port}");
       expected = [ "port 80" ];
     };
-    test-derived-checked-in-transform = {
-      expr = derived (
-        s:
-        let
-          port = "port ${toString s.port}";
-        in
-        assert lib.types.port.check port;
-        port
-      );
-      expectedError.type = "AssertionError";
-    };
-
     # Reading errors: an anonymous inline aspect is shown by position.
     test-error-anonymous-label = {
       expr = firewallOf [
