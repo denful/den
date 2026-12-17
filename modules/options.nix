@@ -105,11 +105,10 @@ let
   # kind, evaluated in den's own schema tree rather than `den.schema`, so the
   # kind is not a den arg name and users cannot widen it.
   attributeKind =
-     (schemaLib.evalSchema { specialArgs = { inherit lib; }; } [
+    (schemaLib.evalSchema { specialArgs = { inherit lib; }; } [
       {
-        
 
-  config.schema.attribute = {
+        config.schema.attribute = {
           options.description = lib.mkOption {
             description = "Human-readable description of this pipe.";
             type = lib.types.str;
@@ -155,9 +154,16 @@ let
               )
             ) defs
           );
+          # The definitions that set it, so the error names their files and values.
+          definedAt =
+            k:
+            map (d: {
+              inherit (d) file;
+              value = d.value.${k};
+            }) (builtins.filter (d: builtins.isAttrs d.value && d.value ? ${k}) defs);
         in
         if unknown != [ ] then
-          throw "den: ${lib.showOption loc} has no field `${builtins.head unknown}`; a Den attribute declaration takes `description` and `type`."
+          throw "den: ${lib.showOption loc} has no field `${builtins.head unknown}`; a Den attribute declaration takes `description` and `type`. Definition values:${lib.options.showDefs (definedAt (builtins.head unknown))}"
         else
           instance.merge loc defs;
       substSubModules = m: refuseUnknownFields (instance.substSubModules m);
