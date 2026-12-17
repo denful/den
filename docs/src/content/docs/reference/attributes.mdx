@@ -103,9 +103,9 @@ path; a value that fits reaches its readers with the type's defaults filled in.
 In the option path `den.attributes.<name>."<aspect> at <scope>".<field>`, the quoted
 segment is the emitting aspect and its scope, and the rest is the field that
 failed (see [Give an attribute a type](/guides/attributes/#give-an-attribute-a-type)).
-The check runs when Den evaluates the entity that emitted the value, which
-building the flake's outputs does for every emitted value. Each top-level field
-is checked with the value, nested values when they're read.
+The check runs when Den evaluates the host the value was emitted in, read or
+not; another host checks it only when it reads it, through a pipe. Each
+top-level field is checked with the value, nested values when they're read.
 
 A parametric value is checked once it's bound in the scope that emitted it, a
 value that reads `config` once it's resolved, and a value collected or

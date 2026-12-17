@@ -875,7 +875,7 @@ in
           };
         };
     # The check runs when the emitting host is evaluated: with no reader,
-    # listing the flake's nixosConfigurations still fails.
+    # evaluating that host still fails.
     test-typed-value-checked-without-reader = denTest (
       { den, config, ... }:
       {
@@ -884,7 +884,7 @@ in
         den.aspects.igloo.preserveHome = {
           directories = [ ".ssh" ];
         };
-        expr = builtins.attrNames config.flake.nixosConfigurations;
+        expr = config.flake.nixosConfigurations.igloo.config.system.stateVersion;
         expectedError = {
           type = "ThrownError";
           msg = "den\\.attributes\\.preserveHome\\.\"igloo at host=igloo[^\"]*\"\\.login.*has no value defined";

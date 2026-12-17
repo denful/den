@@ -501,11 +501,12 @@ A field without a default that a value leaves out reports a missing value:
 error: The option `den.attributes.servicePorts."dns at host=igloo,system=x86_64-linux".port' was accessed but has no value defined. Try setting the option.
 ```
 
-Den checks values as it evaluates them. Evaluating any host, to build it or
-to read any of its options, evaluates the values that every host's aspects
-emit, so a wrong top-level field anywhere in the flake fails then, even if
-nothing reads the attribute: a wrong value on `iceberg` makes evaluating
-`igloo` fail too, with or without a policy sharing it. A nested
+Den checks a host's values when it evaluates that host, to build it or to
+read any of its options, so a wrong top-level field fails its own host even if
+nothing reads the attribute. Another host fails on it only when it reads the
+value: a wrong value on `iceberg` fails `iceberg`, and fails `igloo` too only
+when a policy shares it with `igloo`. A value that reads `config` is checked
+when something resolves it. A nested
 value fails only when something reads it: in a backup target
 `{ postgres.paths = [ "/var/lib/postgresql" 42 ]; }`, the `42` is an element
 of the `paths` list, and a reader that only uses `keepDaily` never sees an

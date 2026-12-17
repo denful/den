@@ -422,14 +422,24 @@ let
       in
       {
         inherit proj;
-        materialized = materializeUnified {
-          inherit pi ctx;
-          seed = seed;
-          scopedProvides = subtreeProvides;
-          scopedRoutes = subtreeRoutes;
-          spawnNode = spawnNodeFn;
-          inherit (handlers) buildForwardAspect;
-        } { doFinalMerge = true; };
+        # A host checks its own typed attribute values when its delivery is read,
+        # whether or not anything reads them; listing their keys forces each check.
+        materialized =
+          builtins.seq
+            (lib.foldl' (
+              acc: sid:
+              builtins.seq (builtins.attrNames (proj.subtreeContexts.${sid}.__pipeConfigThunks or { })) acc
+            ) null proj.subtreeScopeIds)
+            materializeUnified
+            {
+              inherit pi ctx;
+              seed = seed;
+              scopedProvides = subtreeProvides;
+              scopedRoutes = subtreeRoutes;
+              spawnNode = spawnNodeFn;
+              inherit (handlers) buildForwardAspect;
+            }
+            { doFinalMerge = true; };
       };
 
   # Shared by the instantiation and the fleet delivery index so the two can't drift.

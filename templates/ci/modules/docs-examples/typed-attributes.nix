@@ -900,8 +900,8 @@ in
         ])).networking.hostName;
       expectedError = throws "den\\.attributes\\.servicePorts\\.\"dns at host=iceberg,system=x86_64-linux\"\\.port' is not of type";
     };
-    # Without any policy, a wrong value on iceberg fails igloo's evaluation.
-    test-other-host-value-fails-without-policy = {
+    # Without a policy reading it, a wrong value on iceberg doesn't fail igloo.
+    test-other-host-value-ignored-without-policy = {
       expr =
         (iglooOf (bareModules [
           {
@@ -911,7 +911,7 @@ in
             };
           }
         ])).networking.hostName;
-      expectedError = throws "den\\.attributes\\.servicePorts\\.\"iceberg at host=iceberg,system=x86_64-linux\"\\.port' is not of type";
+      expected = "nixos";
     };
     # Collecting only some hosts: a host attribute in the predicate.
     test-fleet-public-only = {
