@@ -1779,14 +1779,11 @@ let
                 )
               );
 
-            hasTargeted = pipeTargeted != { };
-
             # Flag pipes that contain config thunk markers for resolution
             # inside evalModules (see class-module.nix wrapFunctionModule).
             pipeConfigThunks = lib.genAttrs (builtins.filter (
               pipeName: builtins.any (v: v ? __configThunk) (pipeData.${pipeName})
             ) pipeNames) (_: true);
-            hasConfigThunks = pipeConfigThunks != { };
           in
           scopeCtx
           // pipeData
