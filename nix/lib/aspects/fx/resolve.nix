@@ -1192,8 +1192,10 @@ let
 
       # The landing of one root scope: the drained content of each scope its merge
       # walked, less the fan-out copies it dropped, plus the routes into its
-      # class (a nest into another entity's place belongs to that entity), per
-      # class; and each entity scope below it, in that entity's own classes.
+      # class (a nest into another entity's place belongs to that entity) whose
+      # target bucket that merge walked, per class; and each entity scope below
+      # it, in that entity's own classes. A route appends to its target scope,
+      # so one from a user the host doesn't accept stays in that user (#906).
       # Every landed location is a `{ scope; loc; }` pair naming the scope its
       # copy came from, so hasAspect reads that copy's include chain and no
       # other scope's chain for a location of the same name. A routed location
@@ -1216,6 +1218,7 @@ let
             builtins.filter (p: !(materialized.__landedFrom.dropped ? ${p.loc})) (
               lib.concatMap (sid: pairsOf sid class) materialized.__landedFrom.scopes
             );
+          walked = lib.genAttrs materialized.__landedFrom.scopes (_: true);
         in
         {
           # Without routes in: a quirk counts only where it is emitted.
@@ -1230,13 +1233,15 @@ let
                   kind = scopeEntityKind.${r.source} or null;
                   anotherEntity = r.source != rootScopeId && kind != null;
                 in
-                lib.optionals (r.cls == class && (r.path == [ ] || !anotherEntity)) (
-                  map (l: {
-                    scope = r.source;
-                    loc = "${class}@${lib.concatStringsSep "@" (lib.tail (lib.splitString "@" l))}";
-                    chainLoc = l;
-                  }) r.locs
-                )
+                lib.optionals
+                  (r.cls == class && (r.path == [ ] || !anotherEntity) && r.target != null && walked ? ${r.target})
+                  (
+                    map (l: {
+                      scope = r.source;
+                      loc = "${class}@${lib.concatStringsSep "@" (lib.tail (lib.splitString "@" l))}";
+                      chainLoc = l;
+                    }) r.locs
+                  )
               ) materialized.__landed
             );
           below = lib.foldl' (
