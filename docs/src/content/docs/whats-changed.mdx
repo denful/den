@@ -27,6 +27,7 @@ You don't have to upgrade one release at a time. Most old forms still work throu
 | [0.17–0.18](#017--018-2026-05--06) | 2026-05 – 06 | Effects core, **policies** (relations between entities become rules) and **entity identity**. Quirks. `den.ctx` splits into `den.schema` plus `den.policies`. `den.batteries`. Scoped context. |
 | [0.19](#019-2026-09) | 2026-09 | Stabilization: silent drops fixed. |
 | [0.20](#020-2026-11) | 2026-11 | A user's aspects stop leaking into hosts. Hosts choose what they receive. |
+| [0.21](#021-2026-12) | 2026-12 | Quirks become **Den attributes**, with types Den checks. `den.users` declares a user once for every host. |
 
 ## 0.1 (2025-10)
 
@@ -156,7 +157,11 @@ A stabilization release. Many cases where a definition was silently dropped were
 
 The same release lets a host choose what it receives (`admits`), lets a policy name where its content lands (`include.at`), and makes an exclude remove exactly the rule it names. See [Receiving content](/explanation/receiving-content/).
 
-## Unreleased
+## 0.21 (2026-12)
+
+**Quirks become Den attributes, and they can be typed.** `den.quirks` is now `den.attributes`, and the old name still works through an alias. An attribute can declare a `type`, and Den checks each value against it, so a wrong value fails on the host that set it. See [Typed attributes](/guides/typed-attributes/).
+
+**`den.users` declares a user once** for every host that lists them, and a user can name its own hosts. See [Shared Users](/guides/user-registry/). The list below has every change in 0.21 that can alter how you write a config.
 
 - **Den attribute declarations are checked by gen-schema.** A declaration reads the same as before (`description`, `name`, `type`), but its errors change wording: an unknown field, such as a misspelt `type`, is refused with `den: den.attributes.<name> has no field …`, followed by where it was set and to what, and a wrong `description` reports through gen-merge. See [`den.attributes`](/reference/attributes/#denattributes).
 - **A typed attribute value is checked when its own host is evaluated.** Evaluating a host used to type-check every attribute value emitted anywhere in the flake, so a wrong value on one host failed every other host. Now a host fails on its own mistyped values, read or not, and on another host's value only when it reads it, such as through a collecting policy. See [Typed values](/reference/attributes/#typed-values).
@@ -196,7 +201,7 @@ The same release lets a host choose what it receives (`admits`), lets a policy n
 
 ## Upgrading in one jump
 
-1. **Update your flake inputs.** Point `den` at the latest release (`github:denful/den/latest`, or a version tag such as `github:denful/den/v0.20.0`), and drop `flake-aspects` if you still have it.
+1. **Update your flake inputs.** Point `den` at the latest release (`github:denful/den/latest`, or a version tag such as `github:denful/den/v0.21.0`), and drop `flake-aspects` if you still have it.
 2. **Fix removed and silently ignored forms.**
    - **Fails with an error:** `den.base` → `den.schema` (0.12), and `den._.home-manager` → remove it and set `classes` on users (0.11).
    - **Evaluates without error, but silently does nothing (pre-0.3):** `den.default.host`, `.user`, and `.home` now parse as nested child aspects under `den.default`, and `._.host`-style includes parse as `provides` children. Flatten them to `den.default` and top-level `includes`.
