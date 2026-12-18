@@ -840,15 +840,16 @@ let
         adapterRoute = route;
       };
     in
-    appendToClass (recordLanded acc route
+    appendToClass (recordLanded acc route (targetOf route)
       sourceModules
     ) route.intoClass (targetOf route) wrappedModules;
 
   # Every location a route moves into a class, read before wrapping hides it,
-  # with where it came from and the path it lands at: resolve.nix decides what
-  # counts as landing in the root's own class for in-context hasAspect.
+  # with where it came from, the scope whose bucket it is appended to and the
+  # path it lands at: resolve.nix decides what counts as landing in the root's
+  # own class for in-context hasAspect.
   recordLanded =
-    acc: route: mods:
+    acc: route: target: mods:
     acc
     // {
       landed = (acc.landed or [ ]) ++ [
@@ -856,6 +857,7 @@ let
           cls = route.intoClass;
           path = route.path or [ ];
           source = route.sourceScopeId or null;
+          inherit target;
           locs = builtins.filter (l: l != "") (map (m: toString (m.key or m._file or m.__loc or "")) mods);
         }
       ];

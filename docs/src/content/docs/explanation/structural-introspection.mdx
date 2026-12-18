@@ -71,8 +71,12 @@ feature through the role, that doesn't make the role present here. A provides
 child has its own identity. Delivering the child does not make the
 parent aspect present by itself. A forward into an OS class counts for
 the host, while a forward into a per-user module namespace counts for
-that user. If an exclusion prevents the aspect from landing, the query
-returns false. See [Where Does My Config Land?](/explanation/where-config-lands/)
+that user. A user's route into the host's class counts for the host only
+when the host accepts that user through
+[`den.batteries.user-aspects`](/reference/batteries/user-aspects/), explicitly
+or by its transition default; otherwise its content stays in the user. If an
+exclusion prevents the aspect from landing, the query returns false. See
+[Where Does My Config Land?](/explanation/where-config-lands/)
 for delivery rules.
 
 An aspect that only contributes [Den attribute](/explanation/attributes-and-pipes/) data
