@@ -101,27 +101,74 @@ let
     }
   );
 
-  pipeSchemaType = lib.types.submodule (
-    { ... }:
-    {
-      options.description = lib.mkOption {
-        description = "Human-readable description of this pipe.";
-        type = lib.types.str;
-      };
-      options.type = lib.mkOption {
-        description = ''
-          Optional type of every value emitted for this attribute. A value that
-          doesn't fit fails where it was emitted, naming the aspect and scope;
-          a value that fits reaches readers with the type's defaults filled in.
-          Values a pipe stage makes within its own attribute (`transform`,
-          `fold`, `for`, `append`) aren't checked; values `pipe.as` delivers
-          into this attribute are.
-        '';
-        type = lib.types.nullOr lib.types.optionType;
-        default = null;
-      };
-    }
-  );
+  # An attribute declaration is an instance of a framework-defined gen-schema
+  # kind, evaluated in den's own schema tree rather than `den.schema`, so the
+  # kind is not a den arg name and users cannot widen it.
+  attributeKind =
+    (schemaLib.evalSchema { specialArgs = { inherit lib; }; } [
+      {
+
+        config.schema.attribute = {
+          options.description = lib.mkOption {
+            description = "Human-readable description of this pipe.";
+            type = lib.types.str;
+          };
+          options.type = lib.mkOption {
+            description = ''
+              Optional type of every value emitted for this attribute. A value that
+              doesn't fit fails where it was emitted, naming the aspect and scope;
+              a value that fits reaches readers with the type's defaults filled in.
+              Values a pipe stage makes within its own attribute (`transform`,
+              `fold`, `for`, `append`) aren't checked; values `pipe.as` delivers
+              into this attribute are.
+            '';
+            type = lib.types.nullOr lib.types.optionType;
+            default = null;
+          };
+        };
+      }
+    ]).attribute;
+  # gen-schema's own refusal names `schema.attribute`, a path users can't
+  # write, so an unknown declaration key is refused here first, in Den's terms.
+  declarationFields = [
+    "description"
+    "type"
+  ];
+  # The module system rebuilds a nested type through `substSubModules`, so
+  # the wrapper rewraps whatever that returns.
+  refuseUnknownFields =
+    instance:
+    instance
+    // {
+      # The instance's own check refuses unknown keys without a location, so
+      # attrsets and functions pass here and are judged in `merge`.
+      check = v: builtins.isAttrs v || builtins.isFunction v || instance.check v;
+      merge =
+        loc: defs:
+        let
+          unknown = lib.unique (
+            lib.concatMap (
+              d:
+              lib.optionals (builtins.isAttrs d.value && !(d.value ? _type)) (
+                builtins.filter (k: !builtins.elem k declarationFields) (builtins.attrNames d.value)
+              )
+            ) defs
+          );
+          # The definitions that set it, so the error names their files and values.
+          definedAt =
+            k:
+            map (d: {
+              inherit (d) file;
+              value = d.value.${k};
+            }) (builtins.filter (d: builtins.isAttrs d.value && d.value ? ${k}) defs);
+        in
+        if unknown != [ ] then
+          throw "den: ${lib.showOption loc} has no field `${builtins.head unknown}`; a Den attribute declaration takes `description` and `type`. Definition values:${lib.options.showDefs (definedAt (builtins.head unknown))}"
+        else
+          instance.merge loc defs;
+      substSubModules = m: refuseUnknownFields (instance.substSubModules m);
+    };
+  pipeSchemaType = refuseUnknownFields (schemaLib.mkInstanceType { strict = true; } attributeKind);
 in
 {
   # The registry reads declarations' raw definitions from inside `den`.
@@ -372,7 +419,16 @@ in
       assert
         overlap == [ ]
         || throw "den: den.classes and den.attributes both define '${builtins.concatStringsSep "', '" overlap}'; use distinct names.";
-      lib.mapAttrs (name: v: v // { inherit name; }) attributes;
+      # The instance's identity is gen-schema's bookkeeping, not part of the
+      # declaration users read.
+      lib.mapAttrs (
+        _: v:
+        removeAttrs v [
+          "id_hash"
+          "_identity"
+          "_identityKeys"
+        ]
+      ) attributes;
   };
   # An instance's own `includes` / `excludes` are read by `resolveEntity` for
   # every kind, so `conf` declares them for every kind that inherits it. Left

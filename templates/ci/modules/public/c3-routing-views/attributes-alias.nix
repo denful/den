@@ -161,6 +161,101 @@ in
       }
     );
 
+    # A declaration shows users its own fields only, under either name.
+    test-declaration-fields-only = denTest (
+      { den, ... }:
+      {
+        den.attributes.p = "probe";
+        den.quirks.q.description = "probe";
+        expr = map builtins.attrNames [
+          den.attributes.p
+          den.quirks.q
+        ];
+        expected = lib.replicate 2 [
+          "description"
+          "name"
+          "type"
+        ];
+      }
+    );
+
+    test-declaration-unknown-field = denTest (
+      { den, ... }:
+      {
+        den.attributes.p = {
+          description = "probe";
+          tpye = null;
+        };
+        expr = den.attributes.p.description;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: den\\.attributes\\.p has no field `tpye`; a Den attribute declaration takes `description` and `type`\\.";
+        };
+      }
+    );
+
+    # Module-style declarations were never accepted (the old submodule refused
+    # `config` and `imports` as unknown options) and still aren't.
+    test-declaration-config-form-refused = denTest (
+      { den, ... }:
+      {
+        den.attributes.p = {
+          config.description = "probe";
+        };
+        expr = den.attributes.p.description;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: den\\.attributes\\.p has no field `config`";
+        };
+      }
+    );
+    test-declaration-imports-form-refused = denTest (
+      { den, ... }:
+      {
+        den.attributes.p = {
+          imports = [ { description = "probe"; } ];
+        };
+        expr = den.attributes.p.description;
+        expectedError = {
+          type = "ThrownError";
+          msg = "den: den\\.attributes\\.p has no field `imports`";
+        };
+      }
+    );
+    # Controls: a function returning a declaration, and a plain one.
+    test-declaration-function-form = denTest (
+      { den, ... }:
+      {
+        den.attributes.p =
+          { ... }:
+          {
+            description = "probe";
+          };
+        expr = {
+          inherit (den.attributes.p) name description type;
+        };
+        expected = {
+          name = "p";
+          description = "probe";
+          type = null;
+        };
+      }
+    );
+    test-declaration-plain-form = denTest (
+      { den, ... }:
+      {
+        den.attributes.p.description = "probe";
+        expr = {
+          inherit (den.attributes.p) name description type;
+        };
+        expected = {
+          name = "p";
+          description = "probe";
+          type = null;
+        };
+      }
+    );
+
     test-quirks-collision-with-class = denTest (
       { den, ... }:
       {
