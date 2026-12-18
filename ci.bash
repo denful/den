@@ -156,7 +156,12 @@ else
   echo "For details run with \`just ci-deep <suite>\`" >&2
   echo "where <suite> does not include \`.test-xyz\`" >&2
   echo >&2
-  jq -r 'select(.error != null or (.name != null and (.name | startswith("FAIL-")))) | "❌ '"${postSuite}"'" + .attr' "$results" >&2
+  # A job that failed to evaluate carries its error in `.error`, and only here:
+  # print it under its name, or the failure has no explanation once the
+  # results are deleted. An assertion failure (FAIL-) has none.
+  jq -r 'select(.error != null or (.name != null and (.name | startswith("FAIL-"))))
+    | "❌ '"${postSuite}"'" + .attr
+      + (if .error != null then "\n" + (.error | rtrimstr("\n") | split("\n") | map("    " + .) | join("\n")) else "" end)' "$results" >&2
   echo >&2
   echo "😢 ${pass}/${total} successful" >&2
   # Only when the evaluator actually said something. An ordinary assertion
