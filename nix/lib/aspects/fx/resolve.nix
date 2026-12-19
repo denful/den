@@ -1194,8 +1194,9 @@ let
       # walked, less the fan-out copies it dropped, plus the routes into its
       # class (a nest into another entity's place belongs to that entity) whose
       # target bucket that merge walked, per class; and each entity scope below
-      # it, in that entity's own classes. A route appends to its target scope,
-      # so one from a user the host doesn't accept stays in that user (#906).
+      # it, in that entity's own classes, plus the routes into them. A route
+      # appends to its target scope, so one from a user the host doesn't accept
+      # stays in that user (#906).
       # Every landed location is a `{ scope; loc; }` pair naming the scope its
       # copy came from, so hasAspect reads that copy's include chain and no
       # other scope's chain for a location of the same name. A routed location
@@ -1219,31 +1220,31 @@ let
               lib.concatMap (sid: pairsOf sid class) materialized.__landedFrom.scopes
             );
           walked = lib.genAttrs materialized.__landedFrom.scopes (_: true);
+          # What routes delivered into `class` of the entity at `entityScope`,
+          # whose content is in the scopes `isTarget` accepts.
+          routedInto =
+            entityScope: isTarget: class:
+            lib.concatMap (
+              r:
+              let
+                kind = scopeEntityKind.${r.source} or null;
+                anotherEntity = r.source != entityScope && kind != null;
+              in
+              lib.optionals
+                (r.cls == class && (r.path == [ ] || !anotherEntity) && r.target != null && isTarget r.target)
+                (
+                  map (l: {
+                    scope = r.source;
+                    loc = "${class}@${lib.concatStringsSep "@" (lib.tail (lib.splitString "@" l))}";
+                    chainLoc = l;
+                  }) r.locs
+                )
+            ) materialized.__landed;
         in
         {
           # Without routes in: a quirk counts only where it is emitted.
           ownForClass = class: lib.unique (ownFor class);
-          forClass =
-            class:
-            lib.unique (
-              ownFor class
-              ++ lib.concatMap (
-                r:
-                let
-                  kind = scopeEntityKind.${r.source} or null;
-                  anotherEntity = r.source != rootScopeId && kind != null;
-                in
-                lib.optionals
-                  (r.cls == class && (r.path == [ ] || !anotherEntity) && r.target != null && walked ? ${r.target})
-                  (
-                    map (l: {
-                      scope = r.source;
-                      loc = "${class}@${lib.concatStringsSep "@" (lib.tail (lib.splitString "@" l))}";
-                      chainLoc = l;
-                    }) r.locs
-                  )
-              ) materialized.__landed
-            );
+          forClass = class: lib.unique (ownFor class ++ routedInto rootScopeId (sid: walked ? ${sid}) class);
           below = lib.foldl' (
             acc: sid:
             let
@@ -1260,7 +1261,8 @@ let
                   landed =
                     ((acc.${e.id_hash} or { }).landed or [ ])
                     # Quirk contributions too: they land in the entity that emits them.
-                    ++ lib.concatMap (pairsOf sid) (classes ++ builtins.attrNames (den.attributes or { }));
+                    ++ lib.concatMap (pairsOf sid) (classes ++ builtins.attrNames (den.attributes or { }))
+                    ++ lib.concatMap (routedInto sid (t: t == sid)) classes;
                   inherit classes;
                 };
               }

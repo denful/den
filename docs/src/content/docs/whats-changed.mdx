@@ -199,6 +199,10 @@ The same release lets a host choose what it receives (`admits`), lets a policy n
 - **A nested aspect function works as an entity's `aspect`.** Setting a host's or user's `aspect` to a function nested under another aspect, such as `den.aspects.people.users.tux = { host, user }: …`, used to contribute nothing; Den now calls it with the entity's arguments, as it would an include. See [Entities](/explanation/entities/).
 - **`hasAspect` now counts aspects that only set Den attribute data.** An aspect with no class module of its own, such as one that only sets `diskoConfig`, used to read `false`; it now reads `true` in the host or user that includes it. See [What "present" means](/explanation/structural-introspection/#what-present-means).
 
+## Unreleased
+
+- **`user.hasAspect` finds aspects that reach a user through a route again.** If you keep Home Manager settings in a class of your own and route it into `homeManager`, then since 0.21 `user.hasAspect` said `false` for those aspects inside class modules. Nothing failed, but anything behind `lib.mkIf (user.hasAspect den.aspects.git)` quietly stayed off. It works again. See [What "present" means](/explanation/structural-introspection/#what-present-means).
+
 ## Upgrading in one jump
 
 1. **Update your flake inputs.** Point `den` at the latest release (`github:denful/den/latest`, or a version tag such as `github:denful/den/v0.21.0`), and drop `flake-aspects` if you still have it.
