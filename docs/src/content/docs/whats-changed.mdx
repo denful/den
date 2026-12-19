@@ -157,6 +157,10 @@ A stabilization release. Many cases where a definition was silently dropped were
 
 The same release lets a host choose what it receives (`admits`), lets a policy name where its content lands (`include.at`), and makes an exclude remove exactly the rule it names. See [Receiving content](/explanation/receiving-content/).
 
+## Unreleased
+
+- **In-context `hasAspect` counts what a route delivers into a user again.** In 0.21 an aspect whose content reached a user only through a route, such as one that only sets a custom class merged into `homeManager`, read `false` in that user, so a condition such as `lib.mkIf (user.hasAspect den.aspects.git)` was silently off. It now reads `true` wherever the content lands, as it did before 0.21. See [What "present" means](/explanation/structural-introspection/#what-present-means).
+
 ## 0.21 (2026-12)
 
 **Quirks become Den attributes, and they can be typed.** `den.quirks` is now `den.attributes`, and the old name still works through an alias. An attribute can declare a `type`, and Den checks each value against it, so a wrong value fails on the host that set it. See [Typed attributes](/guides/typed-attributes/).
