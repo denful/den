@@ -157,10 +157,6 @@ A stabilization release. Many cases where a definition was silently dropped were
 
 The same release lets a host choose what it receives (`admits`), lets a policy name where its content lands (`include.at`), and makes an exclude remove exactly the rule it names. See [Receiving content](/explanation/receiving-content/).
 
-## Unreleased
-
-- **In-context `hasAspect` counts what a route delivers into a user again.** In 0.21 an aspect whose content reached a user only through a route, such as one that only sets a custom class merged into `homeManager`, read `false` in that user, so a condition such as `lib.mkIf (user.hasAspect den.aspects.git)` was silently off. It now reads `true` wherever the content lands, as it did before 0.21. See [What "present" means](/explanation/structural-introspection/#what-present-means).
-
 ## 0.21 (2026-12)
 
 **Quirks become Den attributes, and they can be typed.** `den.quirks` is now `den.attributes`, and the old name still works through an alias. An attribute can declare a `type`, and Den checks each value against it, so a wrong value fails on the host that set it. See [Typed attributes](/guides/typed-attributes/).
@@ -202,6 +198,10 @@ The same release lets a host choose what it receives (`admits`), lets a policy n
 - **A Den attribute value that reads `config` at a scope without one is an error.** A value emitted at a fleet, an environment or another scope with no instantiated entity, which reads `config` or `osConfig`, used to get an empty config, or fail with an unrelated error; it now fails; the error names the scope and explains why `config` is unavailable. Emit such a value on a host or home instead. A value that takes `config` without reading it still works. See [Config-dependent thunks](/reference/attributes/#config-dependent-thunks).
 - **A nested aspect function works as an entity's `aspect`.** Setting a host's or user's `aspect` to a function nested under another aspect, such as `den.aspects.people.users.tux = { host, user }: …`, used to contribute nothing; Den now calls it with the entity's arguments, as it would an include. See [Entities](/explanation/entities/).
 - **`hasAspect` now counts aspects that only set Den attribute data.** An aspect with no class module of its own, such as one that only sets `diskoConfig`, used to read `false`; it now reads `true` in the host or user that includes it. See [What "present" means](/explanation/structural-introspection/#what-present-means).
+
+## Unreleased
+
+- **`user.hasAspect` finds aspects that reach a user through a route again.** If you keep Home Manager settings in a class of your own and route it into `homeManager`, then since 0.21 `user.hasAspect` said `false` for those aspects inside class modules. Nothing failed, but anything behind `lib.mkIf (user.hasAspect den.aspects.git)` quietly stayed off. It works again. See [What "present" means](/explanation/structural-introspection/#what-present-means).
 
 ## Upgrading in one jump
 
