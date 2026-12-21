@@ -618,6 +618,10 @@ Den attribute values, so `sshd` runs and the collector receives nothing.
 Exposing the value doesn't change which `config` it reads: it is still the
 user's Home Manager config, which has no `services.openssh`, and the lookup
 fails when the value is forced.
+When Home Manager has an option of the same name, nothing fails. A value
+`{ config, ... }: [ config.programs.git.enable ]` exposed from a user reads the
+user's Home Manager setting, and the host receives it as if it described the
+host.
 
 Produce a value about the host on the host: include the aspect from the host,
 or split it so the host includes the part that emits the value and users

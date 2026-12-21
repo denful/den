@@ -377,6 +377,48 @@ let
       ++ lib.optional (includer != "host") den.aspects.sshd
       ++ lib.optional (includer == "exposed") den.policies.expose-persist;
     };
+  # The same option name in both classes: an exposed value reads the user's.
+  sameOptionName =
+    includer:
+    { den, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+    in
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.default.homeManager.home.stateVersion = "25.11";
+      den.schema.user.classes = [ "homeManager" ];
+      den.migrations.user-host-content.acknowledged = true;
+      den.hosts.x86_64-linux.igloo.users.tux = { };
+      den.attributes.gitState.description = "Whether git is enabled, as seen by the emitter";
+
+      den.aspects.git-probe = {
+        nixos.programs.git.enable = true;
+        gitState = { config, ... }: [ config.programs.git.enable ];
+      };
+      den.policies.expose-git = { user, ... }: [ (pipe.from "gitState" [ pipe.expose ]) ];
+
+      den.aspects.igloo = {
+        nixos =
+          { config, gitState, ... }:
+          {
+            environment.etc.git-state.text = builtins.toJSON {
+              received = gitState;
+              hostHasGit = config.programs.git.enable;
+            };
+          };
+        includes = lib.optional (includer == "host") den.aspects.git-probe;
+      };
+      den.aspects.tux.includes = [
+        den.batteries.define-user
+      ]
+      ++ lib.optionals (includer == "exposed") [
+        den.aspects.git-probe
+        den.policies.expose-git
+      ];
+    };
+  sameOptionRow =
+    includer: builtins.fromJSON (iglooOf [ (sameOptionName includer) ]).environment.etc.git-state.text;
   includerRow =
     includer:
     let
@@ -1164,6 +1206,20 @@ in
       expected = {
         sshd = false;
         keys = 0;
+      };
+    };
+    test-same-option-name-host = {
+      expr = sameOptionRow "host";
+      expected = {
+        received = [ true ];
+        hostHasGit = true;
+      };
+    };
+    test-same-option-name-exposed-reads-user = {
+      expr = sameOptionRow "exposed";
+      expected = {
+        received = [ false ];
+        hostHasGit = false;
       };
     };
     test-includer-config-user-aspects = {
