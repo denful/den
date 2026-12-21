@@ -39,6 +39,11 @@ Use `expose` when the parent should receive a child’s data. This recipe
 filters the user’s entries, converts them to names, and exposes the
 result to the host.
 
+`expose` moves values; it doesn't rebind `config`. A value that reads `config`
+is still resolved with the config of the scope that emitted it, so a user's
+value reads the user's config even after it reaches the host. See
+[Who includes the aspect decides `config`](/guides/attributes/#who-includes-the-aspect-decides-config).
+
 ```nix
 { den, lib, ... }:
 let

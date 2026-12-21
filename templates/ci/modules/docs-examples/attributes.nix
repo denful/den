@@ -337,6 +337,55 @@ let
           environment.etc.user-devs.text = builtins.toJSON dev;
         };
     };
+  # "Who includes the aspect decides `config`": the printed sshd aspect and a
+  # host collector; `includer` picks who includes it, as in the table.
+  includerConfig =
+    includer:
+    { den, ... }:
+    let
+      inherit (den.lib.policy) pipe;
+    in
+    {
+      den.default.nixos.system.stateVersion = "25.11";
+      den.default.homeManager.home.stateVersion = "25.11";
+      den.schema.user.classes = [ "homeManager" ];
+      den.hosts.x86_64-linux.igloo.users.tux = { };
+      den.migrations.user-host-content.acknowledged = true;
+      den.attributes.persistFiles.description = "Files the host should persist";
+
+      den.aspects.sshd = {
+        nixos.services.openssh.enable = true;
+        persistFiles = { config, ... }: map (key: key.path) config.services.openssh.hostKeys;
+      };
+
+      den.policies.expose-persist = { user, ... }: [ (pipe.from "persistFiles" [ pipe.expose ]) ];
+
+      den.aspects.igloo = {
+        nixos =
+          { persistFiles, ... }:
+          {
+            environment.etc.persisted.text = builtins.toJSON persistFiles;
+          };
+        includes =
+          lib.optional (includer == "host") den.aspects.sshd
+          ++ lib.optional (includer == "user-aspects") den.batteries.user-aspects;
+      };
+
+      den.aspects.tux.includes = [
+        den.batteries.define-user
+      ]
+      ++ lib.optional (includer != "host") den.aspects.sshd
+      ++ lib.optional (includer == "exposed") den.policies.expose-persist;
+    };
+  includerRow =
+    includer:
+    let
+      cfg = iglooOf [ (includerConfig includer) ];
+    in
+    {
+      sshd = cfg.services.openssh.enable;
+      keys = builtins.length (builtins.fromJSON cfg.environment.etc.persisted.text);
+    };
   # "Give a quirk a type": the printed type, with tux emitting `value` (as
   # a user value) and igloo's NixOS module reading the pool through `read`.
   typedGuide =
@@ -1097,6 +1146,41 @@ in
     test-config-thunk-user-exposed = {
       expr = builtins.fromJSON (iglooOf [ configThunkUser ]).environment.etc.user-devs.text;
       expected = [ "tux@igloo" ];
+    };
+
+    test-includer-config-host = {
+      expr = includerRow "host";
+      expected = {
+        sshd = true;
+        keys = builtins.length (iglooOf [ (includerConfig "host") ]).services.openssh.hostKeys;
+      };
+    };
+    test-includer-config-host-has-keys = {
+      expr = (includerRow "host").keys > 0;
+      expected = true;
+    };
+    test-includer-config-user = {
+      expr = includerRow "user";
+      expected = {
+        sshd = false;
+        keys = 0;
+      };
+    };
+    test-includer-config-user-aspects = {
+      expr = includerRow "user-aspects";
+      expected = {
+        sshd = true;
+        keys = 0;
+      };
+    };
+  };
+
+  # An EvalError that tryEval can't catch; `just ci-deep` runs it.
+  flake.tests.docs-attributes-nix-unit = {
+    test-includer-config-exposed-fails = {
+      expr = (includerRow "exposed").keys;
+      expectedError.type = "EvalError";
+      expectedError.msg = "attribute '[^']*openssh[^']*' missing";
     };
   };
 }
