@@ -98,6 +98,33 @@ in
       }
     );
 
+    # Paths that read the same when dotted are still different outputs.
+    test-dotted-segments-kept-apart = denTest (
+      { config, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.intoAttr = [
+          "nixosConfigurations"
+          "web.prod"
+        ];
+        den.hosts.x86_64-linux.iceberg.intoAttr = [
+          "nixosConfigurations"
+          "web"
+          "prod"
+        ];
+        expr = {
+          top = names config.flake.nixosConfigurations;
+          nested = names config.flake.nixosConfigurations.web;
+        };
+        expected = {
+          top = [
+            "web"
+            "web.prod"
+          ];
+          nested = [ "prod" ];
+        };
+      }
+    );
+
     # Different systems only: each name is qualified with @system.
     test-one-host-per-system-qualified = denTest (
       { config, ... }:

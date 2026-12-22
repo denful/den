@@ -60,7 +60,9 @@ let
       grouped = builtins.foldl' (
         acc: entry:
         let
-          key = pathStr entry.path;
+          # Dotted first keeps main's order; the segment list keeps
+          # [ "a.b" "c" ] and [ "a" "b.c" ] apart.
+          key = "${pathStr entry.path}\n${builtins.toJSON entry.path}";
         in
         acc // { ${key} = (acc.${key} or [ ]) ++ [ entry ]; }
       ) { } descriptors;
