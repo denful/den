@@ -77,6 +77,10 @@ under `<name>@<system>`: hosts named `igloo` on `x86_64-linux` and
 appear as `nixosConfigurations."igloo@x86_64-linux"` and
 `nixosConfigurations."igloo@aarch64-linux"`. Entities whose paths differ get no
 suffix.
+If two distinct entities on the same system still share a `<name>@<system>`,
+for example `igloo` and `iceberg` on `x86_64-linux` beside `penguin` on
+`aarch64-linux`, all with `intoAttr = [ "nixosConfigurations" "shared" ]`, Den
+stops with an error naming them; give all but one of them their own `intoAttr`.
 
 ### Home instantiation
 
