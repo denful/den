@@ -47,8 +47,8 @@ let
   #     keeping the last (lib.warn on collision). The kept modules are compatible.
   #   - After @system qualification, two DISTINCT entities (by id_hash) on one
   #     system still share name@system: refused, since merging them grafts one
-  #     evaluation onto the other. Repeats, and specs with no id_hash, keep the
-  #     last with the same warning.
+  #     evaluation onto the other. Repeats of one entity keep the last with the
+  #     same warning; specs with no id_hash pass through unchanged.
   #
   # Returns the disambiguated descriptor list (path possibly @system-qualified).
   # Inspects path + system metadata ONLY — never spec.instantiate (laziness-safe).
@@ -64,18 +64,17 @@ let
         acc // { ${key} = (acc.${key} or [ ]) ++ [ entry ]; }
       ) { };
       grouped = groupByPath descriptors;
-      # Keeps the last entry, warning when there was more than one: the same
-      # entity requested twice, or specs that carry no entity identity.
+      keepLastWarning =
+        entry:
+        "den: multiple instantiate specs target ${pathStr entry.path} on ${
+          if entry.system != null then entry.system else "unknown"
+        }; keeping last";
       keepLast =
         entries:
         let
           entry = lib.last entries;
         in
-        lib.warnIf (builtins.length entries > 1)
-          "den: multiple instantiate specs target ${pathStr entry.path} on ${
-            if entry.system != null then entry.system else "unknown"
-          }; keeping last"
-          [ entry ];
+        lib.warnIf (builtins.length entries > 1) (keepLastWarning entry) [ entry ];
       # Entity identity, read only when entries collide.
       withId = builtins.filter (e: e.spec ? id_hash);
       label = e: "${lib.head (lib.splitString ":" e.spec.id_hash)} `${e.spec.name or "<unnamed>"}`";
@@ -90,7 +89,15 @@ let
         if builtins.length entries <= 1 then
           entries
         else if builtins.length (lib.unique (map (e: e.spec.id_hash) (withId entries))) <= 1 then
-          keepLast entries
+          # One entity, possibly repeated: keep its last request, and leave
+          # specs with no id_hash where they were.
+          let
+            indexed = lib.imap0 (i: e: { inherit i e; }) entries;
+            withIdIndexed = builtins.filter (x: x.e.spec ? id_hash) indexed;
+            lastId = if builtins.length withIdIndexed == 0 then null else (lib.last withIdIndexed).i;
+            kept = map (x: x.e) (builtins.filter (x: !(x.e.spec ? id_hash) || x.i == lastId) indexed);
+          in
+          lib.warnIf (builtins.length withIdIndexed > 1) (keepLastWarning (lib.last entries)) kept
         else
           let
             labels = builtins.sort (a: b: a < b) (lib.unique (map label (withId entries)));

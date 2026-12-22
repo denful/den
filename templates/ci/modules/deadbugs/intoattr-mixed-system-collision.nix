@@ -89,8 +89,16 @@ in
       {
         den.hosts.x86_64-linux.igloo.intoAttr = shared;
         den.hosts.x86_64-linux.iceberg.intoAttr = shared;
-        expr = names config.flake.nixosConfigurations;
-        expected = [ "shared" ];
+        den.aspects.igloo.nixos.networking.hostName = "igloo";
+        den.aspects.iceberg.nixos.networking.hostName = "iceberg";
+        expr = {
+          published = names config.flake.nixosConfigurations;
+          kept = config.flake.nixosConfigurations.shared.config.networking.hostName;
+        };
+        expected = {
+          published = [ "shared" ];
+          kept = "igloo";
+        };
       }
     );
 
@@ -147,6 +155,40 @@ in
             ) (builtins.attrNames config.flake.nixosConfigurations."shared@x86_64-linux")
           ) <= 1;
         expected = true;
+      }
+    );
+
+    # Custom specs with no entity identity are left as they were: two of them
+    # on one system beside a host on another still both reach the output.
+    test-custom-specs-unchanged = denTest (
+      { config, den, ... }:
+      {
+        den.hosts.x86_64-linux.igloo = { };
+        den.hosts.aarch64-linux.penguin.intoAttr = shared;
+        den.policies.custom-shared =
+          { system, ... }:
+          lib.optionals (system == "x86_64-linux") [
+            (den.lib.policy.instantiate {
+              name = "custom-a";
+              class = "nixos";
+              system = "x86_64-linux";
+              intoAttr = shared;
+              instantiate = _: { fromA = true; };
+            })
+            (den.lib.policy.instantiate {
+              name = "custom-b";
+              class = "nixos";
+              system = "x86_64-linux";
+              intoAttr = shared;
+              instantiate = _: { fromB = true; };
+            })
+          ];
+        den.schema.flake-system.includes = [ den.policies.custom-shared ];
+        expr = config.flake.nixosConfigurations."shared@x86_64-linux";
+        expected = {
+          fromA = true;
+          fromB = true;
+        };
       }
     );
   };
