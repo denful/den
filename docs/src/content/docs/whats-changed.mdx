@@ -201,6 +201,7 @@ The same release lets a host choose what it receives (`admits`), lets a policy n
 
 ## Unreleased
 
+- **Two hosts on one system no longer merge when they share an `intoAttr` with a host on another system.** If `igloo` and `iceberg` on `x86_64-linux` and `penguin` on `aarch64-linux` all set the same `intoAttr`, Den used to publish igloo and iceberg merged into one `<name>@x86_64-linux` configuration with no warning; it now fails with an error naming them, so give all but one of them their own `intoAttr`. See [Collisions](/guides/flake-outputs/#collisions).
 - **`user.hasAspect` finds aspects that reach a user through a route again.** If you keep Home Manager settings in a class of your own and route it into `homeManager`, then since 0.21 `user.hasAspect` said `false` for those aspects inside class modules. Nothing failed, but anything behind `lib.mkIf (user.hasAspect den.aspects.git)` quietly stayed off. It works again. See [What "present" means](/explanation/structural-introspection/#what-present-means).
 
 ## Upgrading in one jump
