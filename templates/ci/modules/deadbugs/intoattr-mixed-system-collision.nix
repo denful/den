@@ -30,7 +30,43 @@ in
         den.hosts.aarch64-linux.penguin.intoAttr = shared;
         expr = names config.flake.nixosConfigurations;
       }
-      // throws "den: hosts `iceberg` and `igloo` both publish flake\\.nixosConfigurations\\.shared@x86_64-linux.*give all but one of them their own intoAttr"
+      // throws "den: host `iceberg` and host `igloo` publish the same output flake\\.nixosConfigurations\\.shared@x86_64-linux, so their configurations would be merged; give all but one of them their own intoAttr"
+    );
+
+    # Three hosts on one system are all named.
+    test-three-hosts-named = denTest (
+      { config, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.intoAttr = shared;
+        den.hosts.x86_64-linux.iceberg.intoAttr = shared;
+        den.hosts.x86_64-linux.glacier.intoAttr = shared;
+        den.hosts.aarch64-linux.penguin.intoAttr = shared;
+        expr = names config.flake.nixosConfigurations;
+      }
+      // throws "den: host `glacier`, host `iceberg` and host `igloo` publish the same output flake\\.nixosConfigurations\\.shared@x86_64-linux"
+    );
+
+    # Homes are refused the same way.
+    test-distinct-homes-same-system-refused = denTest (
+      { config, den, ... }:
+      {
+        den.homes.x86_64-linux.tux.intoAttr = [
+          "homeConfigurations"
+          "shared"
+        ];
+        den.homes.x86_64-linux.pingu.intoAttr = [
+          "homeConfigurations"
+          "shared"
+        ];
+        den.homes.aarch64-linux.tux.intoAttr = [
+          "homeConfigurations"
+          "shared"
+        ];
+        den.default.homeManager.home.stateVersion = "25.11";
+        den.default.includes = [ den.provides.define-user ];
+        expr = names config.flake.homeConfigurations;
+      }
+      // throws "den: home `pingu` and home `tux` publish the same output flake\\.homeConfigurations\\.shared@x86_64-linux"
     );
 
     # Different systems only: each name is qualified with @system.
@@ -80,6 +116,37 @@ in
           ];
           system = "x86_64-linux";
         };
+      }
+    );
+
+    # A repeated host is published once, not merged: two extra requests for
+    # igloo give outputs with different attributes, and a merge would carry both.
+    test-same-host-repeated-published-once = denTest (
+      { config, den, ... }:
+      let
+        igloo = den.hosts.x86_64-linux.igloo;
+      in
+      {
+        den.hosts.x86_64-linux.igloo.intoAttr = shared;
+        den.hosts.aarch64-linux.penguin.intoAttr = shared;
+        den.policies.instantiate-igloo-copies =
+          { system, ... }:
+          lib.optionals (system == "x86_64-linux") [
+            (den.lib.policy.instantiate (igloo // { instantiate = _: { fromA = true; }; }))
+            (den.lib.policy.instantiate (igloo // { instantiate = _: { fromB = true; }; }))
+          ];
+        den.schema.flake-system.includes = [ den.policies.instantiate-igloo-copies ];
+        expr =
+          builtins.length (
+            builtins.filter (
+              n:
+              builtins.elem n [
+                "fromA"
+                "fromB"
+              ]
+            ) (builtins.attrNames config.flake.nixosConfigurations."shared@x86_64-linux")
+          ) <= 1;
+        expected = true;
       }
     );
   };
