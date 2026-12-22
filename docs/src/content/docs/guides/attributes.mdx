@@ -590,6 +590,46 @@ cross-host thunks (`pipe.collect`, `pipe.collectAll` or `pipe.broadcast`) resolv
 the source's instantiated config; see
 [Config-dependent thunks in the reference](/reference/attributes/#config-dependent-thunks).
 
+### Who includes the aspect decides `config`
+
+Because `config` belongs to the scope that emits the value, the same aspect
+reads a different `config` depending on who includes it. Take an aspect that
+enables `sshd` and emits the host keys for a host collector to persist:
+
+```nix
+den.aspects.sshd = {
+  nixos.services.openssh.enable = true;
+  persistFiles = { config, ... }: map (key: key.path) config.services.openssh.hostKeys;
+};
+```
+
+With `den.migrations.user-host-content.acknowledged = true`, so that a user's
+`nixos` content reaches the host only through `user-aspects`:
+
+| Who includes `sshd` | `sshd` runs on the host | Keys reach the host collector |
+| --- | --- | --- |
+| The host | yes | yes |
+| A user | no | no |
+| A user, with `user-aspects` on the host | yes | no |
+| A user, exposing the value | — | evaluation fails: `attribute 'openssh' missing` |
+
+`user-aspects` moves the user's `nixos` content to the host, but not the user's
+Den attribute values, so `sshd` runs and the collector receives nothing.
+Exposing the value doesn't change which `config` it reads: it is still the
+user's Home Manager config, which has no `services.openssh`, and the lookup
+fails when the value is forced.
+When Home Manager has an option of the same name, nothing fails. A value
+`{ config, ... }: [ config.programs.git.enable ]` exposed from a user reads the
+user's Home Manager setting, and the host receives it as if it described the
+host.
+
+Produce a value about the host on the host: include the aspect from the host,
+or split it so the host includes the part that emits the value and users
+include only what they place. A value in a user's scope can read its host
+through the class's `parentArg` (`osConfig` for Home Manager), as in the
+example above, but a host has no `osConfig`, so a value that reads it fails
+when a host includes the aspect.
+
 <span id="reading-other-quirks"></span>
 
 ## Reading other attributes
