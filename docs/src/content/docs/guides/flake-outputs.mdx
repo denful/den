@@ -368,7 +368,7 @@ it resolves a custom class into a package from a `flake-system` aspect.
 | Same package from the direct route and `perSystem` (flake-parts) | flake-parts' "defined multiple times" error, see above |
 | Several hosts or homes | Merged. `nixosConfigurations` of many hosts don't collide |
 | Two hosts with the same `intoAttr` on one system | Den warns ``den: multiple instantiate specs target flake.nixosConfigurations.<name> on <system>; keeping last`` and publishes the last one |
-| Two hosts with the same `intoAttr` on one system, beside a host with it on another | ``den: host `iceberg` and host `igloo` publish the same output flake.nixosConfigurations.shared@x86_64-linux, …`` (give all but one its own `intoAttr`) |
+| Two hosts that would publish the same `<name>@<system>`, through the `@system` suffix or a name set by hand | ``den: host `iceberg` and host `igloo` publish the same output flake.nixosConfigurations.shared@x86_64-linux, …`` (give all but one its own `intoAttr`) |
 | `flake`-class attribute two or more levels deep from two aspects | Last one wins, no error (see the caution above) |
 
 Den builds the whole `flake` attribute set in one evaluation, so several hosts

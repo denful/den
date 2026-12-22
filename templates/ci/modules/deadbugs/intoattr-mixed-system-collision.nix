@@ -1,8 +1,9 @@
 # Regression: hosts on different systems sharing one intoAttr are told apart
 # by @system, but two distinct hosts on the SAME system in that group both
 # became shared@x86_64-linux, and lib.recursiveUpdate grafted one host's
-# configuration onto the other with no warning. Distinct entities colliding on
-# one name@system are now refused; a repeat of the same entity is still kept.
+# configuration onto the other with no warning. Den now checks each final
+# output path once: distinct entities meeting there are refused, whether the
+# name was generated or set by hand; a repeat of one entity is still kept.
 { denTest, lib, ... }:
 let
   shared = [
@@ -67,6 +68,34 @@ in
         expr = names config.flake.homeConfigurations;
       }
       // throws "den: home `pingu` and home `tux` publish the same output flake\\.homeConfigurations\\.shared@x86_64-linux"
+    );
+
+    # A name set by hand that matches a generated name@system is the same graft.
+    test-explicit-name-meets-qualified-refused = denTest (
+      { config, ... }:
+      {
+        den.hosts.x86_64-linux.igloo.intoAttr = shared;
+        den.hosts.aarch64-linux.penguin.intoAttr = shared;
+        den.hosts.x86_64-linux.iceberg.intoAttr = [
+          "nixosConfigurations"
+          "shared@x86_64-linux"
+        ];
+        expr = names config.flake.nixosConfigurations;
+      }
+      // throws "den: host `iceberg` and host `igloo` publish the same output flake\\.nixosConfigurations\\.shared@x86_64-linux"
+    );
+
+    # That name on its own is fine.
+    test-explicit-name-alone-published = denTest (
+      { config, ... }:
+      {
+        den.hosts.x86_64-linux.iceberg.intoAttr = [
+          "nixosConfigurations"
+          "shared@x86_64-linux"
+        ];
+        expr = names config.flake.nixosConfigurations;
+        expected = [ "shared@x86_64-linux" ];
+      }
     );
 
     # Different systems only: each name is qualified with @system.
