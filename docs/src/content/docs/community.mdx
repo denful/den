@@ -15,7 +15,55 @@ respectful.
 
 ## Configurations that use Den
 
-To have your configuration listed here, send vic a direct message on Matrix.
+To have your configuration listed here, feel free to ask in the
+[Matrix room](https://matrix.to/#/#den-lib:matrix.org).
+
+If you're new to Den, these configurations are good places to start:
+
+- [`tomwrw/megadots`](https://github.com/tomwrw/megadots) is a two-host NixOS
+  and Home Manager desktop configuration by the author of
+  [Nixarms Brewhouse](https://nixarms.com/brewhouse/), and a good place to
+  learn Den from: it has a suggested reading order, an ephemeral root where
+  each aspect opts in its own state, and flake checks that prove they still
+  catch mistakes.
+- [`Occhima/nix-conf`](https://github.com/Occhima/nix-conf) documents the
+  boundary between its features and how they're composed, has focused
+  regression tests, and includes an Android target.
+- [`amatos/magnanix`](https://github.com/amatos/magnanix) teaches
+  composition with explicit boundaries between operating systems and tests
+  that check failures.
+- [`Kykero/Nazunix`](https://github.com/Kykero/Nazunix) documents how its
+  profiles and classes compose, and validates generated files in each tool's
+  own format.
+
+These configurations show what Den can do as a configuration grows:
+
+- [`sini/nix-config`](https://github.com/sini/nix-config) is the fleet of Den's
+  primary maintainer: NixOS, Darwin and Home Manager hosts, including microVM
+  guests, organised by environment, with custom entity kinds for environments,
+  groups and clusters, and many of Den's defaults replaced. Den also renders
+  its Kubernetes manifests for Argo CD (nixidy) and infrastructure outside
+  NixOS, such as DNS records (terranix with OpenTofu). If you're just starting
+  out, a smaller configuration may be easier to learn from; this one shows
+  where yours can grow.
+- [`vipulog/nix-config`](https://github.com/vipulog/nix-config) is a NixOS,
+  nix-darwin and Home Manager configuration with a strict boundary between
+  users and hosts: user aspects reach a host only through Den's built-in
+  channels or explicit policies. Custom classes and typed attributes carry
+  persistence, overlays, binary caches, SSH identities and Syncthing peers
+  across that boundary, and the README documents each route.
+- [`auscyber/dotfiles`](https://github.com/auscyber/dotfiles) routes cache
+  facts between scopes, generates its builders, deployment and secret
+  rekeying, and defines custom targets for iOS and ESPHome.
+- [`repparw/nix`](https://github.com/repparw/nix) is a three-host fleet (a
+  workstation, a Raspberry Pi home server and an aarch64 VPS) whose services
+  carry their provenance, with deployment and backups derived from the
+  configuration, and architecture notes and runbooks alongside.
+- [`Aor-Li/Infra`](https://github.com/Aor-Li/Infra) manages NixOS and
+  nix-darwin hosts with Home Manager, using a typed-settings policy and a
+  linter for its declarations. Its README is in Chinese.
+
+More configurations built with Den:
 
 - [`quasigod.xyz/nixconfig`](https://tangled.org/quasigod.xyz/nixconfig) is a
   NixOS configuration built with Den by the author of the
