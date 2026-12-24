@@ -26,15 +26,25 @@ If you're new to Den, these configurations are good places to start:
   learn Den from: it has a suggested reading order, an ephemeral root where
   each aspect opts in its own state, and flake checks that prove they still
   catch mistakes.
-- [`Occhima/nix-conf`](https://github.com/Occhima/nix-conf) documents the
-  boundary between its features and how they're composed, has focused
-  regression tests, and includes an Android target.
-- [`amatos/magnanix`](https://github.com/amatos/magnanix) teaches
-  composition with explicit boundaries between operating systems and tests
-  that check failures.
-- [`Kykero/Nazunix`](https://github.com/Kykero/Nazunix) documents how its
-  profiles and classes compose, and validates generated files in each tool's
-  own format.
+- [`Occhima/nix-conf`](https://github.com/Occhima/nix-conf) is a NixOS and
+  Home Manager configuration for seven targets, from laptops to a WSL box and a
+  phone (nix-on-droid), and a good place to learn how Den sits on the dendritic
+  pattern: features are plain modules that are on when an aspect includes them,
+  with no `enable` options, all of the Den wiring lives in one folder, a
+  `den-boundary` check keeps it there, and `nix flake check` evaluates every
+  host and home so a broken composition fails before anything builds.
+- [`amatos/magnanix`](https://github.com/amatos/magnanix) is a NixOS and
+  nix-darwin fleet, from a Mac and a desktop to a Raspberry Pi, and a good
+  place to learn how one aspect configures `nixos`, `darwin` and `homeManager`
+  together: every file opens with a header naming its aspect, the platforms it
+  configures and what it is for, there are step-by-step guides for adding a
+  host or a user, and disposable test VMs to try a change before it reaches a
+  real machine.
+- [`Kykero/Nazunix`](https://github.com/Kykero/Nazunix) is a small NixOS
+  desktop fleet and a good place to learn how profiles are built from aspects:
+  each host picks a `full` or `base` profile through a schema option, every
+  folder has its own README explaining what it contributes, and the repository
+  doubles as its own installer, with a VM to try changes in first.
 
 These configurations show what Den can do as a configuration grows:
 
